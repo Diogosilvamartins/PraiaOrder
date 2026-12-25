@@ -15,6 +15,7 @@ const ERRORS = {
 }
 const TIMEOUT_MS = 15_000
 const MAX_LINES = 30
+const QUICK_NOTES = ['Sem gelo', 'Sem cebola', 'Sem açúcar', 'Pouco sal']
 
 /** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
 async function post(body: unknown): Promise<PlaceResult> {
@@ -127,6 +128,21 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
 
   const count = cart.lines.reduce((t, line) => t + line.quantity, 0)
 
+  const inCart = (productId: string) => cart.lines.reduce((t, l) => (l.productId === productId ? t + l.quantity : t), 0)
+  /** Tira um da última linha deste item, sem precisar ir até o carrinho. */
+  const undo = (productId: string) => {
+    const last = cart.lines.findLast((l) => l.productId === productId)
+    if (!last) return
+    edit(last.quantity > 1
+      ? cart.lines.map((l) => (l === last ? { ...l, quantity: l.quantity - 1 } : l))
+      : cart.lines.filter((l) => l !== last))
+  }
+  const toggleNote = (text: string) => {
+    const parts = cart.note.split(', ').filter(Boolean)
+    const next = parts.includes(text) ? parts.filter((p) => p !== text) : [...parts, text]
+    edit(cart.lines, next.join(', ').slice(0, 200))
+  }
+
   return (
     <>
       <Offline />
@@ -163,9 +179,16 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                       {option.name} (+ {formatPrice(option.priceCents)})
                     </label>
                   ))}
-                  <Button className="mt-auto" disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>
-                    {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
-                  </Button>
+                  <div className="mt-auto flex gap-2">
+                    <Button disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>
+                      {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
+                    </Button>
+                    {inCart(product.id) > 0 && (
+                      <Button type="button" variant="secondary" className="w-auto! shrink-0" disabled={locked} aria-label={`Desfazer ${product.name}`} onClick={() => undo(product.id)}>
+                        − {inCart(product.id)}
+                      </Button>
+                    )}
+                  </div>
                 </form>
               </li>
             ))}
@@ -197,6 +220,19 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                 )
               })}
             </ul>
+            <div role="group" aria-label="Observações prontas" className="flex flex-wrap gap-2">
+              {QUICK_NOTES.map((text) => {
+                const on = cart.note.split(', ').includes(text)
+                return (
+                  <button
+                    key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => toggleNote(text)}
+                    className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
+                  >
+                    {text}
+                  </button>
+                )
+              })}
+            </div>
             <label className="block font-semibold">
               Observação
               <textarea className="mt-1.5 w-full rounded-control border border-field p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />

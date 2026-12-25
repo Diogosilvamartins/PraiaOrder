@@ -8,10 +8,12 @@ async function setup(browser: Browser) {
     (${place.id}, ${category.id}, 'Isca', 4000, 'kitchen'), (${place.id}, ${category.id}, 'Mate', 600, 'bar')`
   const [sector] = await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia') returning id`
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '3') returning qr_token`
-  const screen = async (role: 'waiter' | 'kitchen' | 'bar', path: string) => {
+  const screen = async (role: 'waiter' | 'kitchen' | 'bar') => {
     const page = await (await browser.newContext()).newPage()
     await signIn(page, (await addStaff(place.id, role)).username)
-    await page.goto(`/e/${place.id}${path}`)
+    // Sem clicar em nada: cada perfil já cai na própria tela.
+    await page.goto('/')
+    await expect(page).toHaveURL(new RegExp(`/e/${place.id}/${{ waiter: 'pedidos', kitchen: 'cozinha', bar: 'bar' }[role]}$`))
     return page
   }
   const customer = await (await browser.newContext()).newPage()
@@ -22,16 +24,21 @@ async function setup(browser: Browser) {
 test('pedido e chamada chegam sozinhos ao garçom, passam pela cozinha e pelo bar e voltam ao cliente', async ({ browser }) => {
   test.setTimeout(120_000)
   const { customer, screen } = await setup(browser)
-  const waiter = await screen('waiter', '/pedidos')
-  const kitchen = await screen('kitchen', '/cozinha')
-  const bar = await screen('bar', '/bar')
+  const waiter = await screen('waiter')
+  const kitchen = await screen('kitchen')
+  const bar = await screen('bar')
   const errors: string[] = []
   for (const page of [customer, waiter, kitchen, bar]) page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-  await waiter.getByRole('button', { name: 'Ligar o som dos avisos' }).click()
+  await waiter.getByRole('heading', { level: 1 }).click()
   await expect(waiter.getByText('Som ligado')).toBeVisible()
+  await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
+  await customer.getByRole('button', { name: 'Desfazer Isca' }).click()
+  await expect(customer.getByText('Nada no carrinho ainda.')).toBeVisible()
 
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
+  await customer.getByRole('button', { name: 'Sem gelo' }).click()
+  await expect(customer.getByRole('textbox', { name: 'Observação' })).toHaveValue('Sem gelo')
   await customer.getByRole('button', { name: 'Enviar pedido' }).click()
   await customer.getByRole('button', { name: 'Chamar garçom' }).click()
   await expect(customer.getByRole('button', { name: 'Garçom chamado' })).toBeDisabled()
@@ -64,7 +71,7 @@ test('sem resposta o botão deixa tentar de novo, e quem não é da equipe não 
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
   await customer.getByRole('button', { name: 'Enviar pedido' }).click()
   await expect(customer.getByText('Pedido 1 recebido.')).toBeVisible()
-  const waiter = await screen('waiter', '/pedidos')
+  const waiter = await screen('waiter')
   await waiter.route('**/acao', (route) => route.abort('internetdisconnected'))
   await waiter.getByRole('button', { name: 'Aprovar o pedido 1' }).click()
   await expect(waiter.getByText('Sem resposta. Toque de novo.')).toBeVisible()

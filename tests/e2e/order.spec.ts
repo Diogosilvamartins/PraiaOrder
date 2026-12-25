@@ -29,7 +29,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await page.getByRole('button', { name: 'Novo setor' }).click()
   await page.getByLabel('Nome do setor').fill('Areia')
   await page.getByRole('button', { name: 'Criar setor' }).click()
-  await page.getByRole('button', { name: 'Novo local em Areia' }).click()
+  await page.getByRole('button', { name: 'Outro número' }).click()
   await page.getByLabel('Número').fill('12')
   await page.getByRole('button', { name: 'Criar local' }).click()
   await expect(page.getByAltText('QR de Guarda-sol 12')).toBeVisible()
