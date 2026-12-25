@@ -2,7 +2,7 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireUser } from '@/auth/session'
-import { removeAccount } from '@/features/pix/account'
+import { removeAccount } from '@/features/online-payment/account'
 import { updateApproval } from '@/features/settings/update'
 import { formAction } from '../page-context'
 

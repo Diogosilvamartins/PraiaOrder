@@ -1,5 +1,5 @@
 import { beforeAll, expect, it } from 'vitest'
-import { open, seal } from '@/features/pix/secret-box'
+import { open, seal } from '@/features/online-payment/secret-box'
 
 beforeAll(() => {
   Object.assign(process.env, {

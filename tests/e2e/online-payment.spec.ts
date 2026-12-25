@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
 import { newPlace, root, signIn } from './helpers'
 
-test('o dono conecta o Mercado Pago e o cliente paga a conta com Pix', async ({ browser, page: owner }) => {
+test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no cartão', async ({ browser, page: owner }) => {
   test.setTimeout(120_000)
   const mp = await fakeMercadoPago()
   try {
@@ -44,17 +44,28 @@ test('o dono conecta o Mercado Pago e o cliente paga a conta com Pix', async ({ 
     await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
     await customer.getByRole('button', { name: 'Enviar pedido' }).click()
     const bill = customer.getByRole('region', { name: 'Sua conta' })
+    await bill.getByRole('button', { name: 'Metade' }).click({ timeout: 20_000 })
     await bill.getByLabel('Seu e-mail').fill('cliente@example.com', { timeout: 20_000 })
-    await bill.getByRole('button', { name: 'Pagar R$ 40,00 com Pix' }).click()
+    await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await bill.getByRole('button', { name: 'Copiar código Pix' }).click()
     await expect(bill.getByRole('button', { name: 'Código copiado' })).toBeVisible()
     expect(await customer.evaluate(() => navigator.clipboard.readText())).toBe(await bill.getByTestId('pix-code').textContent())
     if (process.env.SHOT) await customer.screenshot({ path: process.env.SHOT, fullPage: true })
     mp.pay(mp.orders[0])
+    await expect(bill).toContainText('Já pago', { timeout: 40_000 })
+    await customer.route('https://www.mercadopago.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: 'Página do cartão' }))
+    await bill.getByLabel('Seu e-mail').fill('cliente@example.com')
+    await bill.getByRole('button', { name: 'Tudo' }).click()
+    await bill.getByRole('button', { name: 'Cartão', exact: true }).click()
+    await expect(customer.getByText('Página do cartão')).toBeVisible()
+    await customer.goto('/mesa')
+    await expect(bill.getByText('Não pague de novo')).toBeVisible()
+    mp.pay(mp.orders[1])
     await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 40_000 })
     await owner.goto(`/e/${place.id}/comandas`)
     await owner.getByText('Ver itens e recebimentos').click()
-    await expect(owner.getByText('Pix R$ 40,00, pelo celular do cliente')).toBeVisible()
+    await expect(owner.getByText('Pix R$ 20,00, pelo celular do cliente')).toBeVisible()
+    await expect(owner.getByText('Cartão R$ 20,00, pelo celular do cliente')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
     await mp.close()

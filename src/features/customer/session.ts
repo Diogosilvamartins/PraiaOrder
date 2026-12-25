@@ -56,7 +56,7 @@ export async function customerView(): Promise<CustomerView | null> {
 }
 
 export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
-  pix: boolean; charge: { code: string; cents: number } | null }
+  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string } | { kind: 'card'; url: string })) | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()

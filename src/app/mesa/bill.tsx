@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Button, Notice } from '@/components/ui'
 import type { CustomerTab } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { Pix } from './pix'
+import { Pay } from './pay'
 
 /** A conta do local, somando os pedidos de todos que estão nele. */
 export function Bill({ tab }: { tab: CustomerTab }) {
@@ -35,9 +35,9 @@ export function Bill({ tab }: { tab: CustomerTab }) {
         {tab.paid > 0 && <div className="flex justify-between gap-3"><dt>Já pago</dt><dd>{formatPrice(tab.paid)}</dd></div>}
         <div className="flex justify-between gap-3 text-2xl font-bold"><dt>Falta</dt><dd>{formatPrice(Math.max(0, tab.total - tab.paid))}</dd></div>
       </dl>
-      {tab.pix && tab.total > tab.paid && <Pix due={tab.total - tab.paid} charge={tab.charge} />}
+      {tab.pix && tab.total > tab.paid && <Pay due={tab.total - tab.paid} charge={tab.charge} />}
       <Button type="button" variant={tab.pix ? 'secondary' : 'primary'} disabled={tab.billRequested || state === 'sending'} onClick={() => void ask()}>
-        {tab.billRequested ? 'Conta pedida' : state === 'sending' ? 'Pedindo…' : tab.pix ? 'Pagar com o garçom' : 'Pedir a conta'}
+        {tab.billRequested ? 'Conta pedida' : state === 'sending' ? 'Pedindo…' : tab.pix ? 'Pagar em dinheiro' : 'Pedir a conta'}
       </Button>
       {state === 'failed' && !tab.billRequested && <Notice message="Não deu para pedir. Toque de novo." />}
     </section>

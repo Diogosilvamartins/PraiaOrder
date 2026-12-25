@@ -1,12 +1,12 @@
 import { createServer, type Server } from 'node:http'
 
-export type FakeOrder = { id: string; external_reference: string; total_amount: string; status: string; status_detail: string; authorization?: string }
+export type FakeOrder = { id: string; external_reference: string; total_amount: string; status: string; status_detail: string; authorization?: string; config?: { payment_method: unknown } }
 
 /** Imita só o que o app usa do Mercado Pago, na porta de MP_API_URL do ambiente de teste. */
 export async function fakeMercadoPago() {
   const orders: FakeOrder[] = []
   const grants: Record<string, string>[] = []
-  const state = { failOrders: false }
+  const state = { failOrders: false, checkoutHost: 'www.mercadopago.com.br' }
   const server: Server = createServer(async (request, response) => {
     let text = ''
     for await (const chunk of request) text += chunk
@@ -23,6 +23,10 @@ export async function fakeMercadoPago() {
         status: 'action_required', status_detail: 'waiting_transfer', authorization: request.headers.authorization,
       }
       orders.push(order)
+      if (body.processing_mode === 'manual') {
+        Object.assign(order, { status: 'created', status_detail: 'created', config: body.config })
+        return reply(201, { ...order, checkout_url: `https://${state.checkoutHost}/checkout/v1/redirect?order_id=${order.id}` })
+      }
       return reply(201, { ...order, transactions: { payments: [{ payment_method: { id: 'pix', qr_code: `00020126PIX${order.id}` } }] } })
     }
     const order = orders.find((o) => request.url === `/v1/orders/${o.id}`)

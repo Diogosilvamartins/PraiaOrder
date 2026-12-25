@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server'
 import { currentHash, customerFeed } from '@/features/customer/session'
-import { reconcile } from '@/features/pix/charges'
+import { reconcile } from '@/features/online-payment/charges'
 
 export async function GET() {
   const hash = await currentHash()
