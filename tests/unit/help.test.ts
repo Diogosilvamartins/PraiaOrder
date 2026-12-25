@@ -12,7 +12,7 @@ describe('ajuda e treinamento', () => {
     expect(ids('waiter')).toEqual(['atendimento', 'comandas'])
     expect(ids('cashier')).toEqual(['comandas'])
     expect(ids('kitchen')).toEqual(['preparo'])
-    expect(helpFor('bar').map((m) => m.target.path)).toEqual(['bar'])
+    expect(helpFor('bar').map((m) => m.target.path)).toEqual(['pedidos'])
     expect(ids(null)).toEqual([])
     expect(ROLES.every((role) => ids(role).length > 0)).toBe(true)
   })

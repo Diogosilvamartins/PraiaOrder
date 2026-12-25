@@ -1,4 +1,7 @@
-import type { StaffOrder } from './list'
+type Item = { name: string; quantity: number; options: string[]; doneness?: string | null }
 
-export const line = (item: StaffOrder['items'][number]) =>
-  `${item.quantity}x ${item.product_name}${item.options.length ? ` (${item.options.map((o) => o.name).join(', ')})` : ''}`
+/** "2x Picanha (Ao ponto, Queijo)" */
+export const line = ({ name, quantity, options, doneness }: Item) => {
+  const extras = [...(doneness ? [doneness] : []), ...options]
+  return `${quantity}x ${name}${extras.length ? ` (${extras.join(', ')})` : ''}`
+}

@@ -6,7 +6,7 @@ import { Panel, PanelPage } from '@/components/panel'
 import { accountNav } from '@/features/panel/nav'
 import { isPlatformAdmin, memberContext, myEstablishments } from '@/features/team/queries'
 
-const FIRST_SCREEN: Partial<Record<MemberRole, string>> = { waiter: '/pedidos', cashier: '/comandas', kitchen: '/cozinha', bar: '/bar' }
+const FIRST_SCREEN: Partial<Record<MemberRole, string>> = { waiter: '/pedidos', cashier: '/comandas', kitchen: '/pedidos', bar: '/pedidos' }
 
 export default async function Home() {
   const user = await requireUser()

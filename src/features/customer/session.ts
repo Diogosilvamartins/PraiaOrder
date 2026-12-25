@@ -4,6 +4,8 @@ import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
+import { DONENESS } from '@/features/orders/doneness'
+import type { NextOpening } from '@/features/settings/hours'
 
 export const COOKIE = 'praia_mesa'
 export const newToken = () => randomBytes(32).toString('base64url')
@@ -11,8 +13,9 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 
 export type CustomerView = {
   sessionId: string; spotId: string; establishment: string; spot: string
+  open: boolean; opens: NextOpening | null; minimumCents: number
   menu: { id: string; name: string; products: {
-    id: string; name: string; description: string; priceCents: number
+    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
   orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
@@ -85,10 +88,11 @@ const orderInput = z.object({
   note: z.string().max(200),
   items: z.array(z.object({
     productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20),
+    doneness: z.enum(DONENESS).nullish(),
   })).min(1).max(30),
 })
 
-export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' }
+export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' | 'closed' | 'minimum' | 'doneness' }
 
 /** Repetir com a mesma `key` devolve o mesmo pedido. */
 export async function placeOrder(input: unknown): Promise<PlaceResult> {

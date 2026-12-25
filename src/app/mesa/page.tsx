@@ -5,6 +5,7 @@ import { customerFeed, customerTab, customerView, justPaid } from '@/features/cu
 import { formatPrice } from '@/features/money'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
+import { openingLabel } from '@/features/settings/hours'
 import { Bill } from './bill'
 import { Ordering } from './ordering'
 import { Waiter } from './waiter'
@@ -33,6 +34,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
         <h1 className="font-display text-3xl font-bold">{view.establishment}</h1>
         <p className="mt-1 text-xl font-semibold text-brand-soft">{view.spot}</p>
       </header>
+      {!view.open && <Notice message={`Fechado para pedidos agora.${view.opens ? ` Abre ${openingLabel(view.opens)}.` : ''}`} />}
       <Waiter calling={feed?.calling ?? false} />
       <PalettePicker />
       {view.orders.length > 0 && (
@@ -57,7 +59,12 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
       {tab && tab.total > 0 && <Bill tab={{ ...tab, pix: tab.pix && onlineEnabled() }} />}
       {view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
-        : <Ordering spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} />}
+        : (
+          <Ordering
+            spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} closed={!view.open}
+            minimumCents={view.minimumCents} orderedCents={tab?.subtotal ?? 0}
+          />
+        )}
     </main>
   )
 }

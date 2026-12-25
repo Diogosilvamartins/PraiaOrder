@@ -13,7 +13,7 @@ export type HelpModule = { id: string; title: string; summary: string; icon: Ico
  */
 export const HELP_MODULES: HelpModule[] = [
   {
-    id: 'primeiros-passos', title: 'Primeiros passos', summary: 'Aprovação, taxa de serviço e pagamento pelo celular.', icon: 'place',
+    id: 'primeiros-passos', title: 'Primeiros passos', summary: 'Aprovação, taxa, horário e pagamento pelo celular.', icon: 'place',
     targets: [{ action: 'settings.update', path: 'configuracoes', label: 'Configurações' }],
     scenes: [
       {
@@ -60,6 +60,17 @@ export const HELP_MODULES: HelpModule[] = [
         ),
       },
       {
+        title: 'Horário e pedido mínimo',
+        text: 'Fora do horário o cliente vê o cardápio, mas não pede. O pedido mínimo começa desligado; ligue só se usar.',
+        visual: (
+          <Screen title="Configurações" icon="settings">
+            <Row icon="clock" label="Segunda" value="09:00 às 18:00" at={0.3} />
+            <Tap at={0.9} soft>Usar o horário de segunda todos os dias</Tap>
+            <Row icon="money" label="Pedido mínimo" value="Desligado" at={2.2} />
+          </Screen>
+        ),
+      },
+      {
         title: 'Agora monte a casa',
         text: 'Cadastre o cardápio, crie as mesas e dê um login para cada pessoa da equipe.',
         visual: (
@@ -98,7 +109,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Quem prepara',
-        text: 'Escolha Cozinha ou Bar. É isso que manda cada item para a tela certa quando o pedido é aprovado.',
+        text: 'Escolha Cozinha ou Bar. Cada um vê só os próprios itens. Em carnes, ligue Perguntar o ponto da carne.',
         visual: (
           <Stage>
             <Row icon="menu" label="Isca de peixe" at={0.3} /><Then at={0.7} /><Row icon="kitchen" label="Cozinha" at={1} strong />
@@ -212,32 +223,44 @@ export const HELP_MODULES: HelpModule[] = [
         ),
       },
       {
-        title: 'Você ouve e aprova',
-        text: 'O celular apita. Em Pedidos, toque em Aprovar ou Recusar. Deixe a tela aberta para ouvir.',
+        title: 'Você ouve e confirma',
+        text: 'O celular apita, e o pedido entra em Aguardando confirmação. Toque em Preparar, ou no X para recusar.',
         visual: (
-          <Screen title="Pedidos" icon="orders">
+          <Screen title="Aguardando confirmação" icon="orders">
             <Alert title="Pedido 12, Mesa 1" at={0.3}>1x Isca, 2x Água de coco</Alert>
-            <div className="flex gap-3"><Tap at={1.2}>Aprovar</Tap><Appear at={1.2} className="rounded-control border border-price px-4 py-2 text-base font-bold text-price">Recusar</Appear></div>
+            <div className="flex gap-3"><Appear at={1.2} className="rounded-control border border-price px-4 py-2 text-base font-bold text-price">X</Appear><Tap at={1.2}>Preparar</Tap></div>
           </Screen>
         ),
       },
       {
-        title: 'O preparo começa',
-        text: 'Aprovado, cada item vai para a Cozinha ou para o Bar. O cliente acompanha pelo celular dele.',
+        title: 'O pedido anda pelas colunas',
+        text: 'Cozinha e bar tocam em Pronto quando terminam. Errou? A seta para a esquerda volta uma etapa.',
         visual: (
           <Stage>
-            <Pill at={0.3}>Confirmado</Pill><Then at={0.8} /><Pill at={1.2}>Em preparo</Pill><Then at={1.8} /><Pill at={2.2} tone="good">Pronto</Pill>
+            <Pill at={0.3}>Aguardando</Pill><Then at={0.8} /><Pill at={1.2}>Preparando</Pill><Then at={1.8} /><Pill at={2.2} tone="good">Pronto</Pill>
           </Stage>
         ),
       },
       {
         title: 'Leve e marque a entrega',
-        text: 'Quando ficar pronto, o aviso chega para você. Entregue e toque em Entreguei os itens.',
+        text: 'Quando ficar pronto, o aviso chega para você. Leve até a mesa e toque em Entregue.',
+        visual: (
+          <Screen title="Pronto" icon="orders">
+            <Row icon="orders" label="Pedido 12, Mesa 1" value="1x Isca" at={0.3} />
+            <Tap at={0.9}>Entregue</Tap>
+            <Pill at={2.4} tone="good">Entregue</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Toque no pedido para ver tudo',
+        text: 'Aparecem o ponto da carne, o garçom, o cozinheiro e a hora em que ficou pronto e foi entregue.',
         visual: (
           <Screen title="Pedido 12" icon="orders">
-            <Pill at={0.3} tone="good">Pronto</Pill>
-            <Tap at={0.9}>Entreguei os itens da cozinha</Tap>
-            <Pill at={2.4} tone="good">Entregue</Pill>
+            <Row icon="menu" label="Ponto da carne" value="Ao ponto" at={0.3} />
+            <Row icon="kitchen" label="Cozinheiro" value="joana" at={0.8} />
+            <Row icon="clock" label="Ficou pronto" value="12:40" at={1.3} />
+            <Row icon="check" label="Foi entregue" value="12:43" at={1.8} />
           </Screen>
         ),
       },
@@ -255,42 +278,42 @@ export const HELP_MODULES: HelpModule[] = [
     ],
   },
   {
-    id: 'preparo', title: 'Cozinha e bar', summary: 'A fila de preparo, do mais antigo para o mais novo.', icon: 'kitchen',
-    targets: [{ action: 'kitchen.work', path: 'cozinha', label: 'Cozinha' }, { action: 'bar.work', path: 'bar', label: 'Bar' }],
+    id: 'preparo', title: 'Cozinha e bar', summary: 'Do pedido novo ao pronto, com um toque por etapa.', icon: 'kitchen',
+    targets: [{ action: 'kitchen.work', path: 'pedidos', label: 'Pedidos' }, { action: 'bar.work', path: 'pedidos', label: 'Pedidos' }],
     scenes: [
       {
-        title: 'A fila chega sozinha',
-        text: 'Pedido aprovado aparece na tela com um apito. O mais antigo fica primeiro.',
+        title: 'O pedido chega sozinho',
+        text: 'Ele aparece em Pedidos com um apito, só com os itens da sua área. O mais antigo fica primeiro.',
         visual: (
-          <Screen title="Fila de preparo" icon="kitchen">
+          <Screen title="Aguardando confirmação" icon="kitchen">
             <Row icon="orders" label="Pedido 12, Mesa 1" value="1x Isca" at={0.3} strong />
             <Row icon="orders" label="Pedido 13, Mesa 4" value="2x Batata" at={1.1} />
           </Screen>
         ),
       },
       {
-        title: 'Leia a observação',
-        text: 'O que o cliente escreveu aparece em destaque no pedido, como Sem cebola. Confira antes de começar.',
+        title: 'Leia a observação e o ponto',
+        text: 'O que o cliente escreveu aparece em destaque, como Sem cebola. O ponto da carne vem ao lado do item.',
         visual: (
           <Screen title="Pedido 12" icon="kitchen">
-            <Row icon="menu" label="Isca de peixe" value="1x" at={0.3} />
+            <Row icon="menu" label="Picanha (Ao ponto)" value="1x" at={0.3} />
             <Appear at={1} className="rounded-control bg-warn-soft p-3 text-base font-semibold text-warn">Observação: Sem cebola</Appear>
           </Screen>
         ),
       },
       {
-        title: 'Começar',
-        text: 'Toque em Começar quando for preparar. O cliente vê Em preparo no celular dele.',
+        title: 'Preparar',
+        text: 'Toque em Preparar para começar. O cliente vê Preparando no celular dele.',
         visual: (
           <Stage>
-            <Tap at={0.3} soft>Começar</Tap><Then at={1.2} />
-            <Phone><Pill at={1.6}>Em preparo</Pill></Phone>
+            <Tap at={0.3}>Preparar</Tap><Then at={1.2} />
+            <Phone><Pill at={1.6}>Preparando</Pill></Phone>
           </Stage>
         ),
       },
       {
         title: 'Pronto',
-        text: 'Terminou, toque em Pronto. O pedido sai da fila, e o garçom recebe o aviso para buscar.',
+        text: 'Terminou, toque em Pronto. O garçom recebe o aviso para buscar. A seta volta, se foi engano.',
         visual: (
           <Stage>
             <Tap at={0.3}>Pronto</Tap><Then at={1.2} />
@@ -374,12 +397,12 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Escolha a função',
-        text: 'Cada função vê só o que usa. O garçom cai em Pedidos, o caixa em Comandas, a cozinha na fila dela.',
+        text: 'Cada função vê só o que usa. O garçom cai em Pedidos, o caixa em Comandas, a cozinha nos pedidos dela.',
         visual: (
           <Screen title="Perfil" icon="team">
             <Row icon="orders" label="Garçom" value="Pedidos" at={0.3} />
             <Row icon="tabs" label="Caixa" value="Comandas" at={0.8} />
-            <Row icon="kitchen" label="Cozinha" value="Fila de preparo" at={1.3} />
+            <Row icon="kitchen" label="Cozinha" value="Pedidos da cozinha" at={1.3} />
           </Screen>
         ),
       },

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Notice } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
+import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
 import { EMPTY, loadCart, saveCart, type Cart } from './cart'
 import { Offline } from './online'
 
@@ -11,6 +12,9 @@ const ERRORS = {
   session: 'Sua sessão acabou. Leia o QR de novo.',
   invalid: 'Não deu para ler o pedido. Confira o carrinho.',
   unavailable_item: 'Um item saiu do cardápio. Remova e envie de novo.',
+  closed: 'Fechou agora e não recebe mais pedidos. Seu carrinho continua salvo.',
+  minimum: 'Este pedido está abaixo do mínimo. Adicione mais algum item.',
+  doneness: 'Falta escolher o ponto da carne. Tire o item do carrinho e adicione de novo.',
   too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
 }
 const TIMEOUT_MS = 15_000
@@ -26,7 +30,11 @@ async function post(body: unknown): Promise<PlaceResult> {
   return response.json()
 }
 
-export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionId: string; menu: CustomerView['menu'] }) {
+export function Ordering({ spotId, sessionId, menu, closed, minimumCents, orderedCents }: {
+  spotId: string; sessionId: string; menu: CustomerView['menu']; closed: boolean
+  /** O mínimo conta o que a mesa já pediu na comanda aberta. */
+  minimumCents: number; orderedCents: number
+}) {
   const router = useRouter()
   const [cart, setCart] = useState<Cart>(EMPTY)
   const [loaded, setLoaded] = useState(false)
@@ -74,7 +82,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
     setStatus('sending')
     setMessage(undefined)
     try {
-      const result = await post({ key: sendKey, note: current.note, items: current.lines.map(({ productId, quantity, optionIds }) => ({ productId, quantity, optionIds })) })
+      const result = await post({ key: sendKey, note: current.note, items: current.lines.map(({ productId, quantity, optionIds, doneness }) => ({ productId, quantity, optionIds, doneness })) })
       if ('number' in result) {
         update(EMPTY)
         setStatus('idle')
@@ -85,7 +93,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
         update(result.error === 'session' ? { ...current, sendKey } : { ...current, sendKey: null, sentBy: null })
         setStatus('idle')
         setMessage(ERRORS[result.error])
-        if (result.error === 'unavailable_item') router.refresh()
+        if (result.error !== 'session') router.refresh()
       }
     } catch {
       // Sem resposta não dá para saber se chegou. A mesma chave torna a repetição segura.
@@ -107,6 +115,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
     return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
   }
   const total = cart.lines.reduce((t, line) => t + unit(line) * line.quantity, 0)
+  const missing = minimumCents - orderedCents - total
   // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
   const locked = status !== 'idle'
 
@@ -116,14 +125,14 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
     return () => clearTimeout(timer)
   }, [added])
 
-  const add = (productId: string, optionIds: string[]) => {
+  const add = (productId: string, optionIds: string[], doneness?: string) => {
     // Resposta ao toque: o botão confirma e o aparelho vibra, onde houver suporte.
     setAdded(productId)
     navigator.vibrate?.(30)
-    const same = cart.lines.find((l) => l.productId === productId && [...l.optionIds].sort().join() === [...optionIds].sort().join())
+    const same = cart.lines.find((l) => l.productId === productId && l.doneness === doneness && [...l.optionIds].sort().join() === [...optionIds].sort().join())
     if (same) return edit(cart.lines.map((l) => (l === same ? { ...l, quantity: Math.min(20, l.quantity + 1) } : l)))
     if (cart.lines.length >= MAX_LINES) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
-    edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, quantity: 1 }])
+    edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, doneness, quantity: 1 }])
   }
 
   const count = cart.lines.reduce((t, line) => t + line.quantity, 0)
@@ -163,8 +172,8 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                   className="card flex h-full flex-col gap-3"
                   onSubmit={(event) => {
                     event.preventDefault()
-                    const optionIds = new FormData(event.currentTarget).getAll('option').map(String)
-                    add(product.id, optionIds)
+                    const form = new FormData(event.currentTarget)
+                    add(product.id, form.getAll('option').map(String), form.get('doneness')?.toString())
                     event.currentTarget.reset()
                   }}
                 >
@@ -179,8 +188,20 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                       {option.name} (+ {formatPrice(option.priceCents)})
                     </label>
                   ))}
+                  {product.asksDoneness && (
+                    <fieldset>
+                      <legend className="font-semibold">Ponto da carne</legend>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {DONENESS.map((point) => (
+                          <label key={point} className="flex min-h-12 cursor-pointer items-center rounded-full border border-field bg-white px-4 font-semibold has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-deep">
+                            <input type="radio" name="doneness" value={point} defaultChecked={point === DEFAULT_DONENESS} className="sr-only" />{point}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                  )}
                   <div className="mt-auto flex gap-2">
-                    <Button disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>
+                    <Button disabled={!loaded || locked || closed} aria-label={`Adicionar ${product.name}`}>
                       {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
                     </Button>
                     {inCart(product.id) > 0 && (
@@ -211,7 +232,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                 return (
                   <li key={line.id} className="space-y-2 py-3">
                     <p className="flex justify-between gap-3 font-semibold"><span>{line.quantity}x {name}</span><span>{formatPrice(unit(line) * line.quantity)}</span></p>
-                    <p>{product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name).join(', ')}</p>
+                    <p>{[line.doneness, ...(product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name) ?? [])].filter(Boolean).join(', ')}</p>
                     <div className="grid grid-cols-2 gap-2">
                       <Button type="button" variant="secondary" disabled={locked} aria-label={`Tirar um ${name}`} onClick={() => quantity(line.quantity - 1)}>−</Button>
                       <Button type="button" variant="secondary" disabled={locked} aria-label={`Mais um ${name}`} onClick={() => quantity(line.quantity + 1)}>+</Button>
@@ -243,7 +264,11 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
               {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
               {status === 'idle' && 'Salvo neste aparelho. Ainda não enviado.'}
             </p>
-            <Button type="button" disabled={status === 'sending'} onClick={() => void submit(cart)}>
+            {missing > 0 && status === 'idle' && (
+              <p className="rounded-control bg-warn-soft p-3 font-semibold text-warn">Pedido mínimo de {formatPrice(minimumCents)}. Faltam {formatPrice(missing)}.</p>
+            )}
+            {/* Repetir um envio sem resposta continua valendo: ele pode ter chegado antes. */}
+            <Button type="button" disabled={status === 'sending' || (status === 'idle' && (closed || missing > 0))} onClick={() => void submit(cart)}>
               {status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
             </Button>
           </>

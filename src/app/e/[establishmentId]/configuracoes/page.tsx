@@ -8,9 +8,11 @@ import { Button, LinkButton, Notice } from '@/components/ui'
 import { MESSAGES } from '@/features/messages'
 import { hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
+import { openingHours } from '@/features/settings/update'
 import { memberContext } from '@/features/team/queries'
 import { disconnect, save } from './actions'
-import { AutoApprove, ServiceFee } from './options'
+import { Hours } from './hours'
+import { AutoApprove, MinimumOrder, ServiceFee } from './options'
 
 export default async function Settings({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string }>
@@ -19,14 +21,17 @@ export default async function Settings({ params, searchParams }: {
   const place = await memberContext(user.id, (await params).establishmentId)
   if (!can(place.role, 'settings.update')) notFound()
   const { m } = await searchParams
+  const hours = await openingHours(user.id, place.id)
   const pix = onlineEnabled() && { connected: await hasAccount(user.id, place.id) }
   return (
     <PanelPage title="Configurações" narrow>
-      <Notice message={m === 'invalid' ? 'O prazo vai de 1 a 60 minutos.' : m ? MESSAGES[m] : undefined} good={m === 'ok' || m === 'mp_ok'} />
+      <Notice message={m === 'invalid' ? 'Confira o prazo, a taxa, os horários e o valor mínimo.' : m ? MESSAGES[m] : undefined} good={m === 'ok' || m === 'mp_ok'} />
       <DirtyForm action={save} className="card space-y-4">
         <input type="hidden" name="establishmentId" value={place.id} />
         <AutoApprove enabled={place.auto_approve_enabled} minutes={place.auto_approve_minutes} />
         <ServiceFee percent={place.service_percent} />
+        <Hours enabled={place.hours_enabled} saved={hours} />
+        <MinimumOrder enabled={place.min_order_enabled} cents={place.min_order_cents} />
         <Button>Salvar</Button>
       </DirtyForm>
       {pix && (

@@ -7,7 +7,8 @@ import { withUser } from '@/db/with-user'
 
 export type Establishment = {
   id: string; name: string; status: 'active' | 'suspended'
-  auto_approve_enabled: boolean; auto_approve_minutes: number; service_percent: number; role: MemberRole | null
+  auto_approve_enabled: boolean; auto_approve_minutes: number; service_percent: number
+  hours_enabled: boolean; min_order_enabled: boolean; min_order_cents: number; role: MemberRole | null
 }
 
 export async function myEstablishments(userId: string) {
@@ -26,7 +27,8 @@ export async function isPlatformAdmin(userId: string) {
 export async function memberContext(userId: string, establishmentId: string): Promise<Establishment> {
   if (!z.uuid().safeParse(establishmentId).success) notFound()
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
-    select e.id, e.name, e.status, e.auto_approve_enabled, e.auto_approve_minutes, e.service_percent, private.role_in(e.id) as role
+    select e.id, e.name, e.status, e.auto_approve_enabled, e.auto_approve_minutes, e.service_percent,
+      e.hours_enabled, e.min_order_enabled, e.min_order_cents, private.role_in(e.id) as role
     from public.establishments e
     join public.memberships m on m.establishment_id = e.id and m.user_id = ${userId}
     where e.id = ${establishmentId}`))

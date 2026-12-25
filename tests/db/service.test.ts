@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
+import type { BoardOrder } from '@/features/orders/board'
 import { asUser, errorCode, member, newEstablishment, root } from './helpers'
 
 const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(query))[0].r
@@ -28,63 +29,108 @@ async function makePlace() {
 }
 
 const status = async (id: string) => (await root`select status from public.orders where id = ${id}`)[0].status
-const decide = (user: string, id: string, ok = true) => staff(user, sql`select public.decide_order(${id}, ${ok}) as r`)
-const prepare = (user: string, id: string, station: string, step: string) => staff(user, sql`select public.prepare_order(${id}, ${station}, ${step}) as r`)
-const deliver = (user: string, id: string, station: string) => staff(user, sql`select public.deliver_order(${id}, ${station}) as r`)
+type Step = 'pending' | 'preparing' | 'ready' | 'delivered'
+const step = (user: string, id: string, station: string, from: Step, forward = true) =>
+  staff(user, sql`select public.step_order(${id}, ${station}, ${from}, ${forward}) as r`)
+const confirm = (user: string, id: string) => step(user, id, 'kitchen', 'pending')
+const reject = (user: string, id: string) => staff(user, sql`select public.reject_order(${id}) as r`)
+const board = async (user: string, id: string) => (await staff(user, sql`select public.order_board(${id}) as r`)) as BoardOrder[]
 const feed = (user: string, id: string) => staff(user, sql`select public.staff_feed(${id}) as r`) as Promise<{ rev: string; alerts: string[] } | null>
 
 let a: Awaited<ReturnType<typeof makePlace>>
 let b: Awaited<ReturnType<typeof makePlace>>
 beforeAll(async () => { a = await makePlace(); b = await makePlace() })
 
-describe('aprovação', () => {
-  it('só dono, gerente e garçom do próprio lugar decidem, e só uma vez', async () => {
+describe('confirmação', () => {
+  it('salão, cozinha e bar do próprio lugar confirmam, e só uma vez; recusar é só do salão', async () => {
     const id = await a.order()
-    for (const user of [a.kitchen, a.bar, a.cashier, b.waiter, b.owner]) expect(await decide(user, id)).toBe('forbidden')
-    expect(await prepare(a.kitchen, id, 'kitchen', 'preparing')).toBe('stale')
-    expect(await decide(a.waiter, id)).toBe('ok')
-    expect(await decide(a.waiter, id, false)).toBe('stale')
-    expect(await status(id)).toBe('approved')
+    for (const user of [a.cashier, b.waiter, b.owner, b.kitchen]) expect(await confirm(user, id)).toBe('forbidden')
+    for (const user of [a.kitchen, a.bar, a.cashier, b.owner]) expect(await reject(user, id)).toBe('forbidden')
+    expect(await step(a.kitchen, id, 'kitchen', 'preparing')).toBe('stale')
+    expect(await confirm(a.kitchen, id)).toBe('ok')
+    expect(await confirm(a.waiter, id)).toBe('stale')
+    expect(await reject(a.waiter, id)).toBe('stale')
+    expect(await status(id)).toBe('preparing')
+  })
+  it('a cozinha não confirma pedido que só tem bar', async () => {
+    const id = await a.order()
+    await root`delete from public.order_items where order_id = ${id} and station = 'kitchen'`
+    expect(await confirm(a.kitchen, id)).toBe('forbidden')
+    expect((await feed(a.kitchen, a.id))!.alerts).not.toContain(`novo:${id}`)
+    expect((await feed(a.bar, a.id))!.alerts).toContain(`novo:${id}`)
+    expect(await confirm(a.bar, id)).toBe('ok')
   })
   it('passado o prazo aprova sozinho e a recusa atrasada não vale; desligado, continua pendente', async () => {
     const id = await a.order()
-    await root`update public.orders set created_at = now() - interval '6 minutes' where id = ${id}`
-    expect(await decide(a.waiter, id, false)).toBe('stale')
-    expect(await status(id)).toBe('approved')
+    await root`update public.orders set waiting_since = now() - interval '6 minutes' where id = ${id}`
+    expect(await reject(a.waiter, id)).toBe('stale')
+    expect(await status(id)).toBe('preparing')
+    expect(await step(a.kitchen, id, 'kitchen', 'preparing')).toBe('ok')
     await root`update public.establishments set auto_approve_enabled = false where id = ${b.id}`
     const other = await b.order()
-    await root`update public.orders set created_at = now() - interval '2 hours' where id = ${other}`
+    await root`update public.orders set waiting_since = now() - interval '2 hours' where id = ${other}`
     await feed(b.waiter, b.id)
     expect(await status(other)).toBe('pending')
-    expect(await decide(b.waiter, other, false)).toBe('ok')
+    expect(await reject(b.waiter, other)).toBe('ok')
     expect(await status(other)).toBe('cancelled')
   })
 })
 
 describe('preparo e entrega', () => {
-  it('cada estação mexe só no que é dela e o estado do pedido acompanha', async () => {
+  it('cada estação avança só o que é dela e o estado do pedido acompanha', async () => {
     const id = await a.order()
-    await decide(a.owner, id)
-    expect(await prepare(a.kitchen, id, 'bar', 'ready')).toBe('forbidden')
-    expect(await prepare(a.waiter, id, 'bar', 'ready')).toBe('forbidden')
-    expect(await deliver(a.waiter, id, 'bar')).toBe('stale')
-    expect(await prepare(a.bar, id, 'bar', 'ready')).toBe('ok')
+    await confirm(a.owner, id)
+    expect((await feed(a.kitchen, a.id))!.alerts).toContain(`preparar:${id}:kitchen`)
+    for (const user of [a.kitchen, a.waiter, a.cashier, b.bar]) expect(await step(user, id, 'bar', 'preparing')).toBe('forbidden')
+    expect(await step(a.waiter, id, 'bar', 'ready')).toBe('stale')
+    expect(await step(a.bar, id, 'bar', 'preparing')).toBe('ok')
+    expect(await step(a.bar, id, 'bar', 'preparing')).toBe('stale')
     expect(await status(id)).toBe('preparing')
     expect((await feed(a.waiter, a.id))!.alerts).toContain(`pronto:${id}:bar`)
-    expect((await feed(a.kitchen, a.id))!.alerts).toContain(`preparar:${id}:kitchen`)
-    expect(await deliver(a.bar, id, 'bar')).toBe('forbidden')
-    expect(await deliver(a.waiter, id, 'bar')).toBe('ok')
-    expect(await prepare(a.kitchen, id, 'kitchen', 'preparing')).toBe('ok')
-    expect(await prepare(a.kitchen, id, 'kitchen', 'preparing')).toBe('stale')
-    await prepare(a.kitchen, id, 'kitchen', 'ready')
+    expect(await step(a.bar, id, 'bar', 'ready')).toBe('forbidden')
+    expect(await step(a.waiter, id, 'bar', 'ready')).toBe('ok')
+    await step(a.kitchen, id, 'kitchen', 'preparing')
     expect(await status(id)).toBe('ready')
-    await deliver(a.waiter, id, 'kitchen')
+    await step(a.waiter, id, 'kitchen', 'ready')
     expect(await status(id)).toBe('delivered')
     expect(await staff(a.owner, sql`select public.cancel_order(${id}) as r`)).toBe('stale')
+    expect(await step(a.owner, id, 'mesa', 'ready')).toBe('forbidden')
+  })
+  it('volta etapa por etapa, apaga o horário desfeito e recomeça o prazo', async () => {
+    const id = await a.order()
+    await confirm(a.waiter, id)
+    await step(a.bar, id, 'bar', 'preparing')
+    expect(await step(a.kitchen, id, 'kitchen', 'preparing', false)).toBe('busy')
+    await step(a.waiter, id, 'bar', 'ready')
+    expect(await step(a.bar, id, 'bar', 'delivered', false)).toBe('forbidden')
+    expect(await step(a.waiter, id, 'bar', 'delivered', false)).toBe('ok')
+    expect(await step(a.waiter, id, 'bar', 'ready', false)).toBe('forbidden')
+    expect(await step(a.bar, id, 'bar', 'ready', false)).toBe('ok')
+    const [item] = await root`select ready_at, ready_by, delivered_at, delivered_by from public.order_items where order_id = ${id} and station = 'bar'`
+    expect(Object.values(item)).toEqual([null, null, null, null])
+    await root`update public.orders set waiting_since = now() - interval '1 hour' where id = ${id}`
+    expect(await step(a.kitchen, id, 'kitchen', 'preparing', false)).toBe('ok')
+    await feed(a.waiter, a.id)
+    expect(await status(id)).toBe('pending')
+    expect(await step(a.waiter, id, 'kitchen', 'pending', false)).toBe('forbidden')
+  })
+  it('o quadro diz quem preparou, quem entregou e a que horas, e não abre para outro lugar', async () => {
+    const id = await a.order()
+    await confirm(a.kitchen, id)
+    const read = async () => (await board(a.kitchen, a.id)).find((o) => o.id === id)!
+    expect((await read()).waiter).toBeNull()
+    await step(a.kitchen, id, 'kitchen', 'preparing')
+    await step(a.waiter, id, 'kitchen', 'ready')
+    const name = async (user: string) => (await root`select username from public.profiles where user_id = ${user}`)[0].username
+    const isca = (await read()).items.find((i) => i.station === 'kitchen')!
+    expect([isca.readyBy, isca.deliveredBy]).toEqual([await name(a.kitchen), await name(a.waiter)])
+    expect([isca.readyAt, isca.deliveredAt].every((t) => /^\d\d:\d\d$/.test(t!))).toBe(true)
+    expect(await board(b.owner, a.id)).toEqual([])
+    expect(await errorCode(getDb().execute(sql`select public.order_board(${a.id})`))).toBe('42501')
   })
   it('cancelar pedido aprovado é de dono ou gerente e fica na auditoria', async () => {
     const id = await a.order()
-    await decide(a.waiter, id)
+    await confirm(a.waiter, id)
     expect(await staff(a.waiter, sql`select public.cancel_order(${id}) as r`)).toBe('forbidden')
     expect(await staff(a.manager, sql`select public.cancel_order(${id}) as r`)).toBe('ok')
     const [log] = await root`select count(*)::int as n from public.audit_log where action = 'order.cancelled' and details->>'order_id' = ${id}`
@@ -95,7 +141,7 @@ describe('preparo e entrega', () => {
     expect(await errorCode(asUser(a.owner, sql`update public.orders set status = 'delivered' where id = ${id}`))).toBe('42501')
     expect(await errorCode(asUser(a.owner, sql`update public.order_items set progress = 'ready' where order_id = ${id}`))).toBe('42501')
     expect(await errorCode(asUser(a.owner, sql`insert into public.waiter_calls (establishment_id, spot_id, spot_name) values (${a.id}, ${randomUUID()}, 'x')`))).toBe('42501')
-    expect(await errorCode(getDb().execute(sql`select public.decide_order(${id}, true)`))).toBe('42501')
+    expect(await errorCode(getDb().execute(sql`select public.step_order(${id}, 'kitchen', 'pending', true)`))).toBe('42501')
     expect(await errorCode(asUser(a.owner, sql`select private.approve_due(${a.id})`))).toBe('42501')
     expect(await feed(b.owner, a.id)).toBeNull()
   })
