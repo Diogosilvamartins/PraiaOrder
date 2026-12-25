@@ -13,15 +13,18 @@ test('o dono conecta o Mercado Pago e o cliente paga a conta com Pix', async ({ 
     const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '7') returning qr_token`
 
     await signIn(owner, place.user.username)
-    // No lugar da tela do Mercado Pago: confere o que o app mandou e volta como ele voltaria.
+    // Confere para onde o app mandaria o dono, sem sair para o Mercado Pago de verdade. O redirecionamento
+    // é parado na origem porque o Playwright não intercepta o destino dele.
     let sent = new URL('http://vazio')
-    await owner.route('https://auth.mercadopago.com/**', async (route) => {
-      sent = new URL(route.request().url())
-      await route.fulfill({ status: 200, contentType: 'text/html', body: 'Mercado Pago' })
+    await owner.route('**/mercado-pago/conectar?*', async (route) => {
+      const response = await route.fetch({ maxRedirects: 0 })
+      sent = new URL(response.headers().location)
+      await route.fulfill({ status: 200, contentType: 'text/html', body: 'Mercado Pago', headers: { 'Set-Cookie': response.headers()['set-cookie'] } })
     })
     await owner.goto(`/e/${place.id}/configuracoes`)
     await owner.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
     await expect(owner.getByText('Mercado Pago', { exact: true })).toBeVisible()
+    expect(sent.origin).toBe('https://auth.mercadopago.com')
     expect(sent.searchParams.get('code_challenge_method')).toBe('S256')
     expect(sent.searchParams.get('redirect_uri')).toBe('http://localhost:3000/mercado-pago/retorno')
     // Resposta forjada, com outro state, não conecta nada.
