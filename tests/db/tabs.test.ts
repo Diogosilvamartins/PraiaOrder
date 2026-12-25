@@ -32,6 +32,17 @@ const pay = (user: string, tab: string, cents: number, key: string = randomUUID(
   staff(user, sql`select public.add_payment(${tab}, ${method}, ${cents}, ${key}) as r`)
 
 describe('comanda', () => {
+  it('cobra a taxa que o dono definiu e recusa fora de 0 a 100', async () => {
+    const p = await makeTab(35)
+    await p.order(await p.join())
+    const [tab] = await p.tabs()
+    expect([tab.subtotal, tab.service, tab.total]).toEqual([4000, 1400, 5400])
+    const set = (percent: number) => asUser(p.owner, sql`update public.establishments set service_percent = ${percent} where id = ${p.id}`)
+    await set(100)
+    expect(await errorCode(set(101))).toBe('23514')
+    expect(await errorCode(set(-1))).toBe('23514')
+  })
+
   it('junta os pedidos do local, soma a taxa e ignora o que foi cancelado', async () => {
     const p = await makeTab()
     const [a, b] = [await p.join(), await p.join()]

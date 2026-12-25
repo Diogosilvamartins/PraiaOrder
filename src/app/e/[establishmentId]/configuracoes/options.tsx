@@ -23,7 +23,7 @@ export function ServiceFee({ percent }: { percent: number }) {
     <>
       <Toggle label="Taxa de serviço" on={on} onChange={setOn} />
       {on
-        ? <Field label="Porcentagem da taxa (de 1 a 20)" name="servicePercent" type="number" inputMode="numeric" min={1} max={20} defaultValue={percent || undefined} required />
+        ? <Field label="Porcentagem da taxa (de 1 a 100)" name="servicePercent" type="number" inputMode="numeric" min={1} max={100} defaultValue={percent || undefined} required />
         : <input type="hidden" name="servicePercent" value={0} />}
     </>
   )
