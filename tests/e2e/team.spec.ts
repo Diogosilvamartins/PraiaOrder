@@ -64,7 +64,7 @@ test('o dono desliga a aprovação automática e define o prazo', async ({ page 
   await expect(minutes).toHaveValue('10')
 })
 
-test('o dono liga a taxa de serviço com um toque, escolhe quanto e desliga', async ({ page }) => {
+test('o dono liga a taxa de serviço, digita a própria porcentagem e desliga', async ({ page }) => {
   const place = await newPlace()
   const saved = async () => (await root`select service_percent, auto_approve_minutes from public.establishments where id = ${place.id}`)[0]
   const save = async () => {
@@ -76,13 +76,14 @@ test('o dono liga a taxa de serviço com um toque, escolhe quanto e desliga', as
   await page.goto(`/e/${place.id}/configuracoes`)
   const fee = page.getByRole('switch', { name: 'Taxa de serviço' })
   await expect(fee).not.toBeChecked()
-  await expect(page.getByRole('radio')).toHaveCount(0)
+  const percent = page.getByLabel('Porcentagem da taxa')
+  await expect(percent).toHaveCount(0)
   await page.getByText('Taxa de serviço').click()
-  await expect(page.getByRole('radio', { name: '10%' })).toBeChecked()
-  await page.getByText('12%').click()
+  await expect(percent).toHaveValue('')
+  await percent.fill('13')
   await save()
-  expect(await saved()).toEqual({ service_percent: 12, auto_approve_minutes: 5 })
-  await expect(page.getByRole('radio', { name: '12%' })).toBeChecked()
+  expect(await saved()).toEqual({ service_percent: 13, auto_approve_minutes: 5 })
+  await expect(percent).toHaveValue('13')
   await page.getByText('Taxa de serviço').click()
   await save()
   await expect(fee).not.toBeChecked()
