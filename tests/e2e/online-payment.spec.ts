@@ -46,6 +46,10 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     const bill = customer.getByRole('region', { name: 'Sua conta' })
     await bill.getByRole('button', { name: 'Metade' }).click({ timeout: 20_000 })
     await bill.getByLabel('Seu e-mail').fill('cliente@example.com', { timeout: 20_000 })
+    mp.state.refuseOrders = true
+    await bill.getByRole('button', { name: 'Pix', exact: true }).click()
+    await expect(bill.getByText('O Mercado Pago recusou o Pix. Pague com cartão ou chame o garçom.')).toBeVisible()
+    mp.state.refuseOrders = false
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await bill.getByRole('button', { name: 'Copiar código Pix' }).click()
     await expect(bill.getByRole('button', { name: 'Código copiado' })).toBeVisible()

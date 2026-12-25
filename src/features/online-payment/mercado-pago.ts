@@ -2,10 +2,34 @@ import 'server-only'
 import { z } from 'zod'
 import { env } from '@/env'
 
-/** Só este arquivo fala com o Mercado Pago. Erros levam o código HTTP, nunca a resposta nem as chaves. */
+/** `refused`: o Mercado Pago processou e recusou (402). Tentar de novo igual não costuma resolver. */
+export class MercadoPagoError extends Error {
+  constructor(path: string, status: number, reason: string) {
+    super(`Mercado Pago ${path}: http ${status}${reason && ` (${reason})`}`)
+    this.refused = status === 402
+  }
+  readonly refused: boolean
+}
+
+/** Só o motivo da recusa. Palavras com @ ou número ficam de fora: podem ser e-mail, chave ou identificador. */
+async function reasonOf(response: Response): Promise<string> {
+  const found = new Set<string>()
+  const visit = (value: unknown, key: string) => {
+    if (typeof value === 'string') {
+      if (['code', 'status_detail', 'message', 'details'].includes(key)) {
+        found.add(value.split(/\s+/).filter((word) => /^[\p{L}_.,:;'"()-]+$/u.test(word)).join(' ').slice(0, 120))
+      }
+    } else if (Array.isArray(value)) value.forEach((item) => visit(item, key))
+    else if (value && typeof value === 'object') Object.entries(value).forEach(([k, v]) => visit(v, k))
+  }
+  try { visit(await response.json(), '') } catch { /* sem corpo legível, fica só o código HTTP */ }
+  return [...found].filter(Boolean).join(' | ').slice(0, 400)
+}
+
+/** Só este arquivo fala com o Mercado Pago. Erros levam o código HTTP e o motivo, nunca a resposta inteira nem as chaves. */
 async function call(path: string, init: RequestInit, ms = 8_000): Promise<unknown> {
   const response = await fetch(`${env().MP_API_URL}${path}`, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(ms) })
-  if (!response.ok) throw new Error(`Mercado Pago ${path.split('/').slice(0, 3).join('/')}: http ${response.status}`)
+  if (!response.ok) throw new MercadoPagoError(path.split('/').slice(0, 3).join('/'), response.status, await reasonOf(response))
   return response.json()
 }
 

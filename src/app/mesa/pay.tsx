@@ -37,7 +37,9 @@ export function Pay({ due, charge }: { due: number; charge: CustomerTab['charge'
       const { result, url } = (await response.json()) as { result: string; url?: string }
       if (result === 'ok' && url) return window.location.assign(url)
       if (result === 'failed') setError('Não deu para gerar o pagamento. Toque de novo ou chame o garçom.')
-      else if (ERRORS[result]) setError(ERRORS[result])
+      else if (result === 'refused') {
+        setError(kind === 'pix' ? 'O Mercado Pago recusou o Pix. Pague com cartão ou chame o garçom.' : 'O Mercado Pago recusou o cartão. Pague com Pix ou chame o garçom.')
+      } else if (ERRORS[result]) setError(ERRORS[result])
       else { setAgain(false); setParts(1) }
       setCopied(false)
       router.refresh()

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getDb } from '@/db/client'
 import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
 import { reconcile, startPayment } from '@/features/online-payment/charges'
@@ -98,6 +98,22 @@ describe('pagamento pelo celular', () => {
     expect(await startPix(p.hash, { parts: 1, email: 'x' })).toBe('invalid')
     expect(await startPix(randomUUID(), { parts: 1, email })).toBe('session')
     expect(await startPix((await place(false)).hash, { parts: 1, email })).toBe('off')
+  })
+  it('recusa do Mercado Pago é dita ao cliente e registrada com o motivo, sem e-mail nem números', async () => {
+    const p = await place()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      mp.state.refuseOrders = true
+      expect(await startPix(p.hash, { parts: 1, email })).toBe('refused')
+      const line = log.mock.calls.flat().join(' ')
+      expect(line).toContain('http 402')
+      expect(line).toContain('high_risk')
+      expect(line).not.toMatch(/@|example|PAY01|ORD01|APP_USR/)
+    } finally {
+      mp.state.refuseOrders = false
+      log.mockRestore()
+    }
+    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
   })
   it('só o dono conecta e desconecta; ninguém lê as chaves, que ficam cifradas', async () => {
     const p = await place(false)
