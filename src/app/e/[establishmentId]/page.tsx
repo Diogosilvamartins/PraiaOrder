@@ -13,6 +13,9 @@ export default async function Establishment({ params }: { params: Promise<{ esta
       {place.status === 'suspended'
         ? <Notice message="Este estabelecimento está suspenso. Fale com a plataforma." />
         : <p>Seu perfil: <strong>{place.role ? ROLE_LABELS[place.role] : ''}</strong></p>}
+      {place.status === 'active' && <Link className={link} href={`/e/${place.id}/pedidos`}>Pedidos</Link>}
+      {can(place.role, 'menu.manage') && <Link className={link} href={`/e/${place.id}/cardapio`}>Cardápio</Link>}
+      {can(place.role, 'spots.manage') && <Link className={link} href={`/e/${place.id}/mesas`}>Mesas e guarda-sóis</Link>}
       {can(place.role, 'team.manage') && <Link className={link} href={`/e/${place.id}/equipe`}>Equipe</Link>}
       {can(place.role, 'settings.update') && <Link className={link} href={`/e/${place.id}/configuracoes`}>Configurações</Link>}
       <Link className="underline" href="/">Voltar</Link>

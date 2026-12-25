@@ -1,0 +1,61 @@
+import 'server-only'
+import { createHash, randomBytes } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { cookies } from 'next/headers'
+import { z } from 'zod'
+import { getDb } from '@/db/client'
+
+export const COOKIE = 'praia_mesa'
+export const newToken = () => randomBytes(32).toString('base64url')
+export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
+
+export type CustomerView = {
+  spotId: string; establishment: string; spot: string
+  menu: { id: string; name: string; products: {
+    id: string; name: string; description: string; priceCents: number
+    options: { id: string; name: string; priceCents: number }[]
+  }[] }[]
+  orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
+}
+
+const currentHash = async () => {
+  const token = (await cookies()).get(COOKIE)?.value
+  return token ? hashToken(token) : null
+}
+
+/** 'new' pede um cookie novo, 'kept' mantém o atual, null é QR que não vale. */
+export async function openSession(qr: string, token: string): Promise<'new' | 'kept' | null> {
+  if (!/^[0-9a-f]{64}$/.test(qr)) return null
+  const [row] = await getDb().execute(sql`
+    select private.open_customer_session(${qr}, ${hashToken(token)}, ${await currentHash()}) as result`)
+  return row.result as 'new' | 'kept' | null
+}
+
+export async function customerView(): Promise<CustomerView | null> {
+  const hash = await currentHash()
+  if (!hash) return null
+  const [row] = await getDb().execute(sql`select private.customer_view(${hash}) as view`)
+  return row.view as CustomerView | null
+}
+
+const orderInput = z.object({
+  key: z.uuid(),
+  note: z.string().max(200),
+  items: z.array(z.object({
+    productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20),
+  })).min(1).max(30),
+})
+
+export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' }
+
+/** Repetir com a mesma `key` devolve o mesmo pedido. */
+export async function placeOrder(input: unknown): Promise<PlaceResult> {
+  const hash = await currentHash()
+  if (!hash) return { error: 'session' }
+  const parsed = orderInput.safeParse(input)
+  if (!parsed.success) return { error: 'invalid' }
+  const { key, items, note } = parsed.data
+  const [row] = await getDb().execute(sql`
+    select private.place_order(${hash}, ${key}::uuid, ${JSON.stringify(items)}::jsonb, ${note}) as result`)
+  return row.result as PlaceResult
+}
