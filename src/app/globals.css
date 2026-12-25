@@ -84,8 +84,24 @@ dialog.sheet {
     &[open] { animation: sheet-left 200ms ease-out; }
   }
 }
+/* A ajuda precisa de largura: no computador fica no meio, em vez de encostar na direita. */
+@media (min-width: 768px) {
+  dialog.sheet-wide {
+    margin: auto; width: min(64rem, 94vw); height: auto; max-height: 92dvh; border-radius: var(--radius-card);
+    &[open] { animation-name: sheet-up; }
+  }
+}
 @keyframes sheet-up { from { transform: translateY(3rem); opacity: 0; } }
 @keyframes sheet-left { from { transform: translateX(3rem); opacity: 0; } }
+
+/* Cenas do treinamento. Sem animação, tudo já aparece no lugar. */
+.scene-in { animation: scene-in 400ms ease-out backwards; }
+.scene-typing { animation: scene-typing 1.4s linear backwards; }
+.scene-pulse { opacity: 0; animation: scene-pulse 1.4s ease-out infinite; }
+.scene-paused * { animation-play-state: paused; }
+@keyframes scene-in { from { transform: translateY(0.6rem); opacity: 0; } }
+@keyframes scene-typing { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes scene-pulse { from { transform: scale(1); opacity: 0.45; } to { transform: scale(1.25); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
