@@ -1,5 +1,6 @@
 import { Atkinson_Hyperlegible, Bricolage_Grotesque } from 'next/font/google'
 import { safeNext } from '@/auth/redirect'
+import { PalettePicker } from '@/components/palette-picker'
 import { Field, Notice } from '@/components/ui'
 import { login } from './actions'
 import { Beach } from './beach'
@@ -36,6 +37,7 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
             <Submit />
           </form>
           <p>Esqueceu a senha? Peça uma nova ao dono do estabelecimento.</p>
+          <PalettePicker />
         </div>
       </main>
     </div>
