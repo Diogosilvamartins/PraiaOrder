@@ -7,7 +7,7 @@ export function Switch({ name, on }: { name: string; on: boolean }) {
   const shown = pending ? !on : on
   return (
     <button role="switch" aria-checked={shown} aria-label={`${name} disponível`} disabled={pending} className="flex min-h-12 items-center gap-3 font-semibold">
-      <span aria-hidden="true" className={`flex h-8 w-14 items-center rounded-full px-1 transition-colors ${shown ? 'bg-brand' : 'bg-[#868d99]'}`}>
+      <span aria-hidden="true" className={`flex h-8 w-14 items-center rounded-full px-1 transition-colors ${shown ? 'bg-brand' : 'bg-field'}`}>
         <span className={`size-6 rounded-full bg-white shadow-card transition-transform ${shown ? 'translate-x-6' : ''}`} />
       </span>
       {shown ? 'Disponível' : 'Em falta'}

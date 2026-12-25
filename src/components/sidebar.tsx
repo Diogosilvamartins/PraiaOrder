@@ -3,6 +3,7 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Icon, type IconName } from './icons'
+import { PalettePicker } from './palette-picker'
 
 export type NavItem = { href: string; label: string; icon: IconName; short?: boolean }
 
@@ -22,10 +23,10 @@ export function Sidebar({ subtitle, items, logout }: { subtitle: string; items: 
   const open = openedAt === path
   const brand = (
     <span className="flex min-w-0 items-center gap-3">
-      <span className="rounded-control bg-white/10 p-2"><Icon name="waves" className="size-7 text-[#8fd6c4]" /></span>
+      <span className="rounded-control bg-white/10 p-2"><Icon name="waves" className="size-7 text-brand-soft" /></span>
       <span className="min-w-0">
         <span className="block font-display text-2xl leading-tight font-bold">Praia Order</span>
-        <span className="block truncate text-base text-[#b6dbf6]">{subtitle}</span>
+        <span className="block truncate text-base text-brand-soft">{subtitle}</span>
       </span>
     </span>
   )
@@ -49,13 +50,14 @@ export function Sidebar({ subtitle, items, logout }: { subtitle: string; items: 
             <Link
               key={item.href} href={item.href} onClick={() => setOpenedAt(null)}
               aria-current={path === item.href ? 'page' : undefined}
-              className={`${row} ${path === item.href ? 'bg-white/15 text-white shadow-card' : 'text-[#dbebf8] hover:bg-white/10'}`}
+              className={`${row} ${path === item.href ? 'bg-white/15 text-white shadow-card' : 'text-brand-soft hover:bg-white/10'}`}
             >
               <Icon name={item.icon} />{item.label}<Loading />
             </Link>
           ))}
-          <form action={logout} className="mt-auto pt-4">
-            <button className={`${row} text-[#dbebf8] hover:bg-white/10`}><Icon name="logout" />Sair</button>
+          <div className="mt-auto pt-4"><PalettePicker /></div>
+          <form action={logout}>
+            <button className={`${row} text-brand-soft hover:bg-white/10`}><Icon name="logout" />Sair</button>
           </form>
         </nav>
       </aside>

@@ -1,3 +1,4 @@
+import { PalettePicker } from '@/components/palette-picker'
 import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Notice, Page } from '@/components/ui'
 import { customerView } from '@/features/customer/session'
@@ -22,8 +23,9 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
     <main className="mx-auto max-w-5xl space-y-6 p-4 pb-32 md:p-6 md:pb-32">
       <header className="rounded-card bg-linear-to-br from-brand-deep to-brand p-6 text-white shadow-raised">
         <h1 className="font-display text-3xl font-bold">{view.establishment}</h1>
-        <p className="mt-1 text-xl font-semibold text-[#cfe8fa]">{view.spot}</p>
+        <p className="mt-1 text-xl font-semibold text-brand-soft">{view.spot}</p>
       </header>
+      <PalettePicker />
       {view.orders.length > 0 && (
         <section aria-labelledby="orders" className="space-y-4">
           <h2 id="orders" className="text-2xl font-bold">Seus pedidos</h2>

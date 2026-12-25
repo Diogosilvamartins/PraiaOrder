@@ -2,15 +2,15 @@
 
 /* Tokens do design. Texto escuro mesmo nos detalhes, para continuar legível no sol. */
 @theme {
-  --color-canvas: #f6f3ee;
+  --color-canvas: #eeefef;
   --color-card: #ffffff;
-  --color-ink: #16202e;
-  --color-muted: #475366;
-  --color-line: #e4ddd2;
-  --color-field: #a89f93;
-  --color-brand: #17567f;
-  --color-brand-deep: #0e3355;
-  --color-brand-soft: #e3eef6;
+  --color-ink: #17191b;
+  --color-muted: #474c51;
+  --color-line: #d8dadc;
+  --color-field: #83888d;
+  --color-brand: #3d444b;
+  --color-brand-deep: #1f2429;
+  --color-brand-soft: #e2e4e6;
   --color-price: #a93c17;
   --color-good: #176b4a;
   --color-good-soft: #e2f3ea;
@@ -25,11 +25,33 @@
   --font-display: var(--font-serif), ui-serif, Georgia, serif;
 }
 
+/* Paletas inspiradas em lentes: cinza (padrão), verde G15 e âmbar. Só o tom muda; o contraste não. */
+html[data-paleta='verde'] {
+  --color-canvas: #eef1ec;
+  --color-ink: #141b16;
+  --color-muted: #424f46;
+  --color-line: #d4dcd2;
+  --color-field: #7b8a7d;
+  --color-brand: #2f5d46;
+  --color-brand-deep: #17352a;
+  --color-brand-soft: #dde9e0;
+}
+html[data-paleta='ambar'] {
+  --color-canvas: #f4efe6;
+  --color-ink: #1f1810;
+  --color-muted: #544738;
+  --color-line: #e2d6c3;
+  --color-field: #938169;
+  --color-brand: #754614;
+  --color-brand-deep: #3f2709;
+  --color-brand-soft: #f1e4cf;
+}
+
 @layer base {
   html { color-scheme: light; scroll-behavior: smooth; }
   body { @apply bg-canvas font-sans text-lg text-ink antialiased; }
   h2 { @apply font-display; }
-  :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+  :focus-visible { outline: 3px solid var(--color-brand-deep); outline-offset: 2px; }
   button:not(:disabled), summary { cursor: pointer; }
 }
 

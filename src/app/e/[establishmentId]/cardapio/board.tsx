@@ -41,7 +41,7 @@ export function Board({ categories, items, initial }: {
   return (
     <>
       <div className="card space-y-4">
-        <label className="flex items-center gap-3 rounded-control border border-field bg-white px-4 focus-within:outline-3 focus-within:outline-blue-700">
+        <label className="flex items-center gap-3 rounded-control border border-field bg-white px-4 focus-within:outline-3 focus-within:outline-brand-deep">
           <Icon name="search" className="size-5 text-muted" />
           <input className="min-h-12 w-full outline-none" type="search" aria-label="Buscar item" placeholder="Buscar item…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
