@@ -4,6 +4,8 @@ import { requireUser } from '@/auth/session'
 import { Icon } from '@/components/icons'
 import { PanelPage } from '@/components/panel'
 import { Notice } from '@/components/ui'
+import { getsWelcome } from '@/features/help/modules'
+import { Welcome } from '@/features/help/welcome'
 import { formatPrice } from '@/features/money'
 import { placeNav } from '@/features/panel/nav'
 import { summary } from '@/features/panel/summary'
@@ -16,6 +18,7 @@ export default async function Establishment({ params }: { params: Promise<{ esta
   const data = suspended ? null : await summary(user.id, place.id)
   return (
     <PanelPage title={place.name} subtitle={place.role ? `Seu perfil: ${ROLE_LABELS[place.role]}` : undefined}>
+      {!suspended && place.role && getsWelcome(place.role) && <Welcome establishmentId={place.id} role={place.role} />}
       {suspended && <Notice message="Este estabelecimento está suspenso. Fale com a plataforma." />}
       {data && (
         <>

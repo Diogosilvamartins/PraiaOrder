@@ -30,7 +30,9 @@ export async function addStaff(establishmentId: string, role: string) {
   return user
 }
 
-export async function signIn(page: Page, username: string, password = PASSWORD) {
+/** Entra com a ajuda automática desligada, para ela não cobrir a tela. O teste da ajuda cuida dela. */
+export async function signIn(page: Page, username: string, password = PASSWORD, welcome = false) {
+  if (!welcome) await page.addInitScript(() => localStorage.setItem('praia-ajuda-desligada', '1'))
   await page.goto('/entrar')
   await page.getByLabel('Usuário').fill(username)
   await page.getByLabel('Senha').fill(password)

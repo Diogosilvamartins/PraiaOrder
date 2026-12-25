@@ -16,6 +16,7 @@ export function placeNav(id: string, role: MemberRole | null, active: boolean): 
     { href: `${base}/bar`, label: 'Bar', icon: 'bar', show: active && can(role, 'bar.work'), short: true },
     { href: `${base}/equipe`, label: 'Equipe', icon: 'team', show: active && can(role, 'team.manage') },
     { href: `${base}/configuracoes`, label: 'Configurações', icon: 'settings', show: active && can(role, 'settings.update') },
+    { href: `${base}/ajuda`, label: 'Ajuda e treinamento', icon: 'help', show: active },
   ]
   return items.filter((i) => i.show).map(({ href, label, icon, short }) => ({ href, label, icon, short }))
 }
