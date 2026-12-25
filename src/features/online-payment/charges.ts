@@ -3,11 +3,11 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
 import { accessToken } from './account'
-import { createCardOrder, createPixOrder, orderState, onlineEnabled } from './mercado-pago'
+import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
 
 const input = z.object({ kind: z.enum(['pix', 'card']), parts: z.number().int().min(1).max(3), email: z.email().max(200) })
 
-export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'failed'
+export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed'
 type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean; url?: string | null }
 
 /** O valor é do banco. O e-mail é exigência do Mercado Pago: vai só para ele, não é guardado aqui. `url` é a página do cartão. */
@@ -31,7 +31,7 @@ export async function startPayment(hash: string, body: unknown): Promise<{ resul
     // Nada foi mostrado ao cliente: essa cobrança não tem como ser paga.
     await getDb().execute(sql`select private.charge_ended(${started.id})`)
     console.error('Cobrança não gerada', kind, started.establishment, error instanceof Error ? error.message : '')
-    return { result: 'failed' }
+    return { result: error instanceof MercadoPagoError && error.refused ? 'refused' : 'failed' }
   }
 }
 

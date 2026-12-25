@@ -6,7 +6,7 @@ export type FakeOrder = { id: string; external_reference: string; total_amount: 
 export async function fakeMercadoPago() {
   const orders: FakeOrder[] = []
   const grants: Record<string, string>[] = []
-  const state = { failOrders: false, checkoutHost: 'www.mercadopago.com.br' }
+  const state = { failOrders: false, refuseOrders: false, checkoutHost: 'www.mercadopago.com.br' }
   const server: Server = createServer(async (request, response) => {
     let text = ''
     for await (const chunk of request) text += chunk
@@ -18,6 +18,12 @@ export async function fakeMercadoPago() {
     if (request.url === '/v1/orders' && request.method === 'POST') {
       if (state.failOrders) return reply(500, {})
       const body = JSON.parse(text)
+      if (state.refuseOrders) {
+        return reply(402, {
+          errors: [{ code: 'failed', message: `The following transactions failed for ${body.payer.email}`, details: ['PAY01ABC: high_risk'] }],
+          data: { id: 'ORD01ABC', status: 'failed', payer: body.payer, transactions: { payments: [{ id: 'PAY01ABC', status_detail: 'high_risk' }] } },
+        })
+      }
       const order = {
         id: `ORD${Date.now()}${orders.length}`, external_reference: body.external_reference, total_amount: body.total_amount,
         status: 'action_required', status_detail: 'waiting_transfer', authorization: request.headers.authorization,
