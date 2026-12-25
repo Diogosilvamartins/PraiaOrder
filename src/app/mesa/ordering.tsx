@@ -1,0 +1,192 @@
+'use client'
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Button, Notice } from '@/components/ui'
+import type { CustomerView, PlaceResult } from '@/features/customer/session'
+import { formatPrice } from '@/features/money'
+import { EMPTY, loadCart, saveCart, type Cart } from './cart'
+
+const ERRORS = {
+  session: 'Sua sessão acabou. Leia o QR de novo.',
+  invalid: 'Não deu para ler o pedido. Confira o carrinho.',
+  unavailable_item: 'Um item saiu do cardápio. Remova e envie de novo.',
+  too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
+}
+const TIMEOUT_MS = 15_000
+const MAX_LINES = 30
+
+/** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
+async function post(body: unknown): Promise<PlaceResult> {
+  const response = await fetch('/mesa/pedido', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (!response.ok) throw new Error(`http ${response.status}`)
+  return response.json()
+}
+
+export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionId: string; menu: CustomerView['menu'] }) {
+  const router = useRouter()
+  const [cart, setCart] = useState<Cart>(EMPTY)
+  const [loaded, setLoaded] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'sending' | 'failed'>('idle')
+  const [message, setMessage] = useState<string>()
+  const busy = useRef(false)
+  const products = new Map(menu.flatMap((c) => c.products).map((p) => [p.id, p]))
+
+  useEffect(() => {
+    // O localStorage só existe no navegador, por isso o carrinho entra depois da primeira pintura.
+    /* eslint-disable react-hooks/set-state-in-effect -- roda uma vez por mesa; no servidor não há carrinho */
+    const saved = loadCart(spotId)
+    if (saved.sendKey && saved.sentBy !== sessionId) {
+      // A chave só vale na sessão em que foi enviada: repetir aqui poderia criar um segundo pedido.
+      const released = { ...saved, sendKey: null, sentBy: null }
+      saveCart(spotId, released)
+      setCart(released)
+      setMessage('Não sabemos se o último envio chegou. Confira com o garçom antes de enviar de novo.')
+    } else {
+      setCart(saved)
+      if (saved.sendKey) setStatus('failed')
+    }
+    setLoaded(true)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [spotId, sessionId])
+
+  const update = useCallback((next: Cart) => {
+    setCart(next)
+    saveCart(spotId, next)
+  }, [spotId])
+
+  /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
+  const edit = (lines: Cart['lines'], note = cart.note) => {
+    setStatus('idle')
+    setMessage(undefined)
+    update({ lines, note, sendKey: null, sentBy: null })
+  }
+
+  const submit = useCallback(async (current: Cart) => {
+    if (busy.current || !current.lines.length) return
+    busy.current = true
+    const sendKey = current.sendKey ?? crypto.randomUUID()
+    update({ ...current, sendKey, sentBy: sessionId })
+    setStatus('sending')
+    setMessage(undefined)
+    try {
+      const result = await post({ key: sendKey, note: current.note, items: current.lines.map(({ productId, quantity, optionIds }) => ({ productId, quantity, optionIds })) })
+      if ('number' in result) {
+        update(EMPTY)
+        setStatus('idle')
+        setMessage(`Pedido ${result.number} recebido.`)
+        router.refresh()
+      } else {
+        // Com a sessão encerrada, a chave fica: a próxima leitura do QR avisa que o envio é incerto.
+        update(result.error === 'session' ? { ...current, sendKey } : { ...current, sendKey: null, sentBy: null })
+        setStatus('idle')
+        setMessage(ERRORS[result.error])
+        if (result.error === 'unavailable_item') router.refresh()
+      }
+    } catch {
+      // Sem resposta não dá para saber se chegou. A mesma chave torna a repetição segura.
+      setStatus('failed')
+    } finally {
+      busy.current = false
+    }
+  }, [router, update, sessionId])
+
+  useEffect(() => {
+    if (status !== 'failed') return
+    const retry = () => void submit(cart)
+    window.addEventListener('online', retry)
+    return () => window.removeEventListener('online', retry)
+  }, [status, cart, submit])
+
+  const unit = (line: Cart['lines'][number]) => {
+    const product = products.get(line.productId)
+    return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
+  }
+  const total = cart.lines.reduce((t, line) => t + unit(line) * line.quantity, 0)
+  // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
+  const locked = status !== 'idle'
+
+  const add = (productId: string, optionIds: string[]) => {
+    const same = cart.lines.find((l) => l.productId === productId && [...l.optionIds].sort().join() === [...optionIds].sort().join())
+    if (same) return edit(cart.lines.map((l) => (l === same ? { ...l, quantity: Math.min(20, l.quantity + 1) } : l)))
+    if (cart.lines.length >= MAX_LINES) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
+    edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, quantity: 1 }])
+  }
+
+  return (
+    <>
+      {menu.map((category) => (
+        <section key={category.id} aria-labelledby={category.id} className="space-y-3">
+          <h2 id={category.id} className="text-xl font-bold">{category.name}</h2>
+          <ul className="space-y-3">
+            {category.products.map((product) => (
+              <li key={product.id}>
+                <form
+                  className="space-y-2 rounded-lg border-2 border-black p-3"
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    const optionIds = new FormData(event.currentTarget).getAll('option').map(String)
+                    add(product.id, optionIds)
+                    event.currentTarget.reset()
+                  }}
+                >
+                  <p className="flex justify-between gap-3 font-bold"><span>{product.name}</span><span>{formatPrice(product.priceCents)}</span></p>
+                  {product.description && <p>{product.description}</p>}
+                  {product.options.map((option) => (
+                    <label key={option.id} className="flex min-h-12 items-center gap-3">
+                      <input className="size-7" type="checkbox" name="option" value={option.id} />
+                      {option.name} (+ {formatPrice(option.priceCents)})
+                    </label>
+                  ))}
+                  <Button variant="secondary" disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>Adicionar</Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      <section aria-labelledby="cart" className="space-y-3 border-t-4 border-black pt-4">
+        <h2 id="cart" className="text-xl font-bold">Carrinho</h2>
+        <Notice message={message} />
+        {cart.lines.length === 0 ? <p>Nada no carrinho ainda.</p> : (
+          <>
+            <ul className="space-y-3">
+              {cart.lines.map((line) => {
+                const product = products.get(line.productId)
+                const name = product?.name ?? 'Item indisponível'
+                const quantity = (n: number) => edit(n < 1
+                  ? cart.lines.filter((l) => l.id !== line.id)
+                  : cart.lines.map((l) => (l.id === line.id ? { ...l, quantity: Math.min(20, n) } : l)))
+                return (
+                  <li key={line.id} className="space-y-1">
+                    <p className="flex justify-between gap-3 font-semibold"><span>{line.quantity}x {name}</span><span>{formatPrice(unit(line) * line.quantity)}</span></p>
+                    <p>{product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name).join(', ')}</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button type="button" variant="secondary" disabled={locked} aria-label={`Tirar um ${name}`} onClick={() => quantity(line.quantity - 1)}>−</Button>
+                      <Button type="button" variant="secondary" disabled={locked} aria-label={`Mais um ${name}`} onClick={() => quantity(line.quantity + 1)}>+</Button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+            <label className="block font-semibold">
+              Observação
+              <textarea className="mt-1 w-full rounded-lg border-2 border-black p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
+            </label>
+            <p className="text-xl font-bold">Total: {formatPrice(total)}</p>
+            <p role="status" aria-label="Situação do envio" className="font-semibold">
+              {status === 'sending' && 'Enviando…'}
+              {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
+              {status === 'idle' && 'Salvo neste aparelho. Ainda não enviado.'}
+            </p>
+            <Button type="button" disabled={status === 'sending'} onClick={() => void submit(cart)}>
+              {status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
+            </Button>
+          </>
+        )}
+      </section>
+    </>
+  )
+}

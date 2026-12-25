@@ -53,7 +53,16 @@ O plano grátis (Hobby) da Vercel é só para uso não comercial. Antes do prime
 
 Não dê aos ambientes de *preview* da Vercel as variáveis do banco de produção.
 
+## Cardápio e pedidos
+
+O dono ou o gerente monta o cardápio e cria setores, mesas e guarda-sóis. Cada local tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. A aprovação pelo garçom ainda não existe (fase 3): os pedidos ficam como "Aguardando confirmação".
+
+Ao publicar, aplique antes a migração nova no banco (`pnpm db:migrate`).
+
 ## Limites conhecidos
+
+- Recarregar a página sem sinal não abre o cardápio: o carrinho fica guardado, mas ainda não há app instalável.
+- Quem fotografa o QR pode pedir de longe até o QR ser trocado; o limite é de 5 pedidos em 5 minutos por sessão.
 
 - Não há "esqueci a senha": o dono redefine a senha da equipe. A senha do dono ainda não tem tela de redefinição.
 - Cinco erros de senha bloqueiam o usuário por 15 minutos, inclusive se outra pessoa estiver errando de propósito.
