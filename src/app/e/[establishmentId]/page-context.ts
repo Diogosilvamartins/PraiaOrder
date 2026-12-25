@@ -13,10 +13,10 @@ export async function pageContext(params: Promise<{ establishmentId: string }>, 
   return { user, place }
 }
 
-/** Autentica, aplica a mudança e volta para a tela com o resultado. */
+/** Autentica, aplica a mudança e volta para a tela, que pode levar a própria busca (`mesas?aba=x`), com o resultado. */
 export async function formAction(form: FormData, page: string, change: (userId: string, input: Record<string, string>) => Promise<string>): Promise<never> {
   const user = await requireUser()
   const input = Object.fromEntries([...form].map(([k, v]) => [k, String(v)]))
   const result = await change(user.id, input)
-  redirect(z.uuid().safeParse(input.establishmentId).success ? `/e/${input.establishmentId}/${page}?m=${result}` : '/')
+  redirect(z.uuid().safeParse(input.establishmentId).success ? `/e/${input.establishmentId}/${page}${page.includes('?') ? '&' : '?'}m=${result}` : '/')
 }

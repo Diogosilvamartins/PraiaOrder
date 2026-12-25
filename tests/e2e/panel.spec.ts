@@ -11,7 +11,7 @@ test.describe('no computador', () => {
     await signIn(page, owner.user.username)
     await page.goto(`/e/${owner.id}`)
     const nav = page.getByRole('navigation', { name: 'Menu do painel' })
-    for (const name of ['Início', 'Pedidos', 'Cardápio', 'Mesas', 'Equipe', 'Configurações']) {
+    for (const name of ['Início', 'Pedidos', 'Cardápio', 'Mesas', 'Usuários', 'Configurações']) {
       await expect(nav.getByRole('link', { name })).toBeVisible()
     }
     await nav.getByRole('link', { name: 'Cardápio' }).click()
@@ -23,8 +23,8 @@ test.describe('no computador', () => {
     const waiter = await newPlace('waiter')
     await signIn(page, waiter.user.username)
     await page.goto(`/e/${waiter.id}`)
-    await expect(nav.getByRole('link', { name: 'Pedidos' })).toBeVisible()
-    for (const name of ['Cardápio', 'Mesas', 'Equipe', 'Configurações']) {
+    for (const name of ['Pedidos', 'Mesas']) await expect(nav.getByRole('link', { name })).toBeVisible()
+    for (const name of ['Cardápio', 'Usuários', 'Configurações']) {
       await expect(nav.getByRole('link', { name })).toHaveCount(0)
     }
   })
@@ -59,7 +59,7 @@ test.describe('no computador', () => {
 test('a gaveta e as configurações avisam antes de perder o que foi digitado', async ({ page }) => {
   const place = await newPlace()
   await signIn(page, place.user.username)
-  await page.goto(`/e/${place.id}/mesas`)
+  await page.goto(`/e/${place.id}/mesas/qr`)
   await page.getByRole('button', { name: 'Novo setor' }).click()
   await page.getByRole('button', { name: 'Criar setor' }).click()
   await expect(page.getByText('Preencha este campo.')).toBeVisible()
@@ -71,7 +71,7 @@ test('a gaveta e as configurações avisam antes de perder o que foi digitado', 
   await page.getByRole('button', { name: 'Fechar' }).click()
   await expect(page.getByLabel('Nome do setor')).toHaveCount(0)
 
-  await page.goto(`/e/${place.id}/configuracoes`)
+  await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   await page.getByLabel('Prazo em minutos').fill('9')
   page.once('dialog', (d) => void d.dismiss())
   await page.getByRole('navigation', { name: 'Atalhos' }).getByRole('link', { name: 'Pedidos' }).click()
@@ -82,7 +82,7 @@ test('a próxima mesa sai com um toque e o número certo', async ({ page }) => {
   const place = await newPlace()
   await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia')`
   await signIn(page, place.user.username)
-  await page.goto(`/e/${place.id}/mesas`)
+  await page.goto(`/e/${place.id}/mesas/qr`)
   await page.getByRole('button', { name: 'Mais uma mesa em Areia' }).click()
   await expect(page.getByAltText('QR de Mesa 1')).toBeVisible()
   await page.getByRole('button', { name: 'Mais uma mesa em Areia' }).click()

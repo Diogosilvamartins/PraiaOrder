@@ -26,11 +26,13 @@ const input = z.discriminatedUnion('kind', [
   z.object({ kind: z.enum(['reject', 'cancel', 'resolve']), id: z.uuid() }),
   z.object({ kind: z.literal('step'), id: z.uuid(), station: z.enum(['kitchen', 'bar']), from: z.enum(['pending', 'preparing', 'ready', 'delivered']), forward: z.boolean() }),
   z.object({ kind: z.enum(['close', 'void', 'reopen']), id: z.uuid() }),
+  z.object({ kind: z.literal('hold'), id: z.uuid(), seen: z.enum(['free', 'occupied', 'reserved', 'paid']), next: z.enum(['free', 'occupied', 'reserved']) }),
+  z.object({ kind: z.literal('queue'), id: z.uuid(), step: z.enum(['call', 'seat', 'cancel']), spotId: z.uuid().optional() }),
   z.object({ kind: z.literal('service'), id: z.uuid(), waived: z.boolean() }),
   z.object({ kind: z.literal('pay'), id: z.uuid(), method: z.enum(['cash', 'card', 'pix']), cents: z.number().int().min(1).max(100_000_000), key: z.uuid() }),
 ])
 
-export type ActResult = 'ok' | 'closed' | 'busy' | 'stale' | 'forbidden' | 'bad'
+export type ActResult = 'ok' | 'closed' | 'busy' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
 
 /** Uma mudança de estado. Quem confere perfil e estado atual é a função no banco. */
 export async function act(userId: string, body: unknown): Promise<ActResult> {
@@ -45,6 +47,8 @@ function call(a: z.infer<typeof input>): SQL {
     case 'reject': return sql`select public.reject_order(${a.id}) as r`
     case 'cancel': return sql`select public.cancel_order(${a.id}) as r`
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
+    case 'hold': return sql`select public.hold_spot(${a.id}, ${a.seen}, ${a.next}) as r`
+    case 'queue': return sql`select public.waitlist_step(${a.id}, ${a.step}, ${a.spotId ?? null}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}) as r`
     case 'close': return sql`select public.close_tab(${a.id}) as r`
     case 'void': return sql`select public.void_payment(${a.id}) as r`

@@ -27,8 +27,8 @@ export function Button({ variant = 'primary', disabled, children, className = ''
 }
 
 /** Link comum com cara de botão, para rotas que o Next não pode buscar antes do toque. */
-export function LinkButton(props: ComponentProps<'a'>) {
-  return <a className={buttonClass()} {...props} />
+export function LinkButton({ variant, ...props }: ComponentProps<'a'> & { variant?: Variant }) {
+  return <a className={buttonClass(variant)} {...props} />
 }
 
 function complaint(input: HTMLInputElement) {
@@ -63,6 +63,10 @@ export function Field({ label, ...props }: ComponentProps<'input'> & { label: st
 
 export function Select({ label, children, ...props }: ComponentProps<'select'> & { label: string }) {
   return <label className="block font-semibold">{label}<select className={`${field} mt-1.5 font-normal`} {...props}>{children}</select></label>
+}
+
+export function TextArea({ label, ...props }: ComponentProps<'textarea'> & { label: string }) {
+  return <label className="block font-semibold">{label}<textarea rows={3} className={`${field} mt-1.5 py-3 font-normal`} {...props} /></label>
 }
 
 export function Page({ title, children }: { title: string; children: ReactNode }) {

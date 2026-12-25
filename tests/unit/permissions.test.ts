@@ -5,9 +5,9 @@ describe('permissões', () => {
   it('sem vínculo não pode nada', () => {
     for (const a of ['team.manage', 'settings.update', 'audit.read'] as const) expect(can(null, a)).toBe(false)
   })
-  it('só o dono gerencia logins e configurações', () => {
+  it('dono e gerente abrem Usuários; Configurações é só do dono', () => {
     for (const r of ROLES) {
-      expect(can(r, 'team.manage')).toBe(r === 'owner')
+      expect(can(r, 'team.manage')).toBe(r === 'owner' || r === 'manager')
       expect(can(r, 'settings.update')).toBe(r === 'owner')
     }
   })
@@ -23,9 +23,11 @@ describe('permissões', () => {
     expect(ROLES.filter((r) => can(r, 'tabs.handle'))).toEqual(['owner', 'manager', 'cashier', 'waiter'])
     expect(ROLES.filter((r) => can(r, 'tabs.undo'))).toEqual(['owner', 'manager'])
   })
-  it('o dono cria funcionários, mas não outro dono pela tela', () => {
+  it('ninguém cria alguém do próprio nível ou acima', () => {
     expect(canAssign('owner', 'waiter')).toBe(true)
     expect(canAssign('owner', 'owner')).toBe(false)
-    expect(canAssign('manager', 'waiter')).toBe(false)
+    expect(ROLES.filter((r) => canAssign('manager', r))).toEqual(['cashier', 'waiter', 'kitchen', 'bar'])
+    expect(ROLES.filter((r) => canAssign('waiter', r))).toEqual([])
+    expect(canAssign(null, 'bar')).toBe(false)
   })
 })

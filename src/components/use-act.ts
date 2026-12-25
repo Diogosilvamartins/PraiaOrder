@@ -5,6 +5,8 @@ import { useState, useTransition } from 'react'
 const ERRORS: Record<string, string> = {
   forbidden: 'Você não pode fazer isso.',
   bad: 'Você não pode fazer isso.',
+  tab_open: 'Esta mesa tem comanda aberta.',
+  called: 'Esta mesa está guardada para um grupo da espera.',
   busy: 'A outra parte deste pedido já ficou pronta. Volte ela primeiro.',
 }
 

@@ -52,6 +52,12 @@ describe('horário de funcionamento', () => {
     expect(await order(water, 1, undefined, key)).toEqual({ number: 1 })
     expect(await count()).toBe(1)
   })
+  it('pausado não recebe pedido, mesmo dentro do horário, e não promete hora de abrir', async () => {
+    await root`update public.establishments set accepting_orders = false, hours_enabled = true where id = ${id}`
+    await root`insert into public.opening_hours select ${id}, d, '00:00', '00:00' from generate_series(0, 6) d`
+    expect(await at(id, '2026-12-25T12:00Z')).toEqual({ open: false, next: null })
+    expect(await order(water)).toEqual({ error: 'closed' })
+  })
   it('só o dono do próprio lugar muda os horários', async () => {
     const insert = (user: string) => asUser(user, sql`insert into public.opening_hours values (${id}, 1, '09:00', '18:00')`)
     expect(await errorCode(insert(await member(id, 'manager')))).toBe('42501')
@@ -62,14 +68,9 @@ describe('horário de funcionamento', () => {
 })
 
 describe('pedido mínimo e ponto da carne', () => {
-  it('abaixo do mínimo nada é gravado; com a comanda acima, uma água sozinha passa', async () => {
+  it('o pedido mínimo saiu de uso: quem tinha ligado não barra mais ninguém', async () => {
     await root`update public.establishments set min_order_enabled = true, min_order_cents = 1500 where id = ${id}`
-    expect(await order(water, 2)).toEqual({ error: 'minimum' })
-    expect(await count()).toBe(0)
-    expect(await order(water, 3)).toEqual({ number: 1 })
-    expect(await order(water)).toEqual({ number: 2 })
-    await root`update public.orders set status = 'cancelled' where establishment_id = ${id} and number = 1`
-    expect(await order(water)).toEqual({ error: 'minimum' })
+    expect(await order(water)).toEqual({ number: 1 })
   })
   it('carne exige um ponto da lista, e os outros itens ignoram o que vier', async () => {
     expect((await root`select private.doneness_points() as r`)[0].r).toEqual([...DONENESS])

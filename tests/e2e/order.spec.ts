@@ -25,7 +25,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await product.getByRole('button', { name: 'Criar adicional' }).click()
   await expect(product.getByRole('button', { name: /Tirar Gelo/ })).toBeVisible()
 
-  await page.goto(`/e/${place.id}/mesas`)
+  await page.goto(`/e/${place.id}/mesas/qr`)
   await page.getByRole('button', { name: 'Novo setor' }).click()
   await page.getByLabel('Nome do setor').fill('Areia')
   await page.getByRole('button', { name: 'Criar setor' }).click()

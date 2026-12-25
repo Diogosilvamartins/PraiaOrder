@@ -1,26 +1,19 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useState, useSyncExternalStore, type SyntheticEvent } from 'react'
+import { useState, type SyntheticEvent } from 'react'
 import { Button, Field, Notice } from '@/components/ui'
 import { parseWhatsapp } from '@/features/customer/identity'
+import { useSavedIdentity } from '@/features/customer/saved-identity'
 
-const KEY = 'praia-cliente'
 const ERRORS: Record<string, string> = {
   invalid: 'Confira o nome e o WhatsApp com DDD, como (73) 99999-0000.',
   session: 'Sua sessão acabou. Leia o QR de novo.',
 }
 
-// Navegação privada pode bloquear o armazenamento: aí só não vem preenchido.
-const read = () => { try { return localStorage.getItem(KEY) ?? '' } catch { return '' } }
-function parse(saved: string): { name?: string; whatsapp?: string } {
-  try { return JSON.parse(saved || '{}') } catch { return {} }
-}
-
 /** Primeira tela depois do QR. Na próxima visita, no mesmo aparelho, já vem preenchida. */
 export function Identify() {
   const router = useRouter()
-  const saved = useSyncExternalStore(() => () => {}, read, () => '')
-  const { name, whatsapp } = parse(saved)
+  const { saved, name, whatsapp, save } = useSavedIdentity()
   const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
   const [error, setError] = useState<string>()
 
@@ -41,7 +34,7 @@ export function Identify() {
         setState('idle')
         return setError(ERRORS[result])
       }
-      try { localStorage.setItem(KEY, JSON.stringify(input)) } catch { /* sem armazenamento, digita de novo na próxima */ }
+      save(input)
       // Continua travado até o cardápio chegar.
       setState('done')
       router.refresh()

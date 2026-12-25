@@ -2,7 +2,6 @@
 import { useState } from 'react'
 import { Toggle } from '@/components/toggle'
 import { Field } from '@/components/ui'
-import { inputPrice, PRICE_INPUT } from '@/features/money'
 
 /** O prazo só aparece ligado; desligado, o último prazo continua salvo. */
 export function AutoApprove({ enabled, minutes }: { enabled: boolean; minutes: number }) {
@@ -30,15 +29,26 @@ export function ServiceFee({ percent }: { percent: number }) {
   )
 }
 
-/** Desligado, o último valor continua salvo. */
-export function MinimumOrder({ enabled, cents }: { enabled: boolean; cents: number }) {
-  const [on, setOn] = useState(enabled)
+/** Fecha os pedidos na hora, sem mexer nos horários. */
+export function AcceptingOrders({ on: saved }: { on: boolean }) {
+  const [on, setOn] = useState(saved)
   return (
     <>
-      <Toggle label="Pedido mínimo" name="minOrderEnabled" on={on} onChange={setOn} />
+      <Toggle label="Recebendo pedidos" name="acceptingOrders" on={on} onChange={setOn} />
+      {!on && <p className="font-semibold text-warn">O cliente vê o cardápio, mas não consegue pedir até você ligar de novo.</p>}
+    </>
+  )
+}
+
+/** Desligado é 0: o cliente não vê tempo nenhum. */
+export function PrepTime({ minutes }: { minutes: number }) {
+  const [on, setOn] = useState(minutes > 0)
+  return (
+    <>
+      <Toggle label="Mostrar tempo de preparo" on={on} onChange={setOn} />
       {on
-        ? <Field label="Valor mínimo da mesa (R$)" name="minOrder" placeholder="30,00" defaultValue={cents ? inputPrice(cents) : undefined} {...PRICE_INPUT} required />
-        : <input type="hidden" name="minOrder" value={inputPrice(cents)} />}
+        ? <Field label="Tempo médio em minutos" name="prepMinutes" type="number" inputMode="numeric" min={1} max={600} defaultValue={minutes || undefined} required />
+        : <input type="hidden" name="prepMinutes" value={0} />}
     </>
   )
 }

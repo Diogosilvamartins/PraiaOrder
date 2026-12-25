@@ -13,23 +13,24 @@ export type HelpModule = { id: string; title: string; summary: string; icon: Ico
  */
 export const HELP_MODULES: HelpModule[] = [
   {
-    id: 'primeiros-passos', title: 'Primeiros passos', summary: 'Aprovação, taxa, horário e pagamento pelo celular.', icon: 'place',
+    id: 'primeiros-passos', title: 'Primeiros passos', summary: 'Perfil, aprovação, taxa, horário e pagamento pelo celular.', icon: 'place',
     targets: [{ action: 'settings.update', path: 'configuracoes', label: 'Configurações' }],
     scenes: [
       {
         title: 'Comece pelas Configurações',
-        text: 'Abra Configurações no menu. São poucas escolhas, e elas valem para todos os pedidos.',
+        text: 'Em Identidade, escolha a logo e a capa que o cliente vê. Endereço, operação e pagamentos ficam nas outras abas.',
         visual: (
           <Screen title="Configurações" icon="settings">
-            <Row icon="check" label="Aprovação automática" at={0.3} />
-            <Row icon="tabs" label="Taxa de serviço" at={0.8} />
-            <Row icon="money" label="Pagamento pelo celular" at={1.3} />
+            <Row icon="image" label="Identidade" value="Logo, capa e nome" at={0.3} strong />
+            <Row icon="place" label="Fiscal e endereço" at={0.8} />
+            <Row icon="settings" label="Operação" at={1.3} />
+            <Row icon="money" label="Pagamentos" at={1.8} />
           </Screen>
         ),
       },
       {
         title: 'Aprovação automática',
-        text: 'Se o garçom não responder no prazo, o pedido é aprovado sozinho. Você escolhe os minutos ou desliga.',
+        text: 'Fica em Operação. Se o garçom não responder no prazo, o pedido é aprovado sozinho. Você escolhe os minutos ou desliga.',
         visual: (
           <Screen title="Configurações" icon="settings">
             <Row icon="check" label="Aprovar automaticamente" value="Ligado" at={0.3} strong />
@@ -51,7 +52,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Pagamento pelo celular',
-        text: 'Toque em Conectar Mercado Pago e entre na sua conta. O dinheiro dos clientes cai direto nela.',
+        text: 'Em Pagamentos, toque em Conectar Mercado Pago e entre na sua conta. O dinheiro dos clientes cai direto nela.',
         visual: (
           <Screen title="Pagamento pelo celular" icon="money">
             <Tap at={0.3}>Conectar Mercado Pago</Tap>
@@ -60,24 +61,24 @@ export const HELP_MODULES: HelpModule[] = [
         ),
       },
       {
-        title: 'Horário e pedido mínimo',
-        text: 'Fora do horário o cliente vê o cardápio, mas não pede. O pedido mínimo começa desligado; ligue só se usar.',
+        title: 'Horário e pausa',
+        text: 'Fora do horário o cliente vê o cardápio, mas não pede. Para parar na hora, desligue Recebendo pedidos.',
         visual: (
           <Screen title="Configurações" icon="settings">
             <Row icon="clock" label="Segunda" value="09:00 às 18:00" at={0.3} />
             <Tap at={0.9} soft>Usar o horário de segunda todos os dias</Tap>
-            <Row icon="money" label="Pedido mínimo" value="Desligado" at={2.2} />
+            <Row icon="pause" label="Recebendo pedidos" value="Desligado" at={2.2} />
           </Screen>
         ),
       },
       {
         title: 'Agora monte a casa',
-        text: 'Cadastre o cardápio, crie as mesas e dê um login para cada pessoa da equipe.',
+        text: 'Cadastre o cardápio, crie as mesas e dê um login para cada pessoa em Usuários.',
         visual: (
           <Stage>
             <Row icon="menu" label="Cardápio" at={0.3} /><Then at={0.8} />
             <Row icon="spots" label="Mesas" at={1.2} /><Then at={1.7} />
-            <Row icon="team" label="Equipe" at={2.1} />
+            <Row icon="team" label="Usuários" at={2.1} />
           </Stage>
         ),
       },
@@ -143,11 +144,11 @@ export const HELP_MODULES: HelpModule[] = [
   },
   {
     id: 'mesas', title: 'Mesas e QR Code', summary: 'Um QR para cada mesa, pronto para imprimir.', icon: 'spots',
-    targets: [{ action: 'spots.manage', path: 'mesas', label: 'Mesas' }],
+    targets: [{ action: 'spots.manage', path: 'mesas/qr', label: 'Setores e QR' }],
     scenes: [
       {
         title: 'Crie um setor',
-        text: 'Em Mesas, toque em Novo setor e dê um nome, como Areia ou Deck.',
+        text: 'Em Mesas, abra Setores e QR, toque em Novo setor e dê um nome, como Areia ou Deck.',
         visual: (
           <Screen title="Novo setor" icon="spots">
             <Row icon="spots" label="Nome do setor" value={<Typing at={0.8}>Areia</Typing>} at={0.3} strong />
@@ -157,7 +158,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Um toque, uma mesa',
-        text: 'Toque em + Mesa. O número vem sozinho, e o QR já aparece pronto.',
+        text: 'Toque em + Mesa. O número vem sozinho, com 4 lugares, e o QR já aparece. Em Opções você muda os lugares.',
         visual: (
           <Screen title="Areia" icon="spots">
             <Tap at={0.3} soft>+ Mesa</Tap>
@@ -189,6 +190,61 @@ export const HELP_MODULES: HelpModule[] = [
           <Screen title="Mesa 1" icon="spots">
             <Tap at={0.3} soft>Gerar QR novo</Tap>
             <Pill at={1.6} tone="warn">O QR impresso deixa de valer</Pill>
+          </Screen>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'salao', title: 'Controle das mesas e espera', summary: 'Quem está em cada mesa, e quem é o próximo da fila.', icon: 'spots',
+    targets: [{ action: 'floor.work', path: 'mesas', label: 'Mesas' }],
+    scenes: [
+      {
+        title: 'Tudo numa tela',
+        text: 'Cada mesa mostra a situação com cor, ícone e nome. Toque nos filtros para ver só as livres, por exemplo.',
+        visual: (
+          <Screen title="Mesas" icon="spots">
+            <Row icon="check" label="Mesa 1" value="Livre" at={0.3} />
+            <Row icon="team" label="Mesa 2" value="Ocupada" at={0.8} strong />
+            <Row icon="tabs" label="Mesa 3" value="Conta" at={1.3} />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Muda quase sempre sozinha',
+        text: 'O cliente lê o QR e a mesa fica Ocupada. Ele paga e ela fica Paga. Quando ele sair, toque em Liberar.',
+        visual: (
+          <Stage>
+            <Pill at={0.3}>Ocupada</Pill><Then at={0.8} /><Pill at={1.2} tone="warn">Paga</Pill><Then at={1.7} /><Tap at={2.1}>Liberar</Tap>
+          </Stage>
+        ),
+      },
+      {
+        title: 'Casa cheia? Lista de espera',
+        text: 'Toque em Adicionar cliente, ou deixe o QR da espera na entrada para a pessoa entrar sozinha na fila.',
+        visual: (
+          <Screen title="Lista de espera" icon="clock">
+            <Row icon="team" label="Ana, 4 pessoas" value="1º da fila" at={0.3} strong />
+            <Row icon="team" label="Bruno, 2 pessoas" value="2º da fila" at={0.9} />
+          </Screen>
+        ),
+      },
+      {
+        title: 'A mesa chama a fila',
+        text: 'Ao liberar uma mesa, o primeiro grupo que cabe nela é chamado. O celular dele toca, e a mesa fica guardada.',
+        visual: (
+          <Stage>
+            <Tap at={0.3}>Liberar</Tap><Then at={1.1} />
+            <Phone><Alert title="Sua mesa está pronta!" at={1.6}>Mesa 3</Alert></Phone>
+          </Stage>
+        ),
+      },
+      {
+        title: 'Chegou ou não veio',
+        text: 'Toque em Chegou e a mesa fica Ocupada. Em Não veio, ela vai para o próximo da fila.',
+        visual: (
+          <Screen title="Ana, 4 pessoas" icon="team">
+            <Tap at={0.3}>Chegou</Tap><Tap at={1} soft>Avisar no WhatsApp</Tap><Pill at={1.6} tone="warn">Não veio</Pill>
           </Screen>
         ),
       },
@@ -383,14 +439,14 @@ export const HELP_MODULES: HelpModule[] = [
     ],
   },
   {
-    id: 'equipe', title: 'Equipe', summary: 'Um login para cada pessoa, com a função certa.', icon: 'team',
-    targets: [{ action: 'team.manage', path: 'equipe', label: 'Equipe' }],
+    id: 'usuarios', title: 'Usuários', summary: 'Um login para cada pessoa, com a função certa.', icon: 'team',
+    targets: [{ action: 'team.manage', path: 'usuarios', label: 'Usuários' }],
     scenes: [
       {
         title: 'Crie o login',
-        text: 'Em Equipe, toque em Novo login. Basta um usuário e uma senha de 10 caracteres ou mais, sem e-mail.',
+        text: 'Em Usuários, toque em Novo usuário. Basta um usuário e uma senha de 10 caracteres ou mais, sem e-mail.',
         visual: (
-          <Screen title="Novo login" icon="team">
+          <Screen title="Novo usuário" icon="team">
             <Row icon="team" label="Usuário" value={<Typing at={0.8}>joana</Typing>} at={0.3} />
             <Row icon="key" label="Senha" value={<Typing at={2.4}>••••••••••</Typing>} at={2} />
           </Screen>
@@ -398,9 +454,9 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Escolha a função',
-        text: 'Cada função vê só o que usa. O garçom cai em Pedidos, o caixa em Comandas, a cozinha nos pedidos dela.',
+        text: 'Cada função vê só o que usa. Só o dono e o gerente abrem Usuários, e o gerente não mexe no dono nem em outro gerente.',
         visual: (
-          <Screen title="Perfil" icon="team">
+          <Screen title="Função" icon="team">
             <Row icon="orders" label="Garçom" value="Pedidos" at={0.3} />
             <Row icon="tabs" label="Caixa" value="Comandas" at={0.8} />
             <Row icon="kitchen" label="Cozinha" value="Pedidos da cozinha" at={1.3} />
@@ -409,7 +465,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Saiu ou esqueceu a senha?',
-        text: 'Em Senha e remoção, troque a senha ou remova a pessoa. O histórico dela continua guardado.',
+        text: 'Em Gerenciar, troque a função ou a senha, ou remova a pessoa. O histórico dela continua guardado.',
         visual: (
           <Screen title="joana" icon="team">
             <Tap at={0.3} soft>Trocar senha</Tap>

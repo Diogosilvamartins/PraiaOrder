@@ -25,6 +25,8 @@ const PATHS = {
   restart: 'M4 12a8 8 0 1 0 3-6M4 4v5h5',
   open: 'M4 6h16M4 12h16M4 18h16',
   close: 'M6 6l12 12M18 6L6 18',
+  image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9h.01',
+  phone: 'M7 3h10v18H7zM11 18h2',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   waves: 'M2 7c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 12c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 17c3-3 4 3 7 0s4 3 7 0 4 2 6 0',
 }

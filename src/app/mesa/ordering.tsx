@@ -13,7 +13,6 @@ const ERRORS = {
   invalid: 'Não deu para ler o pedido. Confira o carrinho.',
   unavailable_item: 'Um item saiu do cardápio. Remova e envie de novo.',
   closed: 'Fechou agora e não recebe mais pedidos. Seu carrinho continua salvo.',
-  minimum: 'Este pedido está abaixo do mínimo. Adicione mais algum item.',
   identify: 'Diga seu nome e WhatsApp antes de pedir.',
   doneness: 'Falta escolher o ponto da carne. Tire o item do carrinho e adicione de novo.',
   too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
@@ -34,10 +33,8 @@ async function post(body: unknown): Promise<PlaceResult> {
   return response.json()
 }
 
-export function Ordering({ spotId, sessionId, menu, closed, minimumCents, orderedCents }: {
+export function Ordering({ spotId, sessionId, menu, closed }: {
   spotId: string; sessionId: string; menu: CustomerView['menu']; closed: boolean
-  /** O mínimo conta o que a mesa já pediu na comanda aberta. */
-  minimumCents: number; orderedCents: number
 }) {
   const router = useRouter()
   const [cart, setCart] = useState<Cart>(EMPTY)
@@ -125,7 +122,6 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
     return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
   }
   const total = cart.lines.reduce((t, line) => t + unit(line) * line.quantity, 0)
-  const missing = minimumCents - orderedCents - total
   // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
   const locked = status !== 'idle'
 
@@ -279,11 +275,8 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
               {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
               {status === 'idle' && 'Salvo neste aparelho. Ainda não enviado.'}
             </p>
-            {missing > 0 && status === 'idle' && (
-              <p className="rounded-control bg-warn-soft p-3 font-semibold text-warn">Pedido mínimo de {formatPrice(minimumCents)}. Faltam {formatPrice(missing)}.</p>
-            )}
             {/* Repetir um envio sem resposta continua valendo: ele pode ter chegado antes. */}
-            <Button type="button" disabled={status === 'sending' || (status === 'idle' && (closed || missing > 0))} onClick={() => void submit(cart)}>
+            <Button type="button" disabled={status === 'sending' || (status === 'idle' && closed)} onClick={() => void submit(cart)}>
               {status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
             </Button>
           </>

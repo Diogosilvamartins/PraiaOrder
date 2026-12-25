@@ -30,7 +30,7 @@ export async function createStaff(input: {
   if (!username || !password || !target.success || !uuid.safeParse(input.establishmentId).success) return fail('invalid')
 
   const actorRole = await roleOf(input.actorId, input.establishmentId)
-  if (!actorRole || !canAssign(actorRole, target.data)) return fail('forbidden')
+  if (!canAssign(actorRole, target.data)) return fail('forbidden')
 
   const account = await createAccount(username, password)
   if (typeof account === 'string') return fail(account)
@@ -70,16 +70,26 @@ export async function resetStaffPassword(input: Target & { password: string }): 
 
 export async function removeStaff(input: Target): Promise<{ ok: true } | Failure> {
   if (!uuid.safeParse(input.userId).success || !uuid.safeParse(input.establishmentId).success) return fail('invalid')
-  if ((await roleOf(input.actorId, input.establishmentId)) !== 'owner') return fail('forbidden')
 
   // Decidido antes de apagar o vínculo: depois disso não há mais como saber se a conta era só daqui.
   const onlyHere = await canManage(input)
   const result = await withUser(input.actorId, (tx) => tx.execute(sql`
-    delete from public.memberships
-    where establishment_id = ${input.establishmentId} and user_id = ${input.userId} and role <> 'owner'`))
+    delete from public.memberships where establishment_id = ${input.establishmentId} and user_id = ${input.userId}`))
+  // O RLS só apaga quem a pessoa pode gerenciar: dono e, para o gerente, outro gerente ficam de fora.
   if (result.count === 0) return fail('forbidden')
   if (onlyHere) await deleteAccount(input.userId)
   return { ok: true }
+}
+
+/** A política no banco confere a função de antes e a nova: ninguém promove acima do que pode criar. */
+export async function changeStaffRole(input: Target & { role: string }): Promise<{ ok: true } | Failure> {
+  const target = role.safeParse(input.role)
+  if (!target.success || !uuid.safeParse(input.userId).success || !uuid.safeParse(input.establishmentId).success) return fail('invalid')
+  const actorRole = await roleOf(input.actorId, input.establishmentId)
+  if (!canAssign(actorRole, target.data)) return fail('forbidden')
+  const result = await withUser(input.actorId, (tx) => tx.execute(sql`
+    update public.memberships set role = ${target.data} where establishment_id = ${input.establishmentId} and user_id = ${input.userId}`))
+  return result.count === 1 ? { ok: true } : fail('forbidden')
 }
 
 export async function createEstablishmentWithOwner(input: {
