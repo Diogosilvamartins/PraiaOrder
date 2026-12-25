@@ -2,7 +2,7 @@ export const ROLES = ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar']
 export type MemberRole = (typeof ROLES)[number]
 export type Action = 'team.manage' | 'settings.update' | 'audit.read'
 
-// Espelha as políticas do banco (supabase/migrations). Quem decide de fato é o RLS.
+// Espelha as políticas do banco (db/migrations). Quem decide de fato é o RLS.
 const ALLOWED: Record<Action, readonly MemberRole[]> = {
   'team.manage': ['owner'],
   'settings.update': ['owner'],

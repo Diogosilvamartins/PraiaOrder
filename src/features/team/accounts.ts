@@ -1,13 +1,13 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { authAdmin } from '@/auth/admin'
+import { createAccount, deleteAccount, setPassword } from '@/auth/admin'
 import { canAssign, ROLES, type MemberRole } from '@/auth/permissions'
-import { parsePassword, parseUsername, usernameToEmail } from '@/auth/username'
+import { parsePassword, parseUsername } from '@/auth/username'
 import { withUser } from '@/db/with-user'
 
 // `actorId` vem sempre de requireUser(). Todo o resto é entrada do navegador e é validado aqui.
-// A chave de serviço ignora o RLS, então a permissão é conferida no banco ANTES de usá-la.
+// As funções de `auth/admin` ignoram o RLS, então a permissão é conferida no banco ANTES de usá-las.
 
 type Failure = { ok: false; error: 'forbidden' | 'invalid' | 'taken' | 'failed' }
 const fail = (error: Failure['error']): Failure => ({ ok: false, error })
@@ -21,19 +21,6 @@ async function roleOf(actorId: string, establishmentId: string): Promise<MemberR
   return (row.role as MemberRole | null) ?? null
 }
 
-async function createAccount(username: string, password: string): Promise<string | Failure> {
-  const { data, error } = await authAdmin().createUser({
-    email: usernameToEmail(username), password, email_confirm: true,
-  })
-  if (!error) return data.user.id
-  return fail(error.code === 'email_exists' ? 'taken' : 'failed')
-}
-
-async function deleteAccount(userId: string): Promise<void> {
-  const { error } = await authAdmin().deleteUser(userId)
-  if (error) console.error('Conta sem vínculo não pôde ser apagada', { userId, code: error.code })
-}
-
 export async function createStaff(input: {
   actorId: string; establishmentId: string; username: string; password: string; role: string
 }): Promise<{ ok: true; userId: string } | Failure> {
@@ -45,8 +32,9 @@ export async function createStaff(input: {
   const actorRole = await roleOf(input.actorId, input.establishmentId)
   if (!actorRole || !canAssign(actorRole, target.data)) return fail('forbidden')
 
-  const userId = await createAccount(username, password)
-  if (typeof userId !== 'string') return userId
+  const account = await createAccount(username, password)
+  if (typeof account === 'string') return fail(account)
+  const userId = account.id
   try {
     await withUser(input.actorId, (tx) => tx.execute(sql`
       select public.add_staff(${input.establishmentId}, ${userId}, ${target.data})`))
@@ -74,8 +62,7 @@ export async function resetStaffPassword(input: Target & { password: string }): 
     tx.execute(sql`select username from public.profiles where user_id = ${input.userId}`))
   if (!parsePassword(password, profile?.username as string | undefined)) return fail('invalid')
 
-  const { error } = await authAdmin().updateUserById(input.userId, { password })
-  if (error) return fail('failed')
+  if (!(await setPassword(input.userId, password))) return fail('failed')
   await withUser(input.actorId, (tx) =>
     tx.execute(sql`select public.log_password_reset(${input.establishmentId}, ${input.userId})`))
   return { ok: true }
@@ -106,8 +93,9 @@ export async function createEstablishmentWithOwner(input: {
   const [check] = await withUser(input.actorId, (tx) => tx.execute(sql`select private.is_platform_admin() as ok`))
   if (check.ok !== true) return fail('forbidden')
 
-  const ownerId = await createAccount(username, password)
-  if (typeof ownerId !== 'string') return ownerId
+  const account = await createAccount(username, password)
+  if (typeof account === 'string') return fail(account)
+  const ownerId = account.id
   try {
     const [row] = await withUser(input.actorId, (tx) =>
       tx.execute(sql`select public.create_establishment(${name.data}, ${ownerId}) as id`))

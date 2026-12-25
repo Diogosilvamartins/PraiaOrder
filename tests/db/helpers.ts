@@ -1,27 +1,25 @@
-import { createClient } from '@supabase/supabase-js'
 import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
 import { withUser } from '@/db/with-user'
 import { sql } from 'drizzle-orm'
 import type { MemberRole } from '@/auth/permissions'
-import { usernameToEmail } from '@/auth/username'
+import { createAccount } from '@/auth/admin'
+import { signInWithUsername } from '@/auth/sign-in'
 
 /** Superusuário local: usado só para montar cenários, nunca pela aplicação. */
-export const root = postgres('postgresql://postgres:postgres@127.0.0.1:54322/postgres', { max: 2 })
-
-export const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-  auth: { persistSession: false, autoRefreshToken: false },
-})
+export const root = postgres('postgresql://postgres:postgres@127.0.0.1:54322/praia', { max: 2 })
 
 export const uniqueName = (prefix = 'u') => `${prefix}.${randomUUID().slice(0, 8)}`
+export const DEFAULT_PASSWORD = 'senha-de-teste-123'
 
 export async function newUser(username = uniqueName()): Promise<string> {
-  const { data, error } = await admin.auth.admin.createUser({
-    email: usernameToEmail(username), password: 'senha-de-teste-123', email_confirm: true,
-  })
-  if (error) throw error
-  return data.user.id
+  const account = await createAccount(username, DEFAULT_PASSWORD)
+  if (typeof account === 'string') throw new Error(account)
+  return account.id
 }
+
+export const canLogin = async (username: string, password: string) =>
+  (await signInWithUsername(username, password)) === 'ok'
 
 export async function newEstablishment(name = 'Barraca') {
   const [row] = await root`insert into public.establishments (name) values (${name}) returning id`

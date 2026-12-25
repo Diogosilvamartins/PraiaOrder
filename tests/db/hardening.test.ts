@@ -1,13 +1,12 @@
-import { createClient } from '@supabase/supabase-js'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it, vi } from 'vitest'
-import { usernameToEmail } from '@/auth/username'
+import { passwordMatches, setPassword } from '@/auth/admin'
+import { auth } from '@/auth/server'
+import { sessionUser } from '@/auth/session-check'
 import { attemptLogin } from '@/features/auth/login'
 import { changeOwnPassword } from '@/features/auth/change-password'
 import { createStaff, resetStaffPassword } from '@/features/team/accounts'
-import { affected, asUser, errorCode, member, newEstablishment, newUser, root, uniqueName } from './helpers'
-
-const anon = () => createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false, autoRefreshToken: false } })
+import { affected, asUser, canLogin, DEFAULT_PASSWORD, errorCode, member, newEstablishment, newUser, root, uniqueName } from './helpers'
 
 describe('I1: limite de login', () => {
   it('falha do Auth não conta como senha errada', async () => {
@@ -50,15 +49,40 @@ describe('I3: ninguém anexa a conta de outra pessoa', () => {
   })
 })
 
+/** Entra e devolve o cabeçalho Cookie que o navegador mandaria. */
+async function signedIn(name: string) {
+  const response = await auth().api.signInUsername({ body: { username: name, password: DEFAULT_PASSWORD }, asResponse: true })
+  return new Headers({ cookie: response.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ') })
+}
+
 describe('I4: sessão expira', () => {
-  it('depois de 24 horas não renova mais', async () => {
+  it('dura no máximo 24 horas, mesmo em uso', async () => {
     const name = uniqueName()
     const id = await newUser(name)
-    const client = anon()
-    const { data } = await client.auth.signInWithPassword({ email: usernameToEmail(name), password: 'senha-de-teste-123' })
-    await root`update auth.sessions set created_at = now() - interval '25 hours' where user_id = ${id}`
-    const refreshed = await client.auth.refreshSession({ refresh_token: data.session!.refresh_token })
-    expect(refreshed.error).not.toBeNull()
+    const headers = await signedIn(name)
+    const [s] = await root`select extract(epoch from "expiresAt" - "createdAt")::int as ttl from auth.session where "userId" = ${id}`
+    expect(Math.abs(s.ttl - 86_400)).toBeLessThan(5)
+    await root`update auth.session set "updatedAt" = now() - interval '1 hour' where "userId" = ${id}`
+    expect(await sessionUser(headers)).toEqual({ id })
+    const [after] = await root`select extract(epoch from "expiresAt" - "createdAt")::int as ttl from auth.session where "userId" = ${id}`
+    expect(after.ttl).toBe(s.ttl)
+    await root`update auth.session set "expiresAt" = now() - interval '1 minute' where "userId" = ${id}`
+    expect(await sessionUser(headers)).toBeNull()
+  })
+  it('parada há mais de 8 horas é apagada', async () => {
+    const name = uniqueName()
+    const id = await newUser(name)
+    const headers = await signedIn(name)
+    await root`update auth.session set "updatedAt" = now() - interval '9 hours' where "userId" = ${id}`
+    expect(await sessionUser(headers)).toBeNull()
+    expect(await root`select 1 from auth.session where "userId" = ${id}`).toHaveLength(0)
+  })
+  it('redefinir a senha derruba as sessões abertas', async () => {
+    const name = uniqueName()
+    const id = await newUser(name)
+    const headers = await signedIn(name)
+    expect(await setPassword(id, 'outra-senha-456')).toBe(true)
+    expect(await sessionUser(headers)).toBeNull()
   })
 })
 
@@ -74,18 +98,20 @@ describe('I5: senhas', () => {
     if (!created.ok) throw new Error(created.error)
     expect(await resetStaffPassword({ actorId: owner, establishmentId: est, userId: created.userId, password: `x-${username}` })).toEqual({ ok: false, error: 'invalid' })
   })
-  it('cada pessoa troca a própria senha informando a atual', async () => {
+  it('cada pessoa troca a própria senha informando a atual, e as outras sessões caem', async () => {
     const name = uniqueName()
     const id = await newUser(name)
-    const client = anon()
-    await client.auth.signInWithPassword({ email: usernameToEmail(name), password: 'senha-de-teste-123' })
+    const headers = await signedIn(name)
+    const other = await signedIn(name)
     const deps = {
-      verify: async (email: string, password: string) => ((await anon().auth.signInWithPassword({ email, password })).error ? 'invalid' as const : 'ok' as const),
-      update: async (password: string) => !(await client.auth.updateUser({ password })).error,
+      verify: async (_: string, password: string) => ((await passwordMatches(id, password)) ? 'ok' as const : 'invalid' as const),
+      update: async (currentPassword: string, newPassword: string) =>
+        !!(await auth().api.changePassword({ body: { currentPassword, newPassword, revokeOtherSessions: true }, headers })),
     }
     expect(await changeOwnPassword({ userId: id, current: 'errada-errada', next: 'vento-sul-forte-1' }, deps)).toBe('wrong_current')
-    expect(await changeOwnPassword({ userId: id, current: 'senha-de-teste-123', next: '1234567890' }, deps)).toBe('invalid')
-    expect(await changeOwnPassword({ userId: id, current: 'senha-de-teste-123', next: 'vento-sul-forte-1' }, deps)).toBe('ok')
-    expect((await anon().auth.signInWithPassword({ email: usernameToEmail(name), password: 'vento-sul-forte-1' })).error).toBeNull()
+    expect(await changeOwnPassword({ userId: id, current: DEFAULT_PASSWORD, next: '1234567890' }, deps)).toBe('invalid')
+    expect(await changeOwnPassword({ userId: id, current: DEFAULT_PASSWORD, next: 'vento-sul-forte-1' }, deps)).toBe('ok')
+    expect(await sessionUser(other)).toBeNull()
+    expect(await canLogin(name, 'vento-sul-forte-1')).toBe(true)
   })
 })

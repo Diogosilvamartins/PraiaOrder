@@ -26,17 +26,13 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - run: pnpm supabase start
-      - name: Ambiente de teste (chaves do Supabase local, sem segredo)
+      - run: docker compose up -d --wait
+      - run: pnpm db:migrate --local
+        env:
+          MIGRATION_DATABASE_URL: postgresql://praia_owner:owner_local@127.0.0.1:54322/praia
+      - name: Ambiente de teste (só valores locais, sem segredo)
         run: |
-          pnpm supabase status -o env > /tmp/supabase.env
-          {
-            echo SUPABASE_URL=http://127.0.0.1:54321
-            sed -nE 's/^ANON_KEY="?([^"]*)"?$/SUPABASE_ANON_KEY=\1/p; s/^SERVICE_ROLE_KEY="?([^"]*)"?$/SUPABASE_SERVICE_ROLE_KEY=\1/p' /tmp/supabase.env
-            echo DATABASE_URL=postgresql://app_server:app_server_local@127.0.0.1:54322/postgres
-            echo APP_URL=http://localhost:3000
-          } > .env
+          sed "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env.example > .env
       - run: pnpm test:db
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
-      - run: pnpm build:cf

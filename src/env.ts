@@ -1,11 +1,12 @@
 import { z } from 'zod'
 
 const schema = z.object({
-  SUPABASE_URL: z.url(),
-  SUPABASE_ANON_KEY: z.string().min(1),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  // Obrigatória só fora da Cloudflare; lá a conexão vem do Hyperdrive (ver db/client.ts).
-  DATABASE_URL: z.url().optional(),
+  /** Conexão da aplicação, com o papel app_server. */
+  DATABASE_URL: z.url(),
+  /** Conexão do Better Auth, com o papel auth_server. */
+  AUTH_DATABASE_URL: z.url(),
+  /** Assina os cookies de sessão. */
+  BETTER_AUTH_SECRET: z.string().min(32),
   APP_URL: z.url(),
 })
 

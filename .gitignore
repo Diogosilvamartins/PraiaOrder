@@ -1,13 +1,10 @@
 node_modules/
 .next/
-.open-next/
-.wrangler/
 next-env.d.ts
 *.tsbuildinfo
 .env
 .env.*
 !.env.example
-.dev.vars
 test-results/
 playwright-report/
 .superpowers/

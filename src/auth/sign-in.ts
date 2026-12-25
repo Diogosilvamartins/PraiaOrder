@@ -1,5 +1,16 @@
 import 'server-only'
+import { APIError } from 'better-auth/api'
 import type { SignInResult } from '@/features/auth/login'
+import { auth } from './server'
 
-export const toSignInResult = (error: { code?: string } | null): SignInResult =>
-  !error ? 'ok' : error.code === 'invalid_credentials' ? 'invalid' : 'unavailable'
+/** 'invalid' só quando a senha ou o usuário são recusados; banco fora do ar é 'unavailable'. */
+export async function signInWithUsername(username: string, password: string, headers?: Headers): Promise<SignInResult> {
+  try {
+    await auth().api.signInUsername({ body: { username, password }, headers: headers ?? new Headers() })
+    return 'ok'
+  } catch (error) {
+    if (error instanceof APIError && (error.status === 'UNAUTHORIZED' || error.status === 401)) return 'invalid'
+    console.error('Falha no login', error)
+    return 'unavailable'
+  }
+}

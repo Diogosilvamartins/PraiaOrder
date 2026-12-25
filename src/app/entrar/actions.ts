@@ -2,23 +2,22 @@
 import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { safeNext } from '@/auth/redirect'
-import { toSignInResult } from '@/auth/sign-in'
-import { supabaseServer } from '@/auth/supabase'
+import { auth } from '@/auth/server'
+import { signInWithUsername } from '@/auth/sign-in'
 import { attemptLogin } from '@/features/auth/login'
 
 export async function login(form: FormData) {
   const next = safeNext(String(form.get('next') ?? ''))
-  const supabase = await supabaseServer()
-  // Cabeçalho preenchido pela Cloudflare; fora dela não existe e vale só o limite por usuário.
-  const ip = (await headers()).get('cf-connecting-ip') ?? undefined
-  const result = await attemptLogin(form.get('username'), form.get('password'), async (email, password) =>
-    toSignInResult((await supabase.auth.signInWithPassword({ email, password })).error), ip)
+  const requestHeaders = await headers()
+  // Na Vercel este cabeçalho é preenchido por ela; em outro lugar o visitante poderia forjá-lo.
+  const ip = process.env.VERCEL ? (requestHeaders.get('x-real-ip') ?? undefined) : undefined
+  const result = await attemptLogin(form.get('username'), form.get('password'), (username, password) =>
+    signInWithUsername(username, password, requestHeaders), ip)
   if (result !== 'ok') redirect(`/entrar?erro=${result}&next=${encodeURIComponent(next)}`)
   redirect(next)
 }
 
 export async function logout() {
-  const supabase = await supabaseServer()
-  await supabase.auth.signOut({ scope: 'local' })
+  await auth().api.signOut({ headers: await headers() })
   redirect('/entrar')
 }
