@@ -1,6 +1,6 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
-import { parsePassword, usernameToEmail } from '@/auth/username'
+import { parsePassword } from '@/auth/username'
 import { withUser } from '@/db/with-user'
 import { attemptLogin, type SignInResult } from './login'
 
@@ -8,7 +8,10 @@ export type ChangeResult = 'ok' | 'invalid' | 'wrong_current' | 'locked' | 'unav
 
 export async function changeOwnPassword(
   input: { userId: string; current: unknown; next: unknown },
-  deps: { verify: (email: string, password: string) => Promise<SignInResult>; update: (password: string) => Promise<boolean> },
+  deps: {
+    verify: (username: string, password: string) => Promise<SignInResult>
+    update: (current: string, next: string) => Promise<boolean>
+  },
 ): Promise<ChangeResult> {
   const [profile] = await withUser(input.userId, (tx) =>
     tx.execute(sql`select username from public.profiles where user_id = ${input.userId}`))
@@ -18,8 +21,8 @@ export async function changeOwnPassword(
   if (!next) return 'invalid'
 
   // Passa pelo mesmo limite do login, para a sessão aberta não virar adivinhação de senha.
-  const current = await attemptLogin(username, input.current, (_, password) => deps.verify(usernameToEmail(username), password))
+  const current = await attemptLogin(username, input.current, deps.verify)
   if (current === 'invalid') return 'wrong_current'
   if (current !== 'ok') return current
-  return (await deps.update(next)) ? 'ok' : 'failed'
+  return (await deps.update(input.current as string, next)) ? 'ok' : 'failed'
 }

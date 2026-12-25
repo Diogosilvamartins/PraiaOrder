@@ -1,9 +1,8 @@
-import { createClient } from '@supabase/supabase-js'
 import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createStaff, createEstablishmentWithOwner, removeStaff, resetStaffPassword } from '@/features/team/accounts'
-import { usernameToEmail } from '@/auth/username'
-import { addMember, asUser, member, newEstablishment, platformAdmin, root, uniqueName } from './helpers'
+import { auth } from '@/auth/server'
+import { addMember, asUser, canLogin, member, newEstablishment, platformAdmin, root, uniqueName } from './helpers'
 
 const PASS = 'senha-inicial-123'
 let a: string, b: string, ownerA: string, ownerB: string
@@ -13,18 +12,13 @@ beforeAll(async () => {
   ownerA = await member(a, 'owner'); ownerB = await member(b, 'owner')
 })
 
-async function canLogin(username: string, password: string) {
-  const c = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } })
-  return !(await c.auth.signInWithPassword({ email: usernameToEmail(username), password })).error
-}
-
 async function staff(username = uniqueName(), role = 'waiter') {
   const r = await createStaff({ actorId: ownerA, establishmentId: a, username, password: PASS, role })
   if (!r.ok) throw new Error(r.error)
   return r.userId
 }
 
-const exists = async (id: string) => (await root`select 1 from auth.users where id = ${id}`).length === 1
+const exists = async (id: string) => (await root`select 1 from auth."user" where id = ${id}`).length === 1
 
 describe('contas da equipe', () => {
   it('o dono cria um funcionário que entra com usuário e senha', async () => {
@@ -34,9 +28,9 @@ describe('contas da equipe', () => {
     expect(await asUser(ownerA, sql`select username from public.profiles where user_id = ${id}`)).toEqual([{ username }])
   })
   it('ninguém se cadastra sozinho', async () => {
-    const c = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, { auth: { persistSession: false } })
-    const { error } = await c.auth.signUp({ email: usernameToEmail(uniqueName()), password: PASS })
-    expect(error).not.toBeNull()
+    const username = uniqueName()
+    await expect(auth().api.signUpEmail({ body: { email: `${username}@x.test`, name: username, password: PASS } })).rejects.toThrow()
+    expect(await root`select 1 from auth."user" where email = ${`${username}@x.test`}`).toHaveLength(0)
   })
   it.each(['manager', 'waiter'] as const)('%s não cria logins, e nenhuma conta sobra', async (role) => {
     const actor = await member(a, role)

@@ -18,7 +18,7 @@ describe('withUser', () => {
     await expect(withUser(owner, async () => { throw new Error('falha') })).rejects.toThrow('falha')
     const { getDb } = await import('@/db/client')
     for (let i = 0; i < 6; i++) {
-      const [row] = await getDb().execute(sql`select current_user as u, current_setting('request.jwt.claims', true) as c`)
+      const [row] = await getDb().execute(sql`select current_user as u, current_setting('app.user_id', true) as c`)
       expect(row.u).toBe('app_server')
       expect(row.c || null).toBeNull()
     }

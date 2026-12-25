@@ -1,6 +1,6 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
-import { parseUsername, usernameToEmail } from '@/auth/username'
+import { parseUsername } from '@/auth/username'
 import { getDb } from '@/db/client'
 
 export type SignInResult = 'ok' | 'invalid' | 'unavailable'
@@ -16,11 +16,11 @@ const register = async (key: string, max: number) => {
 }
 const undo = (key: string) => getDb().execute(sql`select private.undo_login_attempt(${key})`)
 
-/** `signIn` devolve 'invalid' só quando o Auth recusa a senha; qualquer outro erro é 'unavailable'. */
+/** `signIn` devolve 'invalid' só quando o Better Auth recusa a senha; qualquer outro erro é 'unavailable'. */
 export async function attemptLogin(
   rawUsername: unknown,
   password: unknown,
-  signIn: (email: string, password: string) => Promise<SignInResult>,
+  signIn: (username: string, password: string) => Promise<SignInResult>,
   ip?: string,
 ): Promise<LoginResult> {
   const username = parseUsername(rawUsername)
@@ -32,7 +32,7 @@ export async function attemptLogin(
   if (ipKey && !(await register(ipKey, PER_IP))) return 'locked'
   if (!(await register(username, PER_USER))) return 'locked'
 
-  const result = await signIn(usernameToEmail(username), password)
+  const result = await signIn(username, password)
   if (result === 'invalid') return result
   if (ipKey) await undo(ipKey)
   if (result === 'ok') await getDb().execute(sql`select private.clear_login_attempts(${username})`)

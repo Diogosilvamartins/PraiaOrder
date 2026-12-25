@@ -1,11 +1,13 @@
 import 'server-only'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
-import { supabaseServer } from './supabase'
+import { safeNext } from './redirect'
+import { sessionUser } from './session-check'
 
-/** `getUser()` confirma o token no Auth. `getSession()` só lê o cookie e não serve para decidir acesso. */
+/** A única checagem que vale: o middleware só olha se existe um cookie. */
 export async function requireUser(): Promise<{ id: string }> {
-  const supabase = await supabaseServer()
-  const { data } = await supabase.auth.getUser()
-  if (!data.user) redirect('/entrar')
-  return { id: data.user.id }
+  const requestHeaders = await headers()
+  const user = await sessionUser(requestHeaders)
+  if (!user) redirect(`/entrar?next=${encodeURIComponent(safeNext(requestHeaders.get('x-path')))}`)
+  return user
 }

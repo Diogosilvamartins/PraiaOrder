@@ -1,19 +1,20 @@
-import { createClient } from '@supabase/supabase-js'
 import { expect, type Page } from '@playwright/test'
+import { hashPassword } from 'better-auth/crypto'
 import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
 
 export const PASSWORD = 'senha-de-teste-123'
-export const root = postgres('postgresql://postgres:postgres@127.0.0.1:54322/postgres', { max: 2 })
+export const root = postgres('postgresql://postgres:postgres@127.0.0.1:54322/praia', { max: 2 })
 export const unique = (p: string) => `${p}.${randomUUID().slice(0, 8)}`
 
 export async function newUser(username = unique('u')) {
-  const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } })
-  const { data, error } = await supabase.auth.admin.createUser({
-    email: `${username}@login.praiaorder.internal`, password: PASSWORD, email_confirm: true,
-  })
-  if (error) throw error
-  return { id: data.user.id, username }
+  const hash = await hashPassword(PASSWORD)
+  const [user] = await root`
+    insert into auth."user" (name, email, "emailVerified", username, "displayUsername")
+    values (${username}, ${`${username}@login.praiaorder.internal`}, true, ${username}, ${username}) returning id`
+  await root`insert into auth.account ("userId", "accountId", "providerId", password)
+    values (${user.id}, ${user.id}::text, 'credential', ${hash})`
+  return { id: user.id as string, username }
 }
 
 export async function newPlace(role = 'owner') {

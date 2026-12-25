@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, signIn, unique } from './helpers'
+import { newPlace, root, signIn, unique } from './helpers'
 
 test('rota protegida manda para o login e volta depois de entrar', async ({ page }) => {
   const place = await newPlace()
@@ -27,7 +27,7 @@ test('o cookie de sessão é HttpOnly, a CSP vem com nonce e sair encerra a sess
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
   await signIn(page, place.user.username)
-  const auth = (await context.cookies()).filter((c) => c.name.includes('auth-token'))
+  const auth = (await context.cookies()).filter((c) => c.name === 'praia.session_token')
   expect(auth.length).toBeGreaterThan(0)
   expect(auth.every((c) => c.httpOnly && c.sameSite === 'Lax')).toBe(true)
   const response = await page.goto('/')
@@ -37,6 +37,14 @@ test('o cookie de sessão é HttpOnly, a CSP vem com nonce e sair encerra a sess
   await page.goto(`/e/${place.id}`)
   await expect(page).toHaveURL(/\/entrar/)
   expect(errors).toEqual([])
+})
+
+test('sessão que deixou de valer volta para a mesma página depois do login', async ({ page }) => {
+  const place = await newPlace()
+  await signIn(page, place.user.username)
+  await root`delete from auth.session where "userId" = ${place.user.id}`
+  await page.goto('/senha')
+  await expect(page).toHaveURL(/\/entrar\?next=%2Fsenha$/)
 })
 
 test('a pessoa troca a própria senha e continua conectada', async ({ page }) => {

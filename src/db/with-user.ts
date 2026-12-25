@@ -13,10 +13,9 @@ export type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[
  */
 export async function withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
   if (!UUID.test(userId)) throw new Error('userId inválido')
-  const claims = JSON.stringify({ sub: userId, role: 'authenticated' })
   return getDb().transaction(async (tx) => {
-    await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true)`)
-    await tx.execute(sql`set local role authenticated`)
+    await tx.execute(sql`select set_config('app.user_id', ${userId}, true)`)
+    await tx.execute(sql`set local role app_user`)
     return fn(tx)
   })
 }
