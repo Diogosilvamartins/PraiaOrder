@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
-import { affected, asUser, errorCode, member, newEstablishment, newUser, platformAdmin } from './helpers'
+import { affected, asUser, errorCode, member, newEstablishment, newUser, platformAdmin, root } from './helpers'
 
 const DENIED = '42501'
 
@@ -44,11 +44,11 @@ describe('papéis', () => {
     expect(await errorCode(asUser(owner, sql`insert into public.audit_log (establishment_id, action) values (${est}, 'falso')`))).toBe(DENIED)
   })
 
-  it('o estabelecimento nunca fica sem dono', async () => {
+  it('o estabelecimento nunca fica sem dono, nem pela mão do operador do banco', async () => {
     const est = await newEstablishment()
     const owner = await member(est, 'owner')
-    expect(await errorCode(asUser(owner, sql`delete from public.memberships where user_id = ${owner}`))).toBe('23514')
-    expect(await errorCode(asUser(owner, sql`update public.memberships set role = 'manager' where user_id = ${owner}`))).toBe('23514')
+    expect(await errorCode(root`delete from public.memberships where user_id = ${owner}`)).toBe('23514')
+    expect(await errorCode(root`update public.memberships set role = 'manager' where user_id = ${owner}`)).toBe('23514')
   })
 
   it('o dono não muda a situação da mensalidade', async () => {

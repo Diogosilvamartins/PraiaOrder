@@ -4,7 +4,9 @@
 -- Nada nasce acessível: cada tabela e função recebe só o que precisa.
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
-alter default privileges in schema public revoke execute on functions from public, anon, authenticated;
+alter default privileges in schema public revoke execute on functions from anon, authenticated;
+-- O EXECUTE para PUBLIC é um padrão global do Postgres: revogar só "in schema" não tem efeito.
+alter default privileges revoke execute on functions from public;
 
 -- Papel da aplicação: entra sem privilégio nenhum (NOINHERIT) e só lê depois de `set local role`.
 -- A senha é definida fora da migração.
@@ -112,16 +114,17 @@ create policy establishments_select on public.establishments for select to authe
 create policy establishments_update on public.establishments for update to authenticated
   using (private.role_in(id) = 'owner') with check (private.role_in(id) = 'owner');
 
-grant select, insert, delete on public.memberships to authenticated;
+-- Não há grant de INSERT: vínculo novo só por `add_staff`. Vínculos de dono são do admin da plataforma,
+-- senão um dono rebaixaria o sócio e depois trocaria a senha dele.
+grant select, delete on public.memberships to authenticated;
 grant update (role) on public.memberships to authenticated;
 create policy memberships_select on public.memberships for select to authenticated
   using (user_id = auth.uid() or private.role_in(establishment_id) in ('owner', 'manager'));
-create policy memberships_insert on public.memberships for insert to authenticated
-  with check (private.role_in(establishment_id) = 'owner');
 create policy memberships_update on public.memberships for update to authenticated
-  using (private.role_in(establishment_id) = 'owner') with check (private.role_in(establishment_id) = 'owner');
+  using (private.role_in(establishment_id) = 'owner' and role <> 'owner')
+  with check (private.role_in(establishment_id) = 'owner' and role <> 'owner');
 create policy memberships_delete on public.memberships for delete to authenticated
-  using (private.role_in(establishment_id) = 'owner');
+  using (private.role_in(establishment_id) = 'owner' and role <> 'owner');
 
 grant select on public.profiles to authenticated;
 create policy profiles_select on public.profiles for select to authenticated using (
@@ -208,6 +211,19 @@ begin
   update public.establishments e set status = set_establishment_status.status where e.id = set_establishment_status.id;
 end $$;
 
+-- Só entra conta que ainda não trabalha em lugar nenhum: ninguém anexa a conta de outra pessoa.
+create function public.add_staff(est uuid, target uuid, new_role public.member_role) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_advisory_xact_lock(hashtextextended(target::text, 0));
+  if not coalesce(private.role_in(est) = 'owner', false) or new_role = 'owner'
+    or exists (select 1 from public.memberships where user_id = target)
+    or exists (select 1 from public.platform_admins where user_id = target) then
+    raise exception 'Sem permissão' using errcode = '42501';
+  end if;
+  insert into public.memberships (establishment_id, user_id, role) values (est, target, new_role);
+end $$;
+
 -- Redefinição de senha acontece no Auth; aqui fica o registro de quem fez.
 create function public.log_password_reset(est uuid, target uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -219,18 +235,25 @@ begin
   values (est, auth.uid(), 'account.password_reset', jsonb_build_object('user_id', target));
 end $$;
 
--- Bloqueio de login: no máximo 5 tentativas sem sucesso em 15 minutos por usuário.
-create function private.register_login_attempt(name text) returns boolean
+-- Limite de login: tentativas sem sucesso em 15 minutos, por usuário (5) e por IP (30).
+create function private.register_login_attempt(name text, max_attempts integer) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtextextended(name, 0));
   delete from private.login_attempts where attempted_at < now() - interval '15 minutes';
-  if (select count(*) from private.login_attempts where username = name) >= 5 then
+  if (select count(*) from private.login_attempts where username = name) >= max_attempts then
     return false;
   end if;
   insert into private.login_attempts (username) values (name);
   return true;
 end $$;
+
+-- Devolve uma tentativa que não deve contar (login certo, ou Auth fora do ar).
+create function private.undo_login_attempt(name text) returns void
+language sql security definer set search_path = '' as $$
+  delete from private.login_attempts where ctid = (
+    select ctid from private.login_attempts where username = name order by attempted_at desc limit 1)
+$$;
 
 create function private.clear_login_attempts(name text) returns void
 language sql security definer set search_path = '' as $$
@@ -243,5 +266,7 @@ grant execute on function private.role_in(uuid), private.is_member(uuid), privat
   private.can_manage_account(uuid, uuid) to authenticated;
 grant execute on function public.create_establishment(text, uuid),
   public.set_establishment_status(uuid, text),
-  public.log_password_reset(uuid, uuid) to authenticated;
-grant execute on function private.register_login_attempt(text), private.clear_login_attempts(text) to app_server;
+  public.log_password_reset(uuid, uuid),
+  public.add_staff(uuid, uuid, public.member_role) to authenticated;
+grant execute on function private.register_login_attempt(text, integer), private.undo_login_attempt(text),
+  private.clear_login_attempts(text) to app_server;

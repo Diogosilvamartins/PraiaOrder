@@ -18,9 +18,11 @@ describe('usuário e senha', () => {
   it.each(['ab', 'a b c', 'x@y.com', 'joão', 'a'.repeat(31), ''])('recusa o usuário %j', (v) => {
     expect(parseUsername(v)).toBeNull()
   })
-  it('exige senha de 10 a 72 bytes', () => {
-    expect(parsePassword('123456789')).toBeNull()
-    expect(parsePassword('1234567890')).toBe('1234567890')
+  it('exige senha de 10 a 72 bytes, fora das óbvias', () => {
+    expect(parsePassword('mar-calmo')).toBeNull()
+    for (const obvia of ['1234567890', 'aaaaaaaaaaaa', 'Password123', 'senha123456']) expect(parsePassword(obvia)).toBeNull()
+    expect(parsePassword('mar-calmo-azul')).toBe('mar-calmo-azul')
+    expect(parsePassword('joao.praia2026', 'joao.praia')).toBeNull()
     expect(parsePassword('é'.repeat(37))).toBeNull()
   })
   it('gera o e-mail interno', () => {

@@ -22,6 +22,7 @@ export default async function Home() {
       </ul>
       {places.length === 0 && <p>Sua conta ainda não está ligada a um estabelecimento.</p>}
       {admin && <Link className="underline" href="/plataforma">Painel da plataforma</Link>}
+      <Link className="block underline" href="/senha">Trocar minha senha</Link>
       <form action={logout}><Button variant="secondary">Sair</Button></form>
     </Page>
   )

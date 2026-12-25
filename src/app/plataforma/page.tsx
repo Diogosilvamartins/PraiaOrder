@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm'
+import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { requireUser } from '@/auth/session'
 import { Button, Field, Notice, Page } from '@/components/ui'
@@ -36,6 +37,7 @@ export default async function Platform({ searchParams }: { searchParams: Promise
           </li>
         ))}
       </ul>
+      <Link className="block underline" href="/senha">Trocar minha senha</Link>
       <form action={logout}><Button variant="secondary">Sair</Button></form>
     </Page>
   )

@@ -38,7 +38,7 @@ export async function createStaff(input: {
   actorId: string; establishmentId: string; username: string; password: string; role: string
 }): Promise<{ ok: true; userId: string } | Failure> {
   const username = parseUsername(input.username)
-  const password = parsePassword(input.password)
+  const password = parsePassword(input.password, username ?? undefined)
   const target = role.safeParse(input.role)
   if (!username || !password || !target.success || !uuid.safeParse(input.establishmentId).success) return fail('invalid')
 
@@ -49,8 +49,7 @@ export async function createStaff(input: {
   if (typeof userId !== 'string') return userId
   try {
     await withUser(input.actorId, (tx) => tx.execute(sql`
-      insert into public.memberships (establishment_id, user_id, role)
-      values (${input.establishmentId}, ${userId}, ${target.data})`))
+      select public.add_staff(${input.establishmentId}, ${userId}, ${target.data})`))
   } catch (error) {
     await deleteAccount(userId)
     console.error('Falha ao vincular funcionário', error)
@@ -71,6 +70,9 @@ export async function resetStaffPassword(input: Target & { password: string }): 
   const password = parsePassword(input.password)
   if (!password || !uuid.safeParse(input.userId).success || !uuid.safeParse(input.establishmentId).success) return fail('invalid')
   if (!(await canManage(input))) return fail('forbidden')
+  const [profile] = await withUser(input.actorId, (tx) =>
+    tx.execute(sql`select username from public.profiles where user_id = ${input.userId}`))
+  if (!parsePassword(password, profile?.username as string | undefined)) return fail('invalid')
 
   const { error } = await authAdmin().updateUserById(input.userId, { password })
   if (error) return fail('failed')
@@ -98,7 +100,7 @@ export async function createEstablishmentWithOwner(input: {
 }): Promise<{ ok: true; establishmentId: string } | Failure> {
   const name = establishmentName.safeParse(input.name)
   const username = parseUsername(input.username)
-  const password = parsePassword(input.password)
+  const password = parsePassword(input.password, username ?? undefined)
   if (!name.success || !username || !password) return fail('invalid')
 
   const [check] = await withUser(input.actorId, (tx) => tx.execute(sql`select private.is_platform_admin() as ok`))

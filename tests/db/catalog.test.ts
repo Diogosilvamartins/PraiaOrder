@@ -25,4 +25,13 @@ describe('catálogo do banco', () => {
     const [r] = await root`select rolbypassrls, rolsuper, rolinherit from pg_roles where rolname = 'app_server'`
     expect(r).toEqual({ rolbypassrls: false, rolsuper: false, rolinherit: false })
   })
+  it('uma função nova em public não nasce executável por anon', async () => {
+    await root.begin(async (tx) => {
+      await tx.unsafe('create function public.tmp_probe() returns int language sql as $$ select 1 $$')
+      const [r] = await tx`select has_function_privilege('anon', 'public.tmp_probe()', 'execute') as anon,
+        has_function_privilege('authenticated', 'public.tmp_probe()', 'execute') as auth`
+      expect(r).toEqual({ anon: false, auth: false })
+      await tx.unsafe('drop function public.tmp_probe()')
+    })
+  })
 })

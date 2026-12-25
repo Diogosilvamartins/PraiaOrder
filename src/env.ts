@@ -4,7 +4,8 @@ const schema = z.object({
   SUPABASE_URL: z.url(),
   SUPABASE_ANON_KEY: z.string().min(1),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
-  DATABASE_URL: z.url(),
+  // Obrigatória só fora da Cloudflare; lá a conexão vem do Hyperdrive (ver db/client.ts).
+  DATABASE_URL: z.url().optional(),
   APP_URL: z.url(),
 })
 

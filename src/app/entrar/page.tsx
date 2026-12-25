@@ -5,6 +5,7 @@ import { login } from './actions'
 const ERRORS: Record<string, string> = {
   invalid: 'Usuário ou senha incorretos.',
   locked: 'Muitas tentativas. Espere 15 minutos.',
+  unavailable: 'O login está indisponível agora. Tente de novo em instantes.',
 }
 
 export default async function Entrar({ searchParams }: { searchParams: Promise<{ erro?: string; next?: string }> }) {

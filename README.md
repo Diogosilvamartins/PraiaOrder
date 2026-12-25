@@ -39,11 +39,13 @@ ADMIN_USERNAME=seu.usuario ROOT_DATABASE_URL=postgresql://postgres:postgres@127.
 
 ## Publicação (ainda não feita)
 
-1. No Supabase (São Paulo): desligar o cadastro público, aplicar `supabase/migrations` e definir uma senha forte para `app_server`. **Não rode `supabase/seed.sql`**, que tem a senha local.
+1. No Supabase (São Paulo): desligar o cadastro público, limitar a sessão (Authentication > Sessions: 24 h no máximo, 8 h sem uso; exige o plano Pro), manter "secure email change" ligado, aplicar `supabase/migrations` e definir uma senha forte para `app_server`. **Não rode `supabase/seed.sql`**, que tem a senha local.
 2. Na Cloudflare: criar o Hyperdrive com a conexão direta do `app_server` e **cache de consultas desligado** (`wrangler hyperdrive create praia --connection-string=... --caching-disabled`). Com cache, um estabelecimento pode receber a resposta de outro.
-3. Ligar o Hyperdrive em `wrangler.jsonc` e gravar as variáveis com `wrangler secret put`.
+3. Empacotar a partir de um clone limpo, **sem `.env`**: o `build:cf` copia o arquivo, com a chave de serviço, para dentro do pacote.
+4. Ligar o Hyperdrive em `wrangler.jsonc` e gravar as variáveis com `wrangler secret put`.
 
 ## Limites conhecidos
 
 - Não há "esqueci a senha": o dono redefine a senha da equipe. A senha do dono é redefinida por quem opera a plataforma, direto no Supabase.
+- O Supabase limita logins por IP, e para ele todos vêm da Cloudflare. Antes de abrir ao público, ligar o envio do IP do cliente (`Sb-Forwarded-For`).
 - Cinco erros de senha bloqueiam o usuário por 15 minutos, inclusive se outra pessoa estiver errando de propósito.

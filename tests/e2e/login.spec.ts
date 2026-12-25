@@ -38,3 +38,16 @@ test('o cookie de sessão é HttpOnly, a CSP vem com nonce e sair encerra a sess
   await expect(page).toHaveURL(/\/entrar/)
   expect(errors).toEqual([])
 })
+
+test('a pessoa troca a própria senha e continua conectada', async ({ page }) => {
+  const place = await newPlace()
+  await signIn(page, place.user.username)
+  await page.goto('/senha')
+  await page.getByLabel('Senha atual').fill('senha-de-teste-123')
+  await page.getByLabel('Senha nova').fill('vento-sul-forte-1')
+  await page.getByRole('button', { name: 'Trocar senha' }).click()
+  await expect(page.getByRole('status')).toHaveText('Senha trocada.')
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Sair' }).click()
+  await signIn(page, place.user.username, 'vento-sul-forte-1')
+})
