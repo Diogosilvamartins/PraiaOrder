@@ -1,0 +1,28 @@
+'use server'
+import { sql } from 'drizzle-orm'
+import { redirect } from 'next/navigation'
+import { z } from 'zod'
+import { requireUser } from '@/auth/session'
+import { withUser } from '@/db/with-user'
+import { createEstablishmentWithOwner } from '@/features/team/accounts'
+
+export async function createPlace(form: FormData) {
+  const user = await requireUser()
+  const result = await createEstablishmentWithOwner({
+    actorId: user.id, name: String(form.get('name') ?? ''),
+    username: String(form.get('username') ?? ''), password: String(form.get('password') ?? ''),
+  })
+  redirect(`/plataforma?m=${result.ok ? 'ok' : result.error}`)
+}
+
+export async function setStatus(form: FormData) {
+  const user = await requireUser()
+  const input = z.object({ id: z.uuid(), status: z.enum(['active', 'suspended']) }).safeParse({
+    id: form.get('id'), status: form.get('status'),
+  })
+  if (!input.success) redirect('/plataforma?m=invalid')
+  // A função do banco recusa quem não é admin da plataforma.
+  await withUser(user.id, (tx) =>
+    tx.execute(sql`select public.set_establishment_status(${input.data.id}, ${input.data.status})`))
+  redirect('/plataforma?m=ok')
+}
