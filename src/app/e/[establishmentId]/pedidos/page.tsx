@@ -59,7 +59,7 @@ export default async function Orders({ params, searchParams }: {
                     <strong className="text-price">{formatPrice(order.total_cents)}</strong>
                   </span>
                 </Link>
-                {order.status === 'pending' && !selected && <OrderActions establishmentId={place.id} role={place.role} order={order} />}
+                {!selected && <OrderActions inList establishmentId={place.id} role={place.role} order={order} />}
               </li>
             ))}
           </ul>

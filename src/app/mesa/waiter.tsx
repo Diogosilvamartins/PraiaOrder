@@ -12,7 +12,8 @@ export function Waiter({ calling }: { calling: boolean }) {
   const [state, setState] = useState<'idle' | 'sending' | 'failed'>('idle')
 
   usePoll<CustomerFeed>('/mesa/estado', (feed) => {
-    if (rev.current !== null && feed.rev !== rev.current) router.refresh()
+    // Também na primeira resposta: algo pode ter mudado entre a página e a consulta.
+    if (feed.rev !== rev.current) router.refresh()
     rev.current = feed.rev
   })
 

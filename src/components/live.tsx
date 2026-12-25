@@ -29,7 +29,8 @@ export function Live({ establishmentId }: { establishmentId: string }) {
   const offline = usePoll<Feed>(`/e/${establishmentId}/novidades`, ({ rev, alerts }) => {
     const before = last.current
     last.current = { rev, alerts: new Set([...(before?.alerts ?? []), ...alerts]) }
-    if (!before) return
+    // A primeira resposta redesenha uma vez: algo pode ter chegado entre a página e a consulta.
+    if (!before) return router.refresh()
     if (alerts.some((key) => !before.alerts.has(key))) {
       if (audio.current) beep(audio.current)
       navigator.vibrate?.([200, 100, 200])
