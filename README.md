@@ -2,8 +2,6 @@
 
 SaaS de pedidos para barracas e restaurantes de praia. Fase 1: login, papéis, equipe e isolamento entre estabelecimentos.
 
-## Rodar na sua máquina
-
 Banco no [Neon](https://neon.com) (Postgres), login com [Better Auth](https://better-auth.com) dentro do próprio app, hospedagem na Vercel.
 
 ## Rodar na sua máquina
@@ -46,10 +44,10 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 ## Publicação (ainda não feita)
 
 1. **Neon**: criar o projeto em São Paulo (`aws-sa-east-1`), sem ligar o Neon Auth.
-2. **Na sua máquina**, com a conexão direta do dono do banco: `MIGRATION_DATABASE_URL=... pnpm db:migrate` (sem `--local`).
+2. **Na sua máquina**, com a conexão direta do dono do banco: `MIGRATION_DATABASE_URL=... pnpm db:migrate` (sem `--local`, com `?sslmode=verify-full` no fim da URL).
 3. No SQL Editor do Neon: `alter role app_server password '...'` e `alter role auth_server password '...'`, com senhas longas e diferentes.
 4. Criar o admin com `scripts/create-platform-admin.ts`.
-5. **Vercel**: importar este repositório e definir `DATABASE_URL` e `AUTH_DATABASE_URL` (conexão *pooled*, com os papéis `app_server` e `auth_server`, nunca o dono), `BETTER_AUTH_SECRET` e `APP_URL` (o endereço https do site).
+5. **Vercel**: importar este repositório e definir `DATABASE_URL` e `AUTH_DATABASE_URL` (conexão *pooled*, com os papéis `app_server` e `auth_server`, nunca o dono; troque o final da URL por `?sslmode=verify-full`, sem `channel_binding`), `BETTER_AUTH_SECRET` e `APP_URL` (o endereço https do site).
 
 O plano grátis (Hobby) da Vercel é só para uso não comercial. Antes do primeiro cliente pagante, passe para o Pro.
 

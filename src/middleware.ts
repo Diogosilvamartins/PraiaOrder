@@ -9,6 +9,8 @@ export function middleware(request: NextRequest) {
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)
   headers.set('Content-Security-Policy', csp)
+  // Sempre sobrescrito aqui; `requireUser` usa para voltar à mesma página depois do login.
+  headers.set('x-path', request.nextUrl.pathname)
   let response = NextResponse.next({ request: { headers } })
 
   // O nome precisa ser o mesmo de COOKIE_PREFIX em auth/server.ts, que não roda no middleware.

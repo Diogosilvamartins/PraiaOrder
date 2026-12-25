@@ -11,11 +11,18 @@ export const SESSION_MAX_SECONDS = 24 * 60 * 60
 
 // Não existe rota /api/auth: o Better Auth só é chamado pelo servidor, então não há endpoint
 // público de login, cadastro ou redefinição para atacar.
+/** Sem este `on('error')`, uma conexão ociosa derrubada pelo pooler encerra o processo. */
+const connect = () => {
+  const pool = new Pool({ connectionString: env().AUTH_DATABASE_URL, max: 5 })
+  pool.on('error', (error) => console.error('Conexão do Auth caiu', error.message))
+  return pool
+}
+
 const create = () =>
   betterAuth({
     baseURL: env().APP_URL,
     secret: env().BETTER_AUTH_SECRET,
-    database: new Pool({ connectionString: env().AUTH_DATABASE_URL, max: 5 }),
+    database: connect(),
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 10 },
     session: { expiresIn: SESSION_MAX_SECONDS, disableSessionRefresh: true },
     advanced: {

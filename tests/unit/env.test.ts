@@ -17,6 +17,12 @@ describe('parseEnv', () => {
     expect(message).not.toContain('segredo')
     expect(message).not.toContain('chave-curta')
   })
+  it('banco fora da máquina exige o certificado conferido', () => {
+    const remote = 'postgresql://a:b@db.example.com/x'
+    expect(() => parseEnv({ ...ok, DATABASE_URL: `${remote}?sslmode=require` })).toThrow(/DATABASE_URL/)
+    expect(() => parseEnv({ ...ok, AUTH_DATABASE_URL: remote })).toThrow(/AUTH_DATABASE_URL/)
+    expect(() => parseEnv({ ...ok, DATABASE_URL: `${remote}?sslmode=verify-full` })).not.toThrow()
+  })
   it('aceita a configuração completa', () => {
     expect(() => parseEnv(ok)).not.toThrow()
   })

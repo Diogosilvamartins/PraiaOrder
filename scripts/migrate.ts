@@ -15,6 +15,11 @@ if (local && !['127.0.0.1', 'localhost'].includes(new URL(url).hostname)) {
   process.exit(1)
 }
 
+const remote = !['127.0.0.1', 'localhost'].includes(new URL(url).hostname)
+if (remote && new URL(url).searchParams.get('sslmode') !== 'verify-full') {
+  console.error('Para um banco remoto, termine a URL com ?sslmode=verify-full.')
+  process.exit(1)
+}
 const sql = postgres(url, { max: 1, onnotice: () => {} })
 await sql`create schema if not exists ops`
 await sql`create table if not exists ops.migrations (name text primary key, applied_at timestamptz not null default now())`

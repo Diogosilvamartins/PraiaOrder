@@ -14,6 +14,11 @@ if (!username || !password || !url) {
 }
 
 const hash = await hashPassword(password)
+const remote = !['127.0.0.1', 'localhost'].includes(new URL(url).hostname)
+if (remote && new URL(url).searchParams.get('sslmode') !== 'verify-full') {
+  console.error('Para um banco remoto, termine a URL com ?sslmode=verify-full.')
+  process.exit(1)
+}
 const sql = postgres(url, { max: 1 })
 try {
   await sql.begin(async (tx) => {
