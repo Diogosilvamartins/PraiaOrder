@@ -1,9 +1,9 @@
-import { Notice, Page } from '@/components/ui'
+import { RefreshButton } from '@/components/refresh-button'
+import { Badge, Notice, Page } from '@/components/ui'
 import { customerView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { STATUS_LABELS } from '@/features/orders/status'
+import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { Ordering } from './ordering'
-import { Refresh } from './refresh'
 
 export default async function Table({ searchParams }: { searchParams: Promise<{ qr?: string }> }) {
   const view = await customerView()
@@ -19,26 +19,33 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
     )
   }
   return (
-    <Page title={view.establishment}>
-      <p className="font-bold">{view.spot}</p>
+    <main className="mx-auto max-w-5xl space-y-6 p-4 pb-32 md:p-6 md:pb-32">
+      <header className="rounded-card bg-linear-to-br from-brand-deep to-brand p-6 text-white shadow-raised">
+        <h1 className="font-display text-3xl font-bold">{view.establishment}</h1>
+        <p className="mt-1 text-xl font-semibold text-[#cfe8fa]">{view.spot}</p>
+      </header>
       {view.orders.length > 0 && (
-        <section aria-labelledby="orders" className="space-y-3">
-          <h2 id="orders" className="text-xl font-bold">Seus pedidos</h2>
-          <ul className="space-y-2">
+        <section aria-labelledby="orders" className="space-y-4">
+          <h2 id="orders" className="text-2xl font-bold">Seus pedidos</h2>
+          <ul className="grid gap-4 md:grid-cols-2">
             {view.orders.map((order) => (
-              <li key={order.id} className="rounded-lg border-2 border-black p-3">
-                <p className="font-bold">Pedido {order.number}: {STATUS_LABELS[order.status]}</p>
+              <li key={order.id} className="card space-y-2">
+                <p className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="sr-only">Pedido {order.number}: {STATUS_LABELS[order.status]}</span>
+                  <span aria-hidden="true" className="font-display text-xl font-bold">Pedido {order.number}</span>
+                  <span aria-hidden="true"><Badge tone={STATUS_TONES[order.status]}>{STATUS_LABELS[order.status]}</Badge></span>
+                </p>
                 <p>{order.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}</p>
-                <p>{formatPrice(order.totalCents)}</p>
+                <p className="font-bold text-price">{formatPrice(order.totalCents)}</p>
               </li>
             ))}
           </ul>
-          <Refresh />
+          <RefreshButton>Atualizar situação</RefreshButton>
         </section>
       )}
       {view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
         : <Ordering spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} />}
-    </Page>
+    </main>
   )
 }

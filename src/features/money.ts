@@ -10,3 +10,6 @@ export const formatPrice = (cents: number) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(cents / 100)
 
 export const inputPrice = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
+
+/** Atributos de um campo de preço, para o navegador avisar antes de enviar. */
+export const PRICE_INPUT = { inputMode: 'decimal', pattern: '\\s*\\d{1,5}([.,]\\d{1,2})?\\s*', title: 'Digite como 12,50.' } as const

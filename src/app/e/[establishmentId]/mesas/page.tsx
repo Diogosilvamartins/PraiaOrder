@@ -1,6 +1,7 @@
-import Link from 'next/link'
 import QRCode from 'qrcode'
-import { Button, Field, Notice, Page, Select } from '@/components/ui'
+import { PanelPage } from '@/components/panel'
+import { Sheet } from '@/components/sheet'
+import { Badge, Button, Empty, Field, Notice, Select } from '@/components/ui'
 import { env } from '@/env'
 import { MESSAGES } from '@/features/messages'
 import { sectors, spotName } from '@/features/spots/manage'
@@ -15,7 +16,6 @@ export default async function Spots({ params, searchParams }: {
   const list = await sectors(user.id, place.id)
   const { m } = await searchParams
   const form = { action: change, establishmentId: place.id }
-  const summary = 'min-h-12 cursor-pointer py-2 font-semibold underline print:hidden'
   // O SVG vai como data: URL, permitido pela CSP, sem injetar HTML.
   const qr = async (token: string) => {
     const url = new URL(`/q/${token}`, env().APP_URL).href
@@ -27,59 +27,63 @@ export default async function Spots({ params, searchParams }: {
   })))
 
   return (
-    <Page title="Mesas e guarda-sóis">
-      <div className="space-y-4 print:hidden">
-        <Notice message={m ? MESSAGES[m] : undefined} />
-        <StaffForm {...form} intent="add-sector">
-          <Field label="Novo setor" name="name" maxLength={60} placeholder="Areia" required />
-          <Button>Criar setor</Button>
-        </StaffForm>
-        {list.length > 0 && <p>Para imprimir os códigos, use o imprimir do navegador.</p>}
-      </div>
+    <PanelPage
+      title="Mesas e guarda-sóis" subtitle="Cada local tem um QR. Para imprimir, use o imprimir do navegador."
+      actions={
+        <Sheet trigger="Novo setor" title="Novo setor" variant="primary">
+          <StaffForm {...form} intent="add-sector" className="card space-y-3">
+            <Field label="Nome do setor" name="name" maxLength={60} placeholder="Areia" required />
+            <Button>Criar setor</Button>
+          </StaffForm>
+        </Sheet>
+      }
+    >
+      <Notice message={m ? MESSAGES[m] : undefined} good={m === 'ok'} />
+      {withQr.length === 0 && <Empty title="Nenhum setor ainda"><p>Crie um setor, como “Areia” ou “Deck”, e depois os guarda-sóis e mesas dele.</p></Empty>}
 
       {withQr.map((sector) => (
-        <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-3 border-t-4 border-black pt-4">
-          <h2 className="text-xl font-bold">{sector.name}</h2>
-          <ul className="space-y-3">
+        <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
+            <h2 className="text-2xl font-bold">{sector.name}</h2>
+            <div className="flex flex-wrap gap-3">
+              <Sheet trigger={`Novo local em ${sector.name}`} title={`Novo local em ${sector.name}`}>
+                <StaffForm {...form} intent="add-spot" className="card space-y-3">
+                  <input type="hidden" name="sectorId" value={sector.id} />
+                  <Select label="Tipo" name="kind" defaultValue="umbrella">
+                    <option value="umbrella">Guarda-sol</option>
+                    <option value="table">Mesa</option>
+                  </Select>
+                  <Field label="Número" name="label" maxLength={20} required />
+                  <Button>Criar local</Button>
+                </StaffForm>
+              </Sheet>
+              <StaffForm {...form} intent="delete-sector" id={sector.id} confirm={`Apagar ${sector.name} e os locais dele?`}>
+                <Button variant="danger">Apagar setor</Button>
+              </StaffForm>
+            </div>
+          </div>
+          <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {sector.spots.map((spot) => (
-              <li key={spot.id} data-testid={`spot-${spot.label}`} className="break-inside-avoid space-y-2 rounded-lg border-2 border-black p-3 text-center">
-                <p className="text-2xl font-bold">{spotName(spot)}</p>
-                <p>{place.name}, {sector.name}</p>
+              <li key={spot.id} data-testid={`spot-${spot.label}`} className="card break-inside-avoid space-y-3 text-center">
+                <p className="font-display text-2xl font-bold">{spotName(spot)}</p>
+                <p className="text-muted">{place.name}, {sector.name}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="mx-auto w-56" src={spot.qr.image} alt={`QR de ${spotName(spot)}`} />
+                <img className="mx-auto w-52 rounded-control border border-line bg-white p-1" src={spot.qr.image} alt={`QR de ${spotName(spot)}`} />
                 <p className="font-semibold">Aponte a câmera para pedir</p>
-                <a className="block break-all text-sm underline print:hidden" href={spot.qr.url}>{spot.qr.url}</a>
-                {!spot.active && <p className="font-bold">Desativado</p>}
-                <details className="text-left print:hidden">
-                  <summary className={summary}>Opções</summary>
-                  <div className="space-y-2">
+                <a className="block text-sm break-all text-brand underline print:hidden" href={spot.qr.url}>{spot.qr.url}</a>
+                <p className="print:hidden">{spot.active ? <Badge tone="good">Ativo</Badge> : <Badge tone="warn">Desativado</Badge>}</p>
+                <div className="print:hidden">
+                  <Sheet trigger="Opções" title={spotName(spot)} full>
                     <StaffForm {...form} intent="toggle-spot" id={spot.id}><Button variant="secondary">{spot.active ? 'Desativar' : 'Reativar'}</Button></StaffForm>
-                    <StaffForm {...form} intent="rotate-qr" id={spot.id}><Button variant="secondary">Gerar QR novo (o impresso deixa de valer)</Button></StaffForm>
-                    <StaffForm {...form} intent="delete-spot" id={spot.id}><Button variant="secondary">Apagar</Button></StaffForm>
-                  </div>
-                </details>
+                    <StaffForm {...form} intent="rotate-qr" id={spot.id} confirm="O QR impresso deixa de valer. Gerar outro?"><Button variant="secondary">Gerar QR novo</Button></StaffForm>
+                    <StaffForm {...form} intent="delete-spot" id={spot.id} confirm={`Apagar ${spotName(spot)}?`}><Button variant="danger">Apagar</Button></StaffForm>
+                  </Sheet>
+                </div>
               </li>
             ))}
           </ul>
-          <details className="print:hidden">
-            <summary className={summary}>Novo local em {sector.name}</summary>
-            <StaffForm {...form} intent="add-spot">
-              <input type="hidden" name="sectorId" value={sector.id} />
-              <Select label="Tipo" name="kind" defaultValue="umbrella">
-                <option value="umbrella">Guarda-sol</option>
-                <option value="table">Mesa</option>
-              </Select>
-              <Field label="Número" name="label" maxLength={20} required />
-              <Button>Criar local</Button>
-            </StaffForm>
-          </details>
-          <details className="print:hidden">
-            <summary className={summary}>Apagar setor</summary>
-            <StaffForm {...form} intent="delete-sector" id={sector.id}><Button variant="secondary">Apagar {sector.name} e os locais dele</Button></StaffForm>
-          </details>
         </section>
       ))}
-      <Link className="underline print:hidden" href={`/e/${place.id}`}>Voltar</Link>
-    </Page>
+    </PanelPage>
   )
 }

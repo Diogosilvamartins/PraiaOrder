@@ -5,6 +5,7 @@ import { Button, Notice } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { EMPTY, loadCart, saveCart, type Cart } from './cart'
+import { Offline } from './online'
 
 const ERRORS = {
   session: 'Sua sessão acabou. Leia o QR de novo.',
@@ -31,6 +32,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
   const [status, setStatus] = useState<'idle' | 'sending' | 'failed'>('idle')
   const [message, setMessage] = useState<string>()
   const busy = useRef(false)
+  const [added, setAdded] = useState<string>()
   const products = new Map(menu.flatMap((c) => c.products).map((p) => [p.id, p]))
 
   useEffect(() => {
@@ -107,23 +109,42 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
   // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
   const locked = status !== 'idle'
 
+  useEffect(() => {
+    if (!added) return
+    const timer = setTimeout(() => setAdded(undefined), 1200)
+    return () => clearTimeout(timer)
+  }, [added])
+
   const add = (productId: string, optionIds: string[]) => {
+    // Resposta ao toque: o botão confirma e o aparelho vibra, onde houver suporte.
+    setAdded(productId)
+    navigator.vibrate?.(30)
     const same = cart.lines.find((l) => l.productId === productId && [...l.optionIds].sort().join() === [...optionIds].sort().join())
     if (same) return edit(cart.lines.map((l) => (l === same ? { ...l, quantity: Math.min(20, l.quantity + 1) } : l)))
     if (cart.lines.length >= MAX_LINES) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
     edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, quantity: 1 }])
   }
 
+  const count = cart.lines.reduce((t, line) => t + line.quantity, 0)
+
   return (
     <>
+      <Offline />
+      {menu.length > 1 && (
+        <nav aria-label="Categorias" className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-canvas/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
+          {menu.map((category) => (
+            <a key={category.id} href={`#${category.id}`} className="flex min-h-12 shrink-0 items-center rounded-full border border-line bg-white px-5 font-semibold shadow-card">{category.name}</a>
+          ))}
+        </nav>
+      )}
       {menu.map((category) => (
-        <section key={category.id} aria-labelledby={category.id} className="space-y-3">
-          <h2 id={category.id} className="text-xl font-bold">{category.name}</h2>
-          <ul className="space-y-3">
+        <section key={category.id} aria-labelledby={category.id} className="space-y-4">
+          <h2 id={category.id} className="scroll-mt-24 text-2xl font-bold">{category.name}</h2>
+          <ul className="grid gap-4 md:grid-cols-2">
             {category.products.map((product) => (
               <li key={product.id}>
                 <form
-                  className="space-y-2 rounded-lg border-2 border-black p-3"
+                  className="card flex h-full flex-col gap-3"
                   onSubmit={(event) => {
                     event.preventDefault()
                     const optionIds = new FormData(event.currentTarget).getAll('option').map(String)
@@ -131,15 +152,20 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                     event.currentTarget.reset()
                   }}
                 >
-                  <p className="flex justify-between gap-3 font-bold"><span>{product.name}</span><span>{formatPrice(product.priceCents)}</span></p>
-                  {product.description && <p>{product.description}</p>}
+                  <p className="flex items-start justify-between gap-3">
+                    <span className="font-display text-xl font-bold">{product.name}</span>
+                    <span className="text-xl font-bold whitespace-nowrap text-price">{formatPrice(product.priceCents)}</span>
+                  </p>
+                  {product.description && <p className="text-muted">{product.description}</p>}
                   {product.options.map((option) => (
                     <label key={option.id} className="flex min-h-12 items-center gap-3">
-                      <input className="size-7" type="checkbox" name="option" value={option.id} />
+                      <input className="size-7 accent-brand" type="checkbox" name="option" value={option.id} />
                       {option.name} (+ {formatPrice(option.priceCents)})
                     </label>
                   ))}
-                  <Button variant="secondary" disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>Adicionar</Button>
+                  <Button className="mt-auto" disabled={!loaded || locked} aria-label={`Adicionar ${product.name}`}>
+                    {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
+                  </Button>
                 </form>
               </li>
             ))}
@@ -147,12 +173,12 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
         </section>
       ))}
 
-      <section aria-labelledby="cart" className="space-y-3 border-t-4 border-black pt-4">
-        <h2 id="cart" className="text-xl font-bold">Carrinho</h2>
-        <Notice message={message} />
+      <section aria-labelledby="cart" className="card scroll-mt-24 space-y-4 shadow-raised">
+        <h2 id="cart" className="text-2xl font-bold">Carrinho</h2>
+        <Notice message={message} good={message?.endsWith('recebido.')} />
         {cart.lines.length === 0 ? <p>Nada no carrinho ainda.</p> : (
           <>
-            <ul className="space-y-3">
+            <ul className="divide-y divide-line">
               {cart.lines.map((line) => {
                 const product = products.get(line.productId)
                 const name = product?.name ?? 'Item indisponível'
@@ -160,7 +186,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
                   ? cart.lines.filter((l) => l.id !== line.id)
                   : cart.lines.map((l) => (l.id === line.id ? { ...l, quantity: Math.min(20, n) } : l)))
                 return (
-                  <li key={line.id} className="space-y-1">
+                  <li key={line.id} className="space-y-2 py-3">
                     <p className="flex justify-between gap-3 font-semibold"><span>{line.quantity}x {name}</span><span>{formatPrice(unit(line) * line.quantity)}</span></p>
                     <p>{product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name).join(', ')}</p>
                     <div className="grid grid-cols-2 gap-2">
@@ -173,7 +199,7 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
             </ul>
             <label className="block font-semibold">
               Observação
-              <textarea className="mt-1 w-full rounded-lg border-2 border-black p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
+              <textarea className="mt-1.5 w-full rounded-control border border-field p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
             </label>
             <p className="text-xl font-bold">Total: {formatPrice(total)}</p>
             <p role="status" aria-label="Situação do envio" className="font-semibold">
@@ -187,6 +213,11 @@ export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionI
           </>
         )}
       </section>
+      {count > 0 && (
+        <a href="#cart" className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex min-h-14 max-w-md items-center justify-between rounded-full bg-brand-deep px-6 font-bold text-white shadow-pop">
+          <span>Ver carrinho ({count})</span><span>{formatPrice(total)}</span>
+        </a>
+      )}
     </>
   )
 }
