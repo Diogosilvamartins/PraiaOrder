@@ -39,15 +39,29 @@ test('o dono desliga a aprovação automática e define o prazo', async ({ page 
   const place = await newPlace()
   await signIn(page, place.user.username)
   await page.goto(`/e/${place.id}/configuracoes`)
-  const enabled = page.getByLabel('Aprovar pedidos automaticamente')
+  const enabled = page.getByRole('switch', { name: 'Aprovar automaticamente' })
+  const minutes = page.getByLabel('Prazo em minutos')
+  const save = async () => {
+    await page.getByRole('button', { name: 'Salvar' }).click()
+    await expect(page.getByText('Alterações ainda não salvas.')).toHaveCount(0)
+    await expect(page.getByRole('status')).toHaveText('Salvo.')
+    await page.goto(`/e/${place.id}/configuracoes`)
+  }
   await expect(enabled).toBeChecked()
-  await expect(page.getByLabel('Prazo em minutos')).toHaveValue('5')
-  await enabled.uncheck()
-  await page.getByLabel('Prazo em minutos').fill('10')
-  await page.getByRole('button', { name: 'Salvar' }).click()
-  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  await expect(minutes).toHaveValue('5')
+  await minutes.fill('10')
+  await save()
+  await expect(minutes).toHaveValue('10')
+
+  // Desligado, o prazo some da tela, mas volta como estava ao ligar de novo.
+  await page.getByText('Aprovar automaticamente').click()
+  await expect(minutes).toHaveCount(0)
+  await save()
   await expect(enabled).not.toBeChecked()
-  await expect(page.getByLabel('Prazo em minutos')).toHaveValue('10')
+  await expect(minutes).toHaveCount(0)
+  await enabled.focus()
+  await page.keyboard.press('Space')
+  await expect(minutes).toHaveValue('10')
 })
 
 test('o admin cria um estabelecimento com o login do dono e o suspende', async ({ page, browser }) => {
