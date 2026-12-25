@@ -12,7 +12,6 @@ beforeAll(async () => { mp = await fakeMercadoPago() })
 afterAll(() => mp.close())
 
 const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15_552_000 }
-const email = 'cliente@example.com'
 const startPix = async (hash: string, body: object) => (await startPayment(hash, { kind: 'pix', ...body })).result
 
 async function place(connected = true) {
@@ -45,10 +44,11 @@ async function place(connected = true) {
 describe('pagamento pelo celular', () => {
   it('cobra o valor da comanda com a chave do dono e fecha quando o Mercado Pago confirma', async () => {
     const p = await place()
-    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
     expect(p.latest()).toMatchObject({ total_amount: '40.01', authorization: 'Bearer APP_USR-dono' })
+    expect(p.latest().payer?.email).toBe(`cliente-${p.latest().external_reference}@localhost`)
     const count = mp.orders.length
-    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
     expect(mp.orders.length).toBe(count)
     await p.check()
     expect(await p.tab()).toMatchObject({ status: 'open', paid: 0 })
@@ -61,7 +61,7 @@ describe('pagamento pelo celular', () => {
   })
   it('valor ou referência diferente do que foi cobrado não vale como pagamento', async () => {
     const p = await place()
-    await startPix(p.hash, { parts: 1, email })
+    await startPix(p.hash, { parts: 1 })
     mp.pay(p.latest())
     p.latest().total_amount = '0.01'
     await p.check()
@@ -73,15 +73,15 @@ describe('pagamento pelo celular', () => {
   it('duas pessoas dividem sem pagar duas vezes a mesma parte', async () => {
     const p = await place()
     const friend = await p.join()
-    expect(await startPix(p.hash, { parts: 2, email })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 2 })).toBe('ok')
     expect(p.latest().total_amount).toBe('20.01')
-    expect(await startPix(friend, { parts: 1, email })).toBe('ok')
+    expect(await startPix(friend, { parts: 1 })).toBe('ok')
     expect(p.latest().total_amount).toBe('20.00')
-    expect(await startPix(await p.join(), { parts: 1, email })).toBe('waiting')
+    expect(await startPix(await p.join(), { parts: 1 })).toBe('waiting')
   })
   it('Pix que cai depois de a comanda fechar continua registrado', async () => {
     const p = await place()
-    await startPix(p.hash, { parts: 1, email })
+    await startPix(p.hash, { parts: 1 })
     const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
     await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
     mp.pay(p.latest())
@@ -91,29 +91,28 @@ describe('pagamento pelo celular', () => {
   it('falha ao gerar não deixa cobrança presa; sem conta ou com entrada ruim nada é cobrado', async () => {
     const p = await place()
     mp.state.failOrders = true
-    expect(await startPix(p.hash, { parts: 1, email })).toBe('failed')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('failed')
     mp.state.failOrders = false
-    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
-    expect(await startPix(p.hash, { parts: 0, email })).toBe('invalid')
-    expect(await startPix(p.hash, { parts: 1, email: 'x' })).toBe('invalid')
-    expect(await startPix(randomUUID(), { parts: 1, email })).toBe('session')
-    expect(await startPix((await place(false)).hash, { parts: 1, email })).toBe('off')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 0 })).toBe('invalid')
+    expect(await startPix(randomUUID(), { parts: 1 })).toBe('session')
+    expect(await startPix((await place(false)).hash, { parts: 1 })).toBe('off')
   })
   it('recusa do Mercado Pago é dita ao cliente e registrada com o motivo, sem e-mail nem números', async () => {
     const p = await place()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     try {
       mp.state.refuseOrders = true
-      expect(await startPix(p.hash, { parts: 1, email })).toBe('refused')
+      expect(await startPix(p.hash, { parts: 1 })).toBe('refused')
       const line = log.mock.calls.flat().join(' ')
       expect(line).toContain('http 402')
       expect(line).toContain('high_risk')
-      expect(line).not.toMatch(/@|example|PAY01|ORD01|APP_USR/)
+      expect(line).not.toMatch(/@|cliente-|PAY01|ORD01|APP_USR/)
     } finally {
       mp.state.refuseOrders = false
       log.mockRestore()
     }
-    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
   })
   it('só o dono conecta e desconecta; ninguém lê as chaves, que ficam cifradas', async () => {
     const p = await place(false)
@@ -130,7 +129,7 @@ describe('pagamento pelo celular', () => {
     expect(await errorCode(asUser(p.owner, sql`select private.charge_paid(${randomUUID()})`))).toBe('42501')
     const [row] = await root`select access_token, refresh_token from public.payment_accounts where establishment_id = ${p.id}`
     expect(`${row.access_token}${row.refresh_token}`).not.toMatch(/APP_USR|TG-/)
-    await startPix(p.hash, { parts: 1, email })
+    await startPix(p.hash, { parts: 1 })
     expect(await removeAccount(p.owner, p.id)).toBe('pix_open')
     await root`update public.online_charges set status = 'ended' where establishment_id = ${p.id}`
     expect(await removeAccount(p.owner, p.id)).toBe('ok')
@@ -148,7 +147,7 @@ describe('pagamento pelo celular', () => {
   })
   it('o dono não tira da conta um Pix que caiu', async () => {
     const p = await place()
-    await startPix(p.hash, { parts: 2, email })
+    await startPix(p.hash, { parts: 2 })
     mp.pay(p.latest())
     await p.check()
     const [payment] = await root`select id from public.payments where establishment_id = ${p.id}`
@@ -156,11 +155,11 @@ describe('pagamento pelo celular', () => {
   })
   it('cartão vai para a página do Mercado Pago, à vista, e entra na comanda como cartão', async () => {
     const p = await place()
-    const first = await startPayment(p.hash, { kind: 'card', parts: 1, email })
+    const first = await startPayment(p.hash, { kind: 'card', parts: 1 })
     expect(first).toEqual({ result: 'ok', url: expect.stringMatching(/^https:\/\/www\.mercadopago\.com\.br\//) })
     expect(p.latest().config?.payment_method).toEqual({ max_installments: 1, not_allowed_types: ['ticket', 'bank_transfer'] })
     // Tocar de novo volta à mesma cobrança em vez de criar outra.
-    expect(await startPayment(p.hash, { kind: 'card', parts: 1, email })).toEqual(first)
+    expect(await startPayment(p.hash, { kind: 'card', parts: 1 })).toEqual(first)
     // Recusado e aprovado na segunda tentativa: a recusa não encerra a cobrança.
     Object.assign(p.latest(), { status: 'failed', status_detail: 'rejected_by_issuer' })
     await p.check()
@@ -171,9 +170,9 @@ describe('pagamento pelo celular', () => {
   })
   it('meio desconhecido e página de pagamento de outro site são recusados', async () => {
     const p = await place()
-    expect(await startPayment(p.hash, { kind: 'boleto', parts: 1, email })).toEqual({ result: 'invalid' })
+    expect(await startPayment(p.hash, { kind: 'boleto', parts: 1 })).toEqual({ result: 'invalid' })
     mp.state.checkoutHost = 'mercadopago.com.br.example.com'
-    expect(await startPayment(p.hash, { kind: 'card', parts: 1, email })).toEqual({ result: 'failed' })
+    expect(await startPayment(p.hash, { kind: 'card', parts: 1 })).toEqual({ result: 'failed' })
     mp.state.checkoutHost = 'www.mercadopago.com.br'
   })
 })

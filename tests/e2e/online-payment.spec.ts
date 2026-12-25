@@ -45,12 +45,12 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     await customer.getByRole('button', { name: 'Enviar pedido' }).click()
     const bill = customer.getByRole('region', { name: 'Sua conta' })
     await bill.getByRole('button', { name: 'Metade' }).click({ timeout: 20_000 })
-    await bill.getByLabel('Seu e-mail').fill('cliente@example.com', { timeout: 20_000 })
     mp.state.refuseOrders = true
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await expect(bill.getByText('O Mercado Pago recusou o Pix. Pague com cartão ou chame o garçom.')).toBeVisible()
     mp.state.refuseOrders = false
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
+    await expect(bill.getByAltText('QR Code do Pix')).toBeVisible()
     await bill.getByRole('button', { name: 'Copiar código Pix' }).click()
     await expect(bill.getByRole('button', { name: 'Código copiado' })).toBeVisible()
     expect(await customer.evaluate(() => navigator.clipboard.readText())).toBe(await bill.getByTestId('pix-code').textContent())
@@ -58,7 +58,6 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     mp.pay(mp.orders[0])
     await expect(bill).toContainText('Já pago', { timeout: 40_000 })
     await customer.route('https://www.mercadopago.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: 'Página do cartão' }))
-    await bill.getByLabel('Seu e-mail').fill('cliente@example.com')
     await bill.getByRole('button', { name: 'Tudo' }).click()
     await bill.getByRole('button', { name: 'Cartão', exact: true }).click()
     await expect(customer.getByText('Página do cartão')).toBeVisible()

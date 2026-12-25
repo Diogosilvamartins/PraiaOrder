@@ -5,17 +5,17 @@ import { getDb } from '@/db/client'
 import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
 
-const input = z.object({ kind: z.enum(['pix', 'card']), parts: z.number().int().min(1).max(3), email: z.email().max(200) })
+const input = z.object({ kind: z.enum(['pix', 'card']), parts: z.number().int().min(1).max(3) })
 
 export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed'
 type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean; url?: string | null }
 
-/** O valor é do banco. O e-mail é exigência do Mercado Pago: vai só para ele, não é guardado aqui. `url` é a página do cartão. */
+/** O valor é do banco. `url` é a página do cartão. */
 export async function startPayment(hash: string, body: unknown): Promise<{ result: PayResult; url?: string }> {
   if (!onlineEnabled()) return { result: 'off' }
   const parsed = input.safeParse(body)
   if (!parsed.success) return { result: 'invalid' }
-  const { kind, parts, email } = parsed.data
+  const { kind, parts } = parsed.data
   const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${parts}, ${kind}) as r`)
   const started = row.r as Started
   if (started.error !== undefined) return { result: started.error }
@@ -23,7 +23,7 @@ export async function startPayment(hash: string, body: unknown): Promise<{ resul
   try {
     const token = await accessToken(started.establishment)
     if (!token) throw new Error('conta desconectada')
-    const charge = { id: started.id, cents: started.cents, email }
+    const charge = { id: started.id, cents: started.cents }
     const order = kind === 'pix' ? { url: null, ...await createPixOrder(token, charge) } : { code: null, ...await createCardOrder(token, charge) }
     await getDb().execute(sql`select private.charge_created(${started.id}, ${order.orderId}, ${order.code}, ${order.url})`)
     return { result: 'ok', url: order.url ?? undefined }
