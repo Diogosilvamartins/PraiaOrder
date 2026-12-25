@@ -23,7 +23,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
   if (qr || !view) {
     return (
       <Page title="Leia o QR de novo">
-        <p>Aponte a câmera para o código da sua mesa ou guarda-sol. Se não funcionar, chame o garçom.</p>
+        <p>Aponte a câmera para o código da sua mesa. Se não funcionar, chame o garçom.</p>
       </Page>
     )
   }

@@ -61,7 +61,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Agora monte a casa',
-        text: 'Cadastre o cardápio, crie os guarda-sóis e mesas e dê um login para cada pessoa da equipe.',
+        text: 'Cadastre o cardápio, crie as mesas e dê um login para cada pessoa da equipe.',
         visual: (
           <Stage>
             <Row icon="menu" label="Cardápio" at={0.3} /><Then at={0.8} />
@@ -131,7 +131,7 @@ export const HELP_MODULES: HelpModule[] = [
     ],
   },
   {
-    id: 'mesas', title: 'Mesas e QR Code', summary: 'Um QR para cada guarda-sol ou mesa, pronto para imprimir.', icon: 'spots',
+    id: 'mesas', title: 'Mesas e QR Code', summary: 'Um QR para cada mesa, pronto para imprimir.', icon: 'spots',
     targets: [{ action: 'spots.manage', path: 'mesas', label: 'Mesas' }],
     scenes: [
       {
@@ -145,11 +145,11 @@ export const HELP_MODULES: HelpModule[] = [
         ),
       },
       {
-        title: 'Um toque, um guarda-sol',
-        text: 'Toque em + Guarda-sol ou + Mesa. O número vem sozinho, e o QR já aparece pronto.',
+        title: 'Um toque, uma mesa',
+        text: 'Toque em + Mesa. O número vem sozinho, e o QR já aparece pronto.',
         visual: (
           <Screen title="Areia" icon="spots">
-            <Tap at={0.3} soft>+ Guarda-sol</Tap>
+            <Tap at={0.3} soft>+ Mesa</Tap>
             <div className="grid grid-cols-3 gap-2">
               {[1, 2, 3].map((n) => (
                 <Appear key={n} at={0.8 + n * 0.5} className="rounded-control border border-line bg-white p-2 text-center text-base">
@@ -162,10 +162,10 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Imprima e cole no lugar',
-        text: 'Use o imprimir do navegador. Sai o nome do local e o QR. Prenda cada um no guarda-sol certo.',
+        text: 'Use o imprimir do navegador. Sai o número da mesa e o QR. Prenda cada um na mesa certa.',
         visual: (
           <Stage>
-            <Appear at={0.3} className="card text-center font-bold"><Icon name="qr" className="mx-auto size-16" />Guarda-sol 1</Appear>
+            <Appear at={0.3} className="card text-center font-bold"><Icon name="qr" className="mx-auto size-16" />Mesa 1</Appear>
             <Then at={1} />
             <Appear at={1.4} className="card text-center font-bold"><Icon name="spots" className="mx-auto size-16 text-brand" />Na areia</Appear>
           </Stage>
@@ -175,7 +175,7 @@ export const HELP_MODULES: HelpModule[] = [
         title: 'QR perdido ou copiado?',
         text: 'Em Opções, toque em Gerar QR novo. O papel antigo deixa de valer, então imprima e troque.',
         visual: (
-          <Screen title="Guarda-sol 1" icon="spots">
+          <Screen title="Mesa 1" icon="spots">
             <Tap at={0.3} soft>Gerar QR novo</Tap>
             <Pill at={1.6} tone="warn">O QR impresso deixa de valer</Pill>
           </Screen>
@@ -194,7 +194,7 @@ export const HELP_MODULES: HelpModule[] = [
           <Stage>
             <Appear at={0.3} className="card"><Icon name="qr" className="size-16" /></Appear>
             <Then at={0.9} />
-            <Phone><Pill at={1.3}>Guarda-sol 1</Pill><Row icon="menu" label="Cardápio" at={1.8} /></Phone>
+            <Phone><Pill at={1.3}>Mesa 1</Pill><Row icon="menu" label="Cardápio" at={1.8} /></Phone>
           </Stage>
         ),
       },
@@ -216,7 +216,7 @@ export const HELP_MODULES: HelpModule[] = [
         text: 'O celular apita. Em Pedidos, toque em Aprovar ou Recusar. Deixe a tela aberta para ouvir.',
         visual: (
           <Screen title="Pedidos" icon="orders">
-            <Alert title="Pedido 12, Guarda-sol 1" at={0.3}>1x Isca, 2x Água de coco</Alert>
+            <Alert title="Pedido 12, Mesa 1" at={0.3}>1x Isca, 2x Água de coco</Alert>
             <div className="flex gap-3"><Tap at={1.2}>Aprovar</Tap><Appear at={1.2} className="rounded-control border border-price px-4 py-2 text-base font-bold text-price">Recusar</Appear></div>
           </Screen>
         ),
@@ -248,7 +248,7 @@ export const HELP_MODULES: HelpModule[] = [
           <Stage>
             <Phone><Tap at={0.3} soft>Chamar garçom</Tap></Phone>
             <Then at={1.2} />
-            <div className="space-y-2"><Alert title="Guarda-sol 1 está chamando" at={1.6} /><Tap at={2.4}>Atendido</Tap></div>
+            <div className="space-y-2"><Alert title="Mesa 1 está chamando" at={1.6} /><Tap at={2.4}>Atendido</Tap></div>
           </Stage>
         ),
       },
@@ -263,7 +263,7 @@ export const HELP_MODULES: HelpModule[] = [
         text: 'Pedido aprovado aparece na tela com um apito. O mais antigo fica primeiro.',
         visual: (
           <Screen title="Fila de preparo" icon="kitchen">
-            <Row icon="orders" label="Pedido 12, Guarda-sol 1" value="1x Isca" at={0.3} strong />
+            <Row icon="orders" label="Pedido 12, Mesa 1" value="1x Isca" at={0.3} strong />
             <Row icon="orders" label="Pedido 13, Mesa 4" value="2x Batata" at={1.1} />
           </Screen>
         ),
@@ -294,7 +294,7 @@ export const HELP_MODULES: HelpModule[] = [
         visual: (
           <Stage>
             <Tap at={0.3}>Pronto</Tap><Then at={1.2} />
-            <Alert title="Pedido 12 pronto" at={1.6}>Guarda-sol 1</Alert>
+            <Alert title="Pedido 12 pronto" at={1.6}>Mesa 1</Alert>
           </Stage>
         ),
       },
@@ -306,9 +306,9 @@ export const HELP_MODULES: HelpModule[] = [
     scenes: [
       {
         title: 'A comanda abre sozinha',
-        text: 'O primeiro pedido de cada mesa ou guarda-sol abre a comanda. Os próximos entram na mesma.',
+        text: 'O primeiro pedido de cada mesa abre a comanda. Os próximos entram na mesma.',
         visual: (
-          <Screen title="Guarda-sol 1" icon="tabs">
+          <Screen title="Mesa 1" icon="tabs">
             <Row icon="orders" label="Pedido 12" value="R$ 66,00" at={0.3} />
             <Row icon="orders" label="Pedido 15" value="R$ 34,00" at={0.9} />
             <Row icon="money" label="Falta" value="R$ 100,00" at={1.6} strong />
@@ -321,7 +321,7 @@ export const HELP_MODULES: HelpModule[] = [
         visual: (
           <Stage>
             <Phone><Tap at={0.3}>Pedir a conta</Tap></Phone><Then at={1.2} />
-            <Alert title="Guarda-sol 1" at={1.6}>Pediu a conta</Alert>
+            <Alert title="Mesa 1" at={1.6}>Pediu a conta</Alert>
           </Stage>
         ),
       },
@@ -351,7 +351,7 @@ export const HELP_MODULES: HelpModule[] = [
         text: 'Quando não falta nada, a comanda fecha. Se houver engano, o dono ou o gerente pode reabrir.',
         visual: (
           <Screen title="Pagas nas últimas 12 horas" icon="tabs">
-            <Row icon="check" label="Guarda-sol 1" value="R$ 100,00" at={0.3} strong />
+            <Row icon="check" label="Mesa 1" value="R$ 100,00" at={0.3} strong />
             <Tap at={1.2} soft>Reabrir</Tap>
           </Screen>
         ),
