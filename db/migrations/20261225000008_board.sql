@@ -237,7 +237,7 @@ language sql stable security definer set search_path = '' as $$
     'minimumCents', (select case when e.min_order_enabled then e.min_order_cents else 0 end from public.establishments e where e.id = v.establishment_id),
     'menu', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'products', (
         select jsonb_agg(jsonb_build_object(
-          'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents, 'asksDoneness', p.asks_doneness,
+          'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents, 'asksDoneness', p.asks_doneness, 'station', p.station,
           'options', coalesce((select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'priceCents', o.price_cents) order by o.name, o.id)
             from public.product_options o where o.product_id = p.id), '[]'::jsonb)) order by p.name, p.id)
         from public.products p where p.category_id = c.id and p.available)) order by c.created_at, c.id)

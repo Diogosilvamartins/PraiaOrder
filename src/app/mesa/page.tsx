@@ -1,4 +1,3 @@
-import { PalettePicker } from '@/components/palette-picker'
 import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Notice, Page } from '@/components/ui'
 import { customerFeed, customerTab, customerView, justPaid } from '@/features/customer/session'
@@ -36,7 +35,6 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
       </header>
       {!view.open && <Notice message={`Fechado para pedidos agora.${view.opens ? ` Abre ${openingLabel(view.opens)}.` : ''}`} />}
       <Waiter calling={feed?.calling ?? false} />
-      <PalettePicker />
       {view.orders.length > 0 && (
         <section aria-labelledby="orders" className="space-y-4">
           <h2 id="orders" className="text-2xl font-bold">Seus pedidos</h2>

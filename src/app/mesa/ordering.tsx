@@ -19,7 +19,13 @@ const ERRORS = {
 }
 const TIMEOUT_MS = 15_000
 const MAX_LINES = 30
-const QUICK_NOTES = ['Sem gelo', 'Sem cebola', 'Sem açúcar', 'Pouco sal']
+// Só aparecem as do que está no carrinho.
+const QUICK_NOTES = [
+  { station: 'bar', label: 'Bebidas', texts: ['Sem gelo', 'Sem açúcar', 'Gelo e limão'] },
+  { station: 'kitchen', label: 'Comidas', texts: ['Sem cebola', 'Pouco sal'] },
+]
+/** Marcar uma desmarca a outra. */
+const OPPOSITE: Record<string, string> = { 'Sem gelo': 'Gelo e limão', 'Gelo e limão': 'Sem gelo' }
 
 /** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
 async function post(body: unknown): Promise<PlaceResult> {
@@ -67,8 +73,18 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
     saveCart(spotId, next)
   }, [spotId])
 
+  const notesFor = (lines: Cart['lines']) =>
+    QUICK_NOTES.filter(({ station }) => lines.some((l) => products.get(l.productId)?.station === station))
+
+  /** Tirou a última bebida, sai também o "Sem gelo". O que a pessoa escreveu fica. */
+  const noteFor = (lines: Cart['lines']) => {
+    const kept = notesFor(lines)
+    const orphans = QUICK_NOTES.filter((group) => !kept.includes(group)).flatMap((group) => group.texts)
+    return cart.note.split(', ').filter((part) => !orphans.includes(part)).join(', ')
+  }
+
   /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
-  const edit = (lines: Cart['lines'], note = cart.note) => {
+  const edit = (lines: Cart['lines'], note = noteFor(lines)) => {
     setStatus('idle')
     setMessage(undefined)
     update({ lines, note, sendKey: null, sentBy: null })
@@ -148,7 +164,7 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
   }
   const toggleNote = (text: string) => {
     const parts = cart.note.split(', ').filter(Boolean)
-    const next = parts.includes(text) ? parts.filter((p) => p !== text) : [...parts, text]
+    const next = parts.includes(text) ? parts.filter((p) => p !== text) : [...parts.filter((p) => p !== OPPOSITE[text]), text]
     edit(cart.lines, next.join(', ').slice(0, 200))
   }
 
@@ -241,19 +257,24 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
                 )
               })}
             </ul>
-            <div role="group" aria-label="Observações prontas" className="flex flex-wrap gap-2">
-              {QUICK_NOTES.map((text) => {
-                const on = cart.note.split(', ').includes(text)
-                return (
-                  <button
-                    key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => toggleNote(text)}
-                    className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
-                  >
-                    {text}
-                  </button>
-                )
-              })}
-            </div>
+            {notesFor(cart.lines).map(({ label, texts }) => (
+              <div key={label} role="group" aria-label={label}>
+                <p aria-hidden="true" className="mb-2 font-semibold">{label}</p>
+                <div className="flex flex-wrap gap-2">
+                  {texts.map((text) => {
+                    const on = cart.note.split(', ').includes(text)
+                    return (
+                      <button
+                        key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => toggleNote(text)}
+                        className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
+                      >
+                        {text}
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
             <label className="block font-semibold">
               Observação
               <textarea className="mt-1.5 w-full rounded-control border border-field p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />

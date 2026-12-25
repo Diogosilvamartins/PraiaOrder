@@ -13,6 +13,11 @@ test('cinza é o padrão e a cor escolhida fica no aparelho', async ({ page, con
   expect(await page.evaluate(canvas)).toBe('rgb(244, 239, 230)')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-paleta', 'ambar')
+  // A tela do cliente não tem a escolha e ignora a cor guardada no aparelho.
+  await page.goto('/mesa')
+  expect(await page.evaluate(canvas)).toBe('rgb(238, 239, 239)')
+  await expect(page.getByRole('group', { name: 'Cores da tela' })).toHaveCount(0)
+  await page.goto('/entrar')
   // Um valor inventado no cookie não chega à página.
   await context.addCookies([{ name: 'praia_paleta', value: '"><script>', url: 'http://localhost:3000' }])
   await page.reload()

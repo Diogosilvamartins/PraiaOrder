@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
+import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
 import type { NextOpening } from '@/features/settings/hours'
 
@@ -15,7 +16,7 @@ export type CustomerView = {
   sessionId: string; spotId: string; establishment: string; spot: string
   open: boolean; opens: NextOpening | null; minimumCents: number
   menu: { id: string; name: string; products: {
-    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean
+    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
   orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
