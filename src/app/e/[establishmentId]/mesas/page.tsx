@@ -46,7 +46,16 @@ export default async function Spots({ params, searchParams }: {
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <h2 className="text-2xl font-bold">{sector.name}</h2>
             <div className="flex flex-wrap gap-3">
-              <Sheet trigger={`Novo local em ${sector.name}`} title={`Novo local em ${sector.name}`}>
+              {(['umbrella', 'table'] as const).map((kind) => (
+                <StaffForm key={kind} {...form} intent="add-next">
+                  <input type="hidden" name="sectorId" value={sector.id} />
+                  <input type="hidden" name="kind" value={kind} />
+                  <Button variant="secondary" aria-label={`Mais ${kind === 'umbrella' ? 'um guarda-sol' : 'uma mesa'} em ${sector.name}`}>
+                    + {kind === 'umbrella' ? 'Guarda-sol' : 'Mesa'}
+                  </Button>
+                </StaffForm>
+              ))}
+              <Sheet trigger="Outro número" title={`Novo local em ${sector.name}`}>
                 <StaffForm {...form} intent="add-spot" className="card space-y-3">
                   <input type="hidden" name="sectorId" value={sector.id} />
                   <Select label="Tipo" name="kind" defaultValue="umbrella">

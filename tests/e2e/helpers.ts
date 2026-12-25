@@ -24,6 +24,12 @@ export async function newPlace(role = 'owner') {
   return { id: place.id as string, name: place.name as string, user }
 }
 
+export async function addStaff(establishmentId: string, role: string) {
+  const user = await newUser()
+  await root`insert into public.memberships (establishment_id, user_id, role) values (${establishmentId}, ${user.id}, ${role})`
+  return user
+}
+
 export async function signIn(page: Page, username: string, password = PASSWORD) {
   await page.goto('/entrar')
   await page.getByLabel('Usuário').fill(username)

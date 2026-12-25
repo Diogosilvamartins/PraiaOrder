@@ -36,6 +36,16 @@ export async function changeSpots(userId: string, input: Record<string, string>)
             values (${est.data}, ${v.data.sectorId}, ${v.data.kind}, ${v.data.label})`)
         : 'bad'
     }
+    case 'add-next': {
+      const v = z.object({ sectorId: z.uuid(), kind: z.enum(['umbrella', 'table']) }).safeParse(input)
+      // O número sai do banco: o maior do mesmo tipo no estabelecimento, mais um.
+      return v.success
+        ? staffWrite(userId, sql`insert into public.spots (establishment_id, sector_id, kind, label)
+            select ${est.data}::uuid, ${v.data.sectorId}::uuid, ${v.data.kind}::text,
+              (coalesce(max(label::int) filter (where label ~ '^[0-9]{1,6}$'), 0) + 1)::text
+            from public.spots where establishment_id = ${est.data} and kind = ${v.data.kind}`)
+        : 'bad'
+    }
     case 'toggle-spot':
       return id.success ? staffWrite(userId, sql`update public.spots set active = not active where ${where()}`) : 'bad'
     case 'rotate-qr': {

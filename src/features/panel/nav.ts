@@ -11,6 +11,8 @@ export function placeNav(id: string, role: MemberRole | null, active: boolean): 
     { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active, short: true },
     { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && can(role, 'menu.manage'), short: true },
     { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && can(role, 'spots.manage'), short: true },
+    { href: `${base}/cozinha`, label: 'Cozinha', icon: 'kitchen', show: active && can(role, 'kitchen.work'), short: true },
+    { href: `${base}/bar`, label: 'Bar', icon: 'bar', show: active && can(role, 'bar.work'), short: true },
     { href: `${base}/equipe`, label: 'Equipe', icon: 'team', show: active && can(role, 'team.manage') },
     { href: `${base}/configuracoes`, label: 'Configurações', icon: 'settings', show: active && can(role, 'settings.update') },
   ]

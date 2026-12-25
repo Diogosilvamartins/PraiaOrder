@@ -78,6 +78,19 @@ test('a gaveta e as configurações avisam antes de perder o que foi digitado', 
   await expect(page).toHaveURL(/configuracoes/)
 })
 
+test('o próximo guarda-sol ou mesa sai com um toque e o número certo', async ({ page }) => {
+  const place = await newPlace()
+  await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia')`
+  await signIn(page, place.user.username)
+  await page.goto(`/e/${place.id}/mesas`)
+  await page.getByRole('button', { name: 'Mais um guarda-sol em Areia' }).click()
+  await expect(page.getByAltText('QR de Guarda-sol 1')).toBeVisible()
+  await page.getByRole('button', { name: 'Mais um guarda-sol em Areia' }).click()
+  await expect(page.getByAltText('QR de Guarda-sol 2')).toBeVisible()
+  await page.getByRole('button', { name: 'Mais uma mesa em Areia' }).click()
+  await expect(page.getByAltText('QR de Mesa 1')).toBeVisible()
+})
+
 test('no celular o menu abre, navega e fecha', async ({ page }) => {
   const place = await newPlace()
   await signIn(page, place.user.username)

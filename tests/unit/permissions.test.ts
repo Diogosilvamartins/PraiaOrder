@@ -14,6 +14,11 @@ describe('permissões', () => {
   it('dono e gerente leem a auditoria', () => {
     expect(ROLES.filter((r) => can(r, 'audit.read'))).toEqual(['owner', 'manager'])
   })
+  it('quem decide pedido e quem trabalha em cada estação', () => {
+    expect(ROLES.filter((r) => can(r, 'orders.decide'))).toEqual(['owner', 'manager', 'waiter'])
+    expect(ROLES.filter((r) => can(r, 'kitchen.work'))).toEqual(['owner', 'manager', 'kitchen'])
+    expect(ROLES.filter((r) => can(r, 'bar.work'))).toEqual(['owner', 'manager', 'bar'])
+  })
   it('o dono cria funcionários, mas não outro dono pela tela', () => {
     expect(canAssign('owner', 'waiter')).toBe(true)
     expect(canAssign('owner', 'owner')).toBe(false)
