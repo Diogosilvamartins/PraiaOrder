@@ -47,7 +47,7 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 2. **Na sua máquina**, com a conexão direta do dono do banco: `MIGRATION_DATABASE_URL=... pnpm db:migrate` (sem `--local`, com `?sslmode=verify-full` no fim da URL).
 3. No SQL Editor do Neon: `alter role app_server password '...'` e `alter role auth_server password '...'`, com senhas longas e diferentes.
 4. Criar o admin com `scripts/create-platform-admin.ts`.
-5. **Vercel**: importar este repositório e definir `DATABASE_URL` e `AUTH_DATABASE_URL` (conexão *pooled*, com os papéis `app_server` e `auth_server`, nunca o dono; troque o final da URL por `?sslmode=verify-full`, sem `channel_binding`), `BETTER_AUTH_SECRET` e `APP_URL` (o endereço https do site).
+5. **Vercel**: importar este repositório e definir `DATABASE_URL` e `AUTH_DATABASE_URL` (conexão *pooled*, com os papéis `app_server` e `auth_server`, nunca o dono; o final da URL precisa ser `?sslmode=verify-full`), `BETTER_AUTH_SECRET` e `APP_URL` (o endereço https do site).
 
 O plano grátis (Hobby) da Vercel é só para uso não comercial. Antes do primeiro cliente pagante, passe para o Pro.
 
