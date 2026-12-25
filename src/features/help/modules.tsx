@@ -200,12 +200,12 @@ export const HELP_MODULES: HelpModule[] = [
     scenes: [
       {
         title: 'O cliente lê o QR',
-        text: 'Ele aponta a câmera, e o cardápio abre no navegador. Sem aplicativo e sem cadastro.',
+        text: 'Ele aponta a câmera, diz o nome e o WhatsApp, e o cardápio abre no navegador. Sem aplicativo e sem senha.',
         visual: (
           <Stage>
             <Appear at={0.3} className="card"><Icon name="qr" className="size-16" /></Appear>
             <Then at={0.9} />
-            <Phone><Pill at={1.3}>Mesa 1</Pill><Row icon="menu" label="Cardápio" at={1.8} /></Phone>
+            <Phone><Pill at={1.3}>Mesa 1</Pill><Row icon="team" label="Ana" at={1.8} /><Tap at={2.4}>Ver o cardápio</Tap></Phone>
           </Stage>
         ),
       },
@@ -254,10 +254,11 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Toque no pedido para ver tudo',
-        text: 'Aparecem o ponto da carne, o garçom, o cozinheiro e a hora em que ficou pronto e foi entregue.',
+        text: 'Aparecem o cliente e o WhatsApp dele, o ponto da carne, o garçom, o cozinheiro e os horários.',
         visual: (
           <Screen title="Pedido 12" icon="orders">
-            <Row icon="menu" label="Ponto da carne" value="Ao ponto" at={0.3} />
+            <Row icon="team" label="Cliente" value="Ana" at={0.2} />
+            <Row icon="menu" label="Ponto da carne" value="Ao ponto" at={0.5} />
             <Row icon="kitchen" label="Cozinheiro" value="joana" at={0.8} />
             <Row icon="clock" label="Ficou pronto" value="12:40" at={1.3} />
             <Row icon="check" label="Foi entregue" value="12:43" at={1.8} />

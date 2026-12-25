@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
-import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(query))[0].r
 const staff = async (user: string, query: ReturnType<typeof sql>) => (await asUser(user, query))[0].r
@@ -19,6 +19,7 @@ async function makeTab(percent = 10) {
   const join = async () => {
     const hash = randomUUID()
     await call(sql`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null}) as r`)
+    await identifyCustomer(hash)
     return hash
   }
   const order = (hash: string, quantity = 1) => call(sql`select private.place_order(${hash}, ${randomUUID()}::uuid,

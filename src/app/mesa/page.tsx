@@ -6,6 +6,7 @@ import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { openingLabel } from '@/features/settings/hours'
 import { Bill } from './bill'
+import { Identify } from './identify'
 import { Ordering } from './ordering'
 import { Waiter } from './waiter'
 
@@ -55,7 +56,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
         </section>
       )}
       {tab && tab.total > 0 && <Bill tab={{ ...tab, pix: tab.pix && onlineEnabled() }} />}
-      {view.menu.length === 0
+      {!view.identified ? <Identify /> : view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
         : (
           <Ordering

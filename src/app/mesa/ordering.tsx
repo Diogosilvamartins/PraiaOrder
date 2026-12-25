@@ -14,6 +14,7 @@ const ERRORS = {
   unavailable_item: 'Um item saiu do cardápio. Remova e envie de novo.',
   closed: 'Fechou agora e não recebe mais pedidos. Seu carrinho continua salvo.',
   minimum: 'Este pedido está abaixo do mínimo. Adicione mais algum item.',
+  identify: 'Diga seu nome e WhatsApp antes de pedir.',
   doneness: 'Falta escolher o ponto da carne. Tire o item do carrinho e adicione de novo.',
   too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
 }

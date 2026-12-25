@@ -30,6 +30,15 @@ export async function addStaff(establishmentId: string, role: string) {
   return user
 }
 
+/** Lê o QR e diz quem é, como o cliente faz. */
+export async function openTable(page: Page, url: string) {
+  await page.goto(url)
+  await page.getByLabel('Nome').fill('Ana Souza')
+  await page.getByLabel('WhatsApp').fill('(73) 99999-0000')
+  await page.getByRole('button', { name: 'Ver o cardápio' }).click()
+  await expect(page.getByRole('heading', { name: 'Carrinho' })).toBeVisible()
+}
+
 /** Entra com a ajuda automática desligada, para ela não cobrir a tela. O teste da ajuda cuida dela. */
 export async function signIn(page: Page, username: string, password = PASSWORD, welcome = false) {
   if (!welcome) await page.addInitScript(() => localStorage.setItem('praia-ajuda-desligada', '1'))

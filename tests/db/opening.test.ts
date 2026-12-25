@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
 import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
-import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(query))[0].r
 const at = async (id: string, moment: string) =>
@@ -19,6 +19,7 @@ beforeEach(async () => {
   const [sector] = await root`insert into public.sectors (establishment_id, name) values (${id}, 'Areia') returning id`
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${id}, ${sector.id}, 'table', '1') returning qr_token`
   await call(sql`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null}) as r`)
+  await identifyCustomer(hash)
 })
 const order = (productId: string, quantity = 1, doneness?: string, key = randomUUID()) =>
   call(sql`select private.place_order(${hash}, ${key}::uuid, ${JSON.stringify([{ productId, quantity, optionIds: [], doneness }])}::jsonb, '') as r`)

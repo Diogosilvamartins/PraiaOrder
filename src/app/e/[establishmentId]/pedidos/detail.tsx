@@ -3,7 +3,8 @@ import { useEffect, useId, useRef } from 'react'
 import { can, type MemberRole } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { Icon } from '@/components/icons'
-import { Badge } from '@/components/ui'
+import { Badge, buttonClass } from '@/components/ui'
+import { formatWhatsapp } from '@/features/customer/identity'
 import { formatPrice } from '@/features/money'
 import { STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
@@ -31,6 +32,16 @@ export function OrderDetail({ order, role, establishmentId, close }: {
             <Badge tone={STATUS_TONES[order.status]}>{STATUS_LABELS[order.status]}</Badge>
             <span className="text-muted">{order.spot}, {order.time}</span>
           </p>
+          {order.customer && (
+            <p className="flex flex-wrap items-center justify-between gap-3">
+              <span className="min-w-0"><span className="block text-base text-muted">Cliente</span><strong className="break-words">{order.customer}</strong></span>
+              {order.whatsapp && (
+                <a href={`https://wa.me/${order.whatsapp}`} target="_blank" rel="noopener noreferrer" aria-label={`Chamar ${order.customer} no WhatsApp`} className={`${buttonClass('secondary')} w-auto!`}>
+                  WhatsApp {formatWhatsapp(order.whatsapp)}
+                </a>
+              )}
+            </p>
+          )}
           {order.note && <p className="rounded-control bg-warn-soft p-4 font-semibold text-warn">Observação: {order.note}</p>}
           {tickets.length === 0 && <Items items={order.items} />}
           {tickets.map((ticket) => (

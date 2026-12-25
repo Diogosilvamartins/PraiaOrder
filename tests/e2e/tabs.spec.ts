@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addStaff, newPlace, root, signIn } from './helpers'
+import { addStaff, newPlace, openTable, root, signIn } from './helpers'
 
 test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', async ({ browser }) => {
   test.setTimeout(120_000)
@@ -18,7 +18,7 @@ test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', as
   }
   owner.on('dialog', (d) => void d.accept())
 
-  await customer.goto(`/q/${spot.qr_token}`)
+  await openTable(customer, `/q/${spot.qr_token}`)
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
   await customer.getByRole('button', { name: 'Enviar pedido' }).click()
   const bill = customer.getByRole('region', { name: 'Sua conta' })

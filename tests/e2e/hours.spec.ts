@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, root, signIn } from './helpers'
+import { newPlace, openTable, root, signIn } from './helpers'
 
 test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um', async ({ page, browser }) => {
   test.setTimeout(60_000)
@@ -37,7 +37,7 @@ test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um'
 
   // 00:00 às 00:00 é o dia inteiro.
   const customer = await (await browser.newContext()).newPage()
-  await customer.goto(`/q/${spot.qr_token}`)
+  await openTable(customer, `/q/${spot.qr_token}`)
   await customer.getByRole('button', { name: 'Adicionar Água' }).click()
   await expect(customer.getByText('Faltam R$ 15,00')).toBeVisible()
   await expect(customer.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled()

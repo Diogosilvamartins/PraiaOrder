@@ -20,6 +20,21 @@ update public.order_items i set progress = 'preparing' from public.orders o
   where o.id = i.order_id and i.progress = 'queued' and o.status in ('approved', 'preparing', 'ready');
 update public.orders set status = 'preparing' where status = 'approved';
 
+-- Nome e WhatsApp de quem pede, por sessão de mesa. O cliente informa; ninguém confere se o número é dele.
+alter table public.customer_sessions
+  add column customer_name text check (char_length(customer_name) between 2 and 60),
+  add column customer_whatsapp text check (customer_whatsapp ~ '^[1-9][0-9]{7,14}$');
+
+create function private.identify_customer(hash text, name text, whatsapp text) returns text
+language plpgsql security definer set search_path = '' as $$
+declare v record;
+begin
+  select * into v from private.session_of(hash);
+  if not found then return 'session'; end if;
+  update public.customer_sessions set customer_name = name, customer_whatsapp = whatsapp where id = v.session_id;
+  return 'ok';
+end $$;
+
 -- Horário e mínimo começam desligados: nada muda até o dono ligar.
 alter table public.establishments
   add column hours_enabled boolean not null default false,
@@ -160,6 +175,10 @@ language sql stable security definer set search_path = '' as $$
       'time', to_char(o.created_at at time zone 'America/Bahia', 'DD/MM HH24:MI'),
       'autoAt', case when o.status = 'pending' and e.auto_approve_enabled then
         to_char((o.waiting_since + make_interval(mins => e.auto_approve_minutes)) at time zone 'America/Bahia', 'HH24:MI') end,
+      'customer', (select c.customer_name from public.customer_sessions c where c.id = o.session_id),
+      -- O número só vai para quem fala com o cliente.
+      'whatsapp', case when private.has_role(est, 'owner', 'manager', 'waiter', 'cashier') then
+        (select c.customer_whatsapp from public.customer_sessions c where c.id = o.session_id) end,
       -- Quem confirmou só conta como garçom se não for da cozinha nem do bar.
       'waiter', (select f.username from public.profiles f where f.user_id = o.approved_by and not exists (
         select 1 from public.memberships m where m.user_id = f.user_id and m.establishment_id = est and m.role in ('kitchen', 'bar'))),
@@ -233,6 +252,7 @@ create or replace function private.customer_view(hash text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'sessionId', v.session_id, 'spotId', v.spot_id, 'establishment', v.establishment_name, 'spot', v.spot_name,
+    'identified', (select c.customer_name is not null and c.customer_whatsapp is not null from public.customer_sessions c where c.id = v.session_id),
     'open', private.is_open(v.establishment_id), 'opens', private.next_opening(v.establishment_id),
     'minimumCents', (select case when e.min_order_enabled then e.min_order_cents else 0 end from public.establishments e where e.id = v.establishment_id),
     'menu', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'products', (
@@ -264,6 +284,9 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(v.session_id::text, 0));
   select o.number into new_number from public.orders o where o.session_id = v.session_id and o.idempotency_key = key;
   if found then return jsonb_build_object('number', new_number); end if;
+  if not exists (select 1 from public.customer_sessions c where c.id = v.session_id and c.customer_name is not null and c.customer_whatsapp is not null) then
+    return jsonb_build_object('error', 'identify');
+  end if;
   -- Depois da repetição: um envio que chegou antes de fechar continua valendo.
   if not private.is_open(v.establishment_id) then return jsonb_build_object('error', 'closed'); end if;
   -- Por local também: abrir sessões novas com o mesmo QR não aumenta o limite.
@@ -318,6 +341,7 @@ exception
   when invalid_text_representation or numeric_value_out_of_range then return jsonb_build_object('error', 'invalid');
 end $$;
 
-revoke execute on function private.doneness_points(), private.is_open(uuid, timestamptz), private.next_opening(uuid, timestamptz),
+revoke execute on function private.identify_customer(text, text, text), private.doneness_points(), private.is_open(uuid, timestamptz), private.next_opening(uuid, timestamptz),
   public.step_order(uuid, text, text, boolean), public.reject_order(uuid), public.order_board(uuid) from public;
 grant execute on function public.step_order(uuid, text, text, boolean), public.reject_order(uuid), public.order_board(uuid) to app_user;
+grant execute on function private.identify_customer(text, text, text) to app_server;

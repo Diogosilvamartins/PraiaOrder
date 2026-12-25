@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
 import type { BoardOrder } from '@/features/orders/board'
-import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(query))[0].r
 const staff = async (user: string, query: ReturnType<typeof sql>) => (await asUser(user, query))[0].r
@@ -17,6 +17,7 @@ async function makePlace() {
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${id}, ${sector.id}, 'table', '1') returning qr_token`
   const hash = randomUUID()
   await call(sql`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null}) as r`)
+  await identifyCustomer(hash)
   const order = async () => {
     const items = JSON.stringify([food.id, drink.id].map((productId) => ({ productId, quantity: 1, optionIds: [] })))
     await call(sql`select private.place_order(${hash}, ${randomUUID()}::uuid, ${items}::jsonb, '') as r`)

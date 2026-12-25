@@ -1,5 +1,5 @@
 import { expect, test, type Browser } from '@playwright/test'
-import { addStaff, newPlace, root, signIn } from './helpers'
+import { addStaff, newPlace, openTable, root, signIn } from './helpers'
 
 async function setup(browser: Browser) {
   const place = await newPlace()
@@ -17,7 +17,7 @@ async function setup(browser: Browser) {
     return page
   }
   const customer = await (await browser.newContext()).newPage()
-  await customer.goto(`/q/${spot.qr_token}`)
+  await openTable(customer, `/q/${spot.qr_token}`)
   return { place, customer, screen }
 }
 

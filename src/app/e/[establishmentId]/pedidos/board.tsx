@@ -98,6 +98,7 @@ function Card({ ticket, establishmentId, role, showStation, open }: {
           {showStation && station && <Badge>{STATION_LABELS[station]}</Badge>}
         </span>
         <span className="block text-muted">{order.spot}, {order.time}</span>
+        {order.customer && <span className="block font-semibold break-words">{order.customer}</span>}
         {items.map((item) => <span key={item.id} className="block text-xl font-bold">{line(item)}</span>)}
         {order.note && <span className="block rounded-control bg-warn-soft p-3 font-semibold text-warn">Observação: {order.note}</span>}
         {order.autoAt && <span className="block text-base text-muted">Aprova sozinho às {order.autoAt}.</span>}

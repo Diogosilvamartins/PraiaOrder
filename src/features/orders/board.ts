@@ -9,7 +9,7 @@ export type BoardItem = {
 }
 export type BoardOrder = {
   id: string; number: number; spot: string; status: string; note: string; totalCents: number; time: string
-  autoAt: string | null; waiter: string | null; items: BoardItem[]
+  autoAt: string | null; customer: string | null; whatsapp: string | null; waiter: string | null; items: BoardItem[]
 }
 /** Um cartão do quadro. Aguardando é o pedido inteiro; depois, cozinha e bar andam separados. */
 export type Ticket = { key: string; order: BoardOrder; station: Station | null; step: Step; items: BoardItem[] }
