@@ -14,6 +14,11 @@ const schema = z.object({
   /** Assina os cookies de sessão. */
   BETTER_AUTH_SECRET: z.string().min(32),
   APP_URL: z.url(),
+  /** Aplicação do Mercado Pago. Sem as duas, o Pix pelo celular fica desligado. */
+  MP_CLIENT_ID: z.string().min(1).optional(),
+  MP_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Só os testes trocam, por um servidor local que imita o Mercado Pago. */
+  MP_API_URL: z.url().refine((v) => v === 'https://api.mercadopago.com' || URL.parse(v)?.hostname === '127.0.0.1').default('https://api.mercadopago.com'),
 })
 
 export type Env = z.infer<typeof schema>

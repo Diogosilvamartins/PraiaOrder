@@ -1,0 +1,37 @@
+import { createServer, type Server } from 'node:http'
+
+export type FakeOrder = { id: string; external_reference: string; total_amount: string; status: string; status_detail: string; authorization?: string }
+
+/** Imita só o que o app usa do Mercado Pago, na porta de MP_API_URL do ambiente de teste. */
+export async function fakeMercadoPago() {
+  const orders: FakeOrder[] = []
+  const grants: Record<string, string>[] = []
+  const state = { failOrders: false }
+  const server: Server = createServer(async (request, response) => {
+    let text = ''
+    for await (const chunk of request) text += chunk
+    const reply = (code: number, body: unknown) => { response.writeHead(code, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(body)) }
+    if (request.url === '/oauth/token') {
+      grants.push(JSON.parse(text))
+      return reply(200, { access_token: `APP_USR-${grants.length}`, refresh_token: `TG-${grants.length}`, user_id: 123, expires_in: 15_552_000, live_mode: true })
+    }
+    if (request.url === '/v1/orders' && request.method === 'POST') {
+      if (state.failOrders) return reply(500, {})
+      const body = JSON.parse(text)
+      const order = {
+        id: `ORD${Date.now()}${orders.length}`, external_reference: body.external_reference, total_amount: body.total_amount,
+        status: 'action_required', status_detail: 'waiting_transfer', authorization: request.headers.authorization,
+      }
+      orders.push(order)
+      return reply(201, { ...order, transactions: { payments: [{ payment_method: { id: 'pix', qr_code: `00020126PIX${order.id}` } }] } })
+    }
+    const order = orders.find((o) => request.url === `/v1/orders/${o.id}`)
+    return order ? reply(200, order) : reply(404, {})
+  })
+  await new Promise<void>((resolve, reject) => { server.once('error', reject); server.listen(3999, '127.0.0.1', resolve) })
+  return {
+    orders, grants, state,
+    pay: (order: FakeOrder) => { order.status = 'processed'; order.status_detail = 'accredited' },
+    close: () => new Promise<void>((resolve) => { server.close(() => resolve()); server.closeAllConnections() }),
+  }
+}

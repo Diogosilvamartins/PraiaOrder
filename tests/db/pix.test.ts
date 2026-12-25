@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { getDb } from '@/db/client'
+import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/pix/account'
+import { reconcile, startPix } from '@/features/pix/charges'
+import { fakeMercadoPago } from '../fake-mercado-pago'
+import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+
+let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
+beforeAll(async () => { mp = await fakeMercadoPago() })
+afterAll(() => mp.close())
+
+const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15_552_000 }
+const email = 'cliente@example.com'
+
+async function place(connected = true) {
+  const id = await newEstablishment()
+  const owner = await member(id, 'owner')
+  const [category] = await root`insert into public.categories (establishment_id, name) values (${id}, 'x') returning id`
+  const [product] = await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${id}, ${category.id}, 'Isca', 4001) returning id`
+  const [sector] = await root`insert into public.sectors (establishment_id, name) values (${id}, 'Areia') returning id`
+  const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${id}, ${sector.id}, 'table', '1') returning qr_token`
+  if (connected) expect(await saveAccount(owner, id, tokens)).toBe('ok')
+  const join = async () => {
+    const hash = randomUUID()
+    await getDb().execute(sql`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null})`)
+    return hash
+  }
+  const hash = await join()
+  await getDb().execute(sql`select private.place_order(${hash}, ${randomUUID()}::uuid, ${JSON.stringify([{ productId: product.id, quantity: 1, optionIds: [] }])}::jsonb, '')`)
+  const tab = async () => (await root`select t.status, (select coalesce(sum(p.amount_cents), 0)::int from public.payments p where p.tab_id = t.id and p.voided_at is null) as paid
+    from public.tabs t where t.establishment_id = ${id}`)[0]
+  // Os testes não esperam o intervalo entre consultas.
+  const check = async () => {
+    await root`update public.pix_charges set checked_at = null where establishment_id = ${id}`
+    await reconcile({ establishmentId: id })
+  }
+  const latest = () => mp.orders[mp.orders.length - 1]
+  return { id, owner, hash, join, tab, check, latest }
+}
+
+describe('Pix pelo celular', () => {
+  it('cobra o valor da comanda com a chave do dono e fecha quando o Mercado Pago confirma', async () => {
+    const p = await place()
+    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(p.latest()).toMatchObject({ total_amount: '40.01', authorization: 'Bearer APP_USR-dono' })
+    const count = mp.orders.length
+    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(mp.orders.length).toBe(count)
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'open', paid: 0 })
+    mp.pay(p.latest())
+    await Promise.all([p.check(), p.check()])
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
+    const [row] = await getDb().execute(sql`select private.session_paid(${p.hash}) as r`)
+    expect(row.r).toBe(true)
+  })
+  it('valor ou referência diferente do que foi cobrado não vale como pagamento', async () => {
+    const p = await place()
+    await startPix(p.hash, { parts: 1, email })
+    mp.pay(p.latest())
+    p.latest().total_amount = '0.01'
+    await p.check()
+    p.latest().total_amount = '40.01'
+    p.latest().external_reference = randomUUID()
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'open', paid: 0 })
+  })
+  it('duas pessoas dividem sem pagar duas vezes a mesma parte', async () => {
+    const p = await place()
+    const friend = await p.join()
+    expect(await startPix(p.hash, { parts: 2, email })).toBe('ok')
+    expect(p.latest().total_amount).toBe('20.01')
+    expect(await startPix(friend, { parts: 1, email })).toBe('ok')
+    expect(p.latest().total_amount).toBe('20.00')
+    expect(await startPix(await p.join(), { parts: 1, email })).toBe('waiting')
+  })
+  it('Pix que cai depois de a comanda fechar continua registrado', async () => {
+    const p = await place()
+    await startPix(p.hash, { parts: 1, email })
+    const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
+    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
+    mp.pay(p.latest())
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
+  })
+  it('falha ao gerar não deixa cobrança presa; sem conta ou com entrada ruim nada é cobrado', async () => {
+    const p = await place()
+    mp.state.failOrders = true
+    expect(await startPix(p.hash, { parts: 1, email })).toBe('failed')
+    mp.state.failOrders = false
+    expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
+    expect(await startPix(p.hash, { parts: 0, email })).toBe('invalid')
+    expect(await startPix(p.hash, { parts: 1, email: 'x' })).toBe('invalid')
+    expect(await startPix(randomUUID(), { parts: 1, email })).toBe('session')
+    expect(await startPix((await place(false)).hash, { parts: 1, email })).toBe('off')
+  })
+  it('só o dono conecta e desconecta; ninguém lê as chaves, que ficam cifradas', async () => {
+    const p = await place(false)
+    const other = await place(false)
+    for (const user of [await member(p.id, 'manager'), await member(p.id, 'cashier'), other.owner]) {
+      expect(await saveAccount(user, p.id, tokens)).toBe('forbidden')
+      expect(await removeAccount(user, p.id)).toBe('forbidden')
+    }
+    await saveAccount(p.owner, p.id, tokens)
+    expect(await hasAccount(p.owner, p.id)).toBe(true)
+    expect(await errorCode(asUser(p.owner, sql`select * from public.payment_accounts`))).toBe('42501')
+    expect(await errorCode(asUser(p.owner, sql`select * from public.pix_charges`))).toBe('42501')
+    expect(await errorCode(asUser(p.owner, sql`select private.payment_token(${p.id})`))).toBe('42501')
+    expect(await errorCode(asUser(p.owner, sql`select private.charge_paid(${randomUUID()})`))).toBe('42501')
+    const [row] = await root`select access_token, refresh_token from public.payment_accounts where establishment_id = ${p.id}`
+    expect(`${row.access_token}${row.refresh_token}`).not.toMatch(/APP_USR|TG-/)
+    await startPix(p.hash, { parts: 1, email })
+    expect(await removeAccount(p.owner, p.id)).toBe('pix_open')
+    await root`update public.pix_charges set status = 'ended' where establishment_id = ${p.id}`
+    expect(await removeAccount(p.owner, p.id)).toBe('ok')
+    expect(await accessToken(p.id)).toBeNull()
+  })
+  it('renova a chave perto do vencimento, uma vez só', async () => {
+    const p = await place()
+    await root`update public.payment_accounts set expires_at = now() + interval '5 days' where establishment_id = ${p.id}`
+    const before = mp.grants.length
+    const used = await Promise.all([accessToken(p.id), accessToken(p.id)])
+    expect(mp.grants.length).toBe(before + 1)
+    expect(mp.grants[before]).toMatchObject({ grant_type: 'refresh_token', refresh_token: 'TG-dono' })
+    expect(used).toContain(`APP_USR-${before + 1}`)
+    expect(await accessToken(p.id)).toBe(`APP_USR-${before + 1}`)
+  })
+  it('o dono não tira da conta um Pix que caiu', async () => {
+    const p = await place()
+    await startPix(p.hash, { parts: 2, email })
+    mp.pay(p.latest())
+    await p.check()
+    const [payment] = await root`select id from public.payments where establishment_id = ${p.id}`
+    expect((await asUser(p.owner, sql`select public.void_payment(${payment.id}) as r`))[0].r).toBe('forbidden')
+  })
+})

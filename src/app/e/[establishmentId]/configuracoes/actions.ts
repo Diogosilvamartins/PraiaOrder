@@ -2,7 +2,9 @@
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireUser } from '@/auth/session'
+import { removeAccount } from '@/features/pix/account'
 import { updateApproval } from '@/features/settings/update'
+import { formAction } from '../page-context'
 
 export async function save(form: FormData) {
   const user = await requireUser()
@@ -12,4 +14,8 @@ export async function save(form: FormData) {
   })
   if (!z.uuid().safeParse(establishmentId).success) redirect('/')
   redirect(`/e/${establishmentId}/configuracoes?m=${result}`)
+}
+
+export async function disconnect(form: FormData) {
+  await formAction(form, 'configuracoes', (userId, input) => removeAccount(userId, input.establishmentId))
 }

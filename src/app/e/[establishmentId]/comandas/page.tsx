@@ -30,8 +30,8 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
       <ul className="space-y-2 pt-2">
         {tab.payments.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span>{METHOD[p.method]} {formatPrice(p.cents)}{p.by ? `, com ${p.by}` : ''}</span>
-            {undo && tab.status === 'open' && (
+            <span>{METHOD[p.method]} {formatPrice(p.cents)}{p.online ? ', pelo celular do cliente' : p.by ? `, com ${p.by}` : ''}</span>
+            {undo && !p.online && tab.status === 'open' && (
               <ActionButton establishmentId={place.id} body={{ kind: 'void', id: p.id }} variant="danger" confirm={`Desfazer o recebimento de ${formatPrice(p.cents)}?`}>Desfazer</ActionButton>
             )}
           </li>
@@ -74,6 +74,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
             {closed.map((tab) => (
               <li key={tab.id} className="card space-y-2">
                 <p className="flex flex-wrap justify-between gap-2"><span className="font-bold">{tab.spot}, {tab.opened}</span><strong>{formatPrice(tab.total)}</strong></p>
+                {tab.paid > tab.total && <p className="font-bold text-price">Recebeu a mais. Devolver {formatPrice(tab.paid - tab.total)}.</p>}
                 {details(tab)}
                 {undo && <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'reopen', id: tab.id }} confirm={`Reabrir a comanda de ${tab.spot}?`}>Reabrir</ActionButton>}
               </li>

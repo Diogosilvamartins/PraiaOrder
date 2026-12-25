@@ -23,6 +23,10 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ ...ok, AUTH_DATABASE_URL: remote })).toThrow(/AUTH_DATABASE_URL/)
     expect(() => parseEnv({ ...ok, DATABASE_URL: `${remote}?sslmode=verify-full` })).not.toThrow()
   })
+  it('as chaves do Mercado Pago só podem ir para o próprio Mercado Pago ou para a máquina local', () => {
+    expect(parseEnv(ok).MP_API_URL).toBe('https://api.mercadopago.com')
+    expect(() => parseEnv({ ...ok, MP_API_URL: 'https://api.mercadopago.com.example.com' })).toThrow(/MP_API_URL/)
+  })
   it('aceita a configuração completa', () => {
     expect(() => parseEnv(ok)).not.toThrow()
   })

@@ -26,6 +26,11 @@ export function Button({ variant = 'primary', disabled, children, className = ''
   )
 }
 
+/** Link comum com cara de botão, para rotas que o Next não pode buscar antes do toque. */
+export function LinkButton(props: ComponentProps<'a'>) {
+  return <a className={buttonClass()} {...props} />
+}
+
 function complaint(input: HTMLInputElement) {
   const v = input.validity
   if (v.valueMissing) return 'Preencha este campo.'
