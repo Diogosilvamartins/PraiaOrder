@@ -4,15 +4,20 @@ import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
+import type { Station } from '@/features/orders/board'
+import { DONENESS } from '@/features/orders/doneness'
+import type { NextOpening } from '@/features/settings/hours'
+import { identityInput } from './identity-input'
 
 export const COOKIE = 'praia_mesa'
 export const newToken = () => randomBytes(32).toString('base64url')
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
 export type CustomerView = {
-  sessionId: string; spotId: string; establishment: string; spot: string
+  sessionId: string; spotId: string; establishment: string; spot: string; identified: boolean
+  open: boolean; opens: NextOpening | null; minimumCents: number
   menu: { id: string; name: string; products: {
-    id: string; name: string; description: string; priceCents: number
+    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
   orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
@@ -73,6 +78,16 @@ export async function justPaid(): Promise<boolean> {
   return row.paid === true
 }
 
+/** Guarda nome e WhatsApp nesta sessão. Sem eles o banco recusa o pedido. */
+export async function identify(input: unknown): Promise<'ok' | 'invalid' | 'session'> {
+  const hash = await currentHash()
+  if (!hash) return 'session'
+  const parsed = identityInput.safeParse(input)
+  if (!parsed.success) return 'invalid'
+  const [row] = await getDb().execute(sql`select private.identify_customer(${hash}, ${parsed.data.name}, ${parsed.data.whatsapp}) as result`)
+  return row.result as 'ok' | 'session'
+}
+
 export async function requestBill(): Promise<'ok' | 'session'> {
   const hash = await currentHash()
   if (!hash) return 'session'
@@ -85,10 +100,11 @@ const orderInput = z.object({
   note: z.string().max(200),
   items: z.array(z.object({
     productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20),
+    doneness: z.enum(DONENESS).nullish(),
   })).min(1).max(30),
 })
 
-export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' }
+export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' | 'closed' | 'minimum' | 'doneness' | 'identify' }
 
 /** Repetir com a mesma `key` devolve o mesmo pedido. */
 export async function placeOrder(input: unknown): Promise<PlaceResult> {

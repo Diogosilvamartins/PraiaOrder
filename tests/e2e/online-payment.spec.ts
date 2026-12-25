@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { newPlace, root, signIn } from './helpers'
+import { newPlace, openTable, root, signIn } from './helpers'
 
 test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no cartão', async ({ browser, page: owner }) => {
   test.setTimeout(120_000)
@@ -40,7 +40,7 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     const customer = await (await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
     const errors: string[] = []
     customer.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
-    await customer.goto(`/q/${spot.qr_token}`)
+    await openTable(customer, `/q/${spot.qr_token}`)
     await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
     await customer.getByRole('button', { name: 'Enviar pedido' }).click()
     const bill = customer.getByRole('region', { name: 'Sua conta' })

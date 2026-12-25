@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
-import { affected, asUser, errorCode, member, newEstablishment, root } from './helpers'
+import type { BoardOrder } from '@/features/orders/board'
+import { affected, asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 type Place = Awaited<ReturnType<typeof makePlace>>
 
@@ -25,6 +26,7 @@ const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(que
 const open = async (qr: string) => {
   const hash = randomUUID()
   const ok = await call(sql`select private.open_customer_session(${qr}, ${hash}, ${null}) as r`)
+  if (ok === 'new') await identifyCustomer(hash)
   return ok === 'new' ? hash : null
 }
 const view = async (hash: string) => (await call(sql`select private.customer_view(${hash}) as r`)) as
@@ -113,6 +115,24 @@ describe('sessão do cliente', () => {
     const c = await makePlace()
     for (let i = 0; i < 60; i++) expect(await open(c.qr)).not.toBeNull()
     expect(await call(sql`select private.open_customer_session(${c.qr}, ${randomUUID()}, ${null}) as r`)).toBe('busy')
+  })
+})
+
+describe('nome e WhatsApp', () => {
+  it('sem os dois o banco recusa o pedido; o número só aparece para quem fala com o cliente', async () => {
+    const c = await makePlace()
+    const hash = randomUUID()
+    await call(sql`select private.open_customer_session(${c.qr}, ${hash}, ${null}) as r`)
+    const items = [{ productId: c.product, quantity: 1, optionIds: [] }]
+    expect(await order(hash, items)).toEqual({ error: 'identify' })
+    expect(await errorCode(getDb().execute(sql`select private.identify_customer(${hash}, 'Ana', '(73) 9')`))).toBe('23514')
+    expect(await call(sql`select private.identify_customer(${randomUUID()}, 'Ana', '5573999990000') as r`)).toBe('session')
+    await identifyCustomer(hash)
+    expect(await order(hash, items)).toEqual({ number: 1 })
+    const seen = async (role: 'waiter' | 'kitchen') =>
+      ((await asUser(await member(c.id, role), sql`select public.order_board(${c.id}) as r`))[0].r as BoardOrder[]).map((o) => [o.customer, o.whatsapp])
+    expect(await seen('waiter')).toEqual([['Ana', '5573999990000']])
+    expect(await seen('kitchen')).toEqual([['Ana', null]])
   })
 })
 

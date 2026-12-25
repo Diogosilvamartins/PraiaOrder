@@ -1,0 +1,46 @@
+'use client'
+import { can, type MemberRole } from '@/auth/permissions'
+import { Icon } from '@/components/icons'
+import { Button } from '@/components/ui'
+import { useAct } from '@/components/use-act'
+import { canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
+
+const FORWARD: Partial<Record<Step, string>> = { pending: 'Preparar', preparing: 'Pronto', ready: 'Entregue' }
+const BACK: Partial<Record<Step, string>> = { preparing: 'Aguardando confirmação', ready: 'Preparando', delivered: 'Pronto' }
+
+/** Um toque anda uma etapa; a seta volta. Em Aguardando, no lugar da seta fica o recusar. */
+export function StepButtons({ ticket, establishmentId, role }: { ticket: Ticket; establishmentId: string; role: MemberRole | null }) {
+  const { send, sending, busy, error } = useAct(establishmentId)
+  const { order, station, step } = ticket
+  const forward = canStep(role, ticket, true)
+  const back = canStep(role, ticket, false)
+  const reject = step === 'pending' && can(role, 'orders.decide')
+  if (!forward && !back && !reject) return null
+  const move = (ahead: boolean) => void send({ kind: 'step', id: order.id, station: station ?? order.items[0].station, from: step, forward: ahead })
+  const name = `pedido ${order.number}${station ? `, ${STATION_LABELS[station]}` : ''}`
+  return (
+    <div className="space-y-1">
+      <div className="flex gap-2">
+        {back && (
+          <Button type="button" variant="secondary" className={forward ? 'w-16! shrink-0' : ''} disabled={busy} aria-label={`Voltar o ${name} para ${BACK[step]}`} onClick={() => move(false)}>
+            <Icon name="back" />{!forward && `Voltar para ${BACK[step]}`}
+          </Button>
+        )}
+        {reject && (
+          <Button
+            type="button" variant="danger" className="w-16! shrink-0" disabled={busy} aria-label={`Recusar o ${name}`}
+            onClick={() => void send({ kind: 'reject', id: order.id }, `Recusar o pedido ${order.number}?`)}
+          >
+            <Icon name="close" />
+          </Button>
+        )}
+        {forward && (
+          <Button type="button" disabled={busy} aria-label={`${FORWARD[step]}: ${name}`} onClick={() => move(true)}>
+            {sending ? 'Enviando…' : <>{FORWARD[step]}<Icon name="forward" /></>}
+          </Button>
+        )}
+      </div>
+      {error && <p role="alert" className="text-base font-semibold text-price">{error}</p>}
+    </div>
+  )
+}

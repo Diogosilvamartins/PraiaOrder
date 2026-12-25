@@ -25,8 +25,9 @@
   --font-display: var(--font-serif), ui-serif, Georgia, serif;
 }
 
-/* Paletas inspiradas em lentes: cinza (padrão), verde G15 e âmbar. Só o tom muda; o contraste não. */
-html[data-paleta='verde'] {
+/* Paletas inspiradas em lentes: cinza (padrão), verde G15 e âmbar. Só o tom muda; o contraste não.
+   A tela do cliente fica sempre no cinza. */
+html[data-paleta='verde']:not(:has([data-cliente])) {
   --color-canvas: #eef1ec;
   --color-ink: #141b16;
   --color-muted: #424f46;
@@ -36,7 +37,7 @@ html[data-paleta='verde'] {
   --color-brand-deep: #17352a;
   --color-brand-soft: #dde9e0;
 }
-html[data-paleta='ambar'] {
+html[data-paleta='ambar']:not(:has([data-cliente])) {
   --color-canvas: #f4efe6;
   --color-ink: #1f1810;
   --color-muted: #544738;

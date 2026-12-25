@@ -7,7 +7,7 @@ import { staffWrite, type WriteResult } from '@/features/staff-write'
 
 export type Product = {
   id: string; category_id: string; name: string; description: string; price_cents: number
-  station: 'kitchen' | 'bar'; available: boolean
+  station: 'kitchen' | 'bar'; available: boolean; asks_doneness: boolean
   options: { id: string; name: string; price_cents: number }[]
 }
 export type Category = { id: string; name: string; products: Product[] }
@@ -22,9 +22,10 @@ export async function menu(userId: string, establishmentId: string): Promise<Cat
 
 const name = (max: number) => z.string().trim().min(1).max(max)
 const price = z.string().transform(parsePrice).pipe(z.number().int())
+const asksDoneness = z.literal('on').optional().transform(Boolean)
 const product = z.object({
   categoryId: z.uuid(), name: name(80), description: z.string().trim().max(300),
-  price, station: z.enum(['kitchen', 'bar']),
+  price, station: z.enum(['kitchen', 'bar']), asksDoneness,
 })
 
 /** Um formulário da tela de cardápio. `intent` diz qual. */
@@ -44,14 +45,14 @@ export async function changeMenu(userId: string, input: Record<string, string>):
     case 'add-product': {
       const v = product.safeParse(input)
       return v.success
-        ? staffWrite(userId, sql`insert into public.products (establishment_id, category_id, name, description, price_cents, station)
-            values (${est.data}, ${v.data.categoryId}, ${v.data.name}, ${v.data.description}, ${v.data.price}, ${v.data.station})`)
+        ? staffWrite(userId, sql`insert into public.products (establishment_id, category_id, name, description, price_cents, station, asks_doneness)
+            values (${est.data}, ${v.data.categoryId}, ${v.data.name}, ${v.data.description}, ${v.data.price}, ${v.data.station}, ${v.data.asksDoneness})`)
         : 'bad'
     }
     case 'update-product': {
-      const v = z.object({ name: name(80), price }).safeParse(input)
+      const v = z.object({ name: name(80), price, asksDoneness }).safeParse(input)
       return v.success && id.success
-        ? staffWrite(userId, sql`update public.products set name = ${v.data.name}, price_cents = ${v.data.price} where ${where()}`)
+        ? staffWrite(userId, sql`update public.products set name = ${v.data.name}, price_cents = ${v.data.price}, asks_doneness = ${v.data.asksDoneness} where ${where()}`)
         : 'bad'
     }
     case 'toggle-product':

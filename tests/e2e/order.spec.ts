@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, root, signIn } from './helpers'
+import { newPlace, openTable, root, signIn } from './helpers'
 
 test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não duplica', async ({ page, browser }) => {
   const errors: string[] = []
@@ -42,6 +42,23 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await customer.goto(url!)
   await expect(customer).toHaveURL(/\/mesa$/)
   await expect(customer.getByText('Mesa 12 (Areia)')).toBeVisible()
+  // Antes do cardápio, nome e WhatsApp.
+  await expect(customer.getByRole('button', { name: 'Adicionar Água de coco' })).toHaveCount(0)
+  await customer.getByLabel('Nome').fill('Ana Souza')
+  await customer.getByLabel('WhatsApp').fill('9999-0000')
+  await customer.getByRole('button', { name: 'Ver o cardápio' }).click()
+  await expect(customer.getByText('Confira o nome e o WhatsApp com DDD')).toBeVisible()
+  await expect(customer.getByLabel('Nome')).toHaveValue('Ana Souza')
+  await customer.getByLabel('WhatsApp').fill('73 99999-0000')
+  await customer.getByRole('button', { name: 'Ver o cardápio' }).click()
+  // Em outra mesa, no mesmo aparelho, já vem preenchido.
+  await expect(customer.getByRole('heading', { name: 'Carrinho' })).toBeVisible()
+  const token = await context.cookies()
+  await context.clearCookies()
+  await customer.goto(url!)
+  await expect(customer.getByLabel('WhatsApp')).toHaveValue('73 99999-0000')
+  await context.addCookies(token)
+  await customer.goto('/mesa')
   const cookie = (await context.cookies()).find((c) => c.name === 'praia_mesa')!
   expect([cookie.httpOnly, cookie.sameSite]).toEqual([true, 'Lax'])
 
@@ -69,13 +86,14 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   expect(count.n).toBe(1)
 
   await page.goto(`/e/${place.id}/pedidos`)
-  const order = page.getByTestId('order-1')
+  const order = page.getByTestId('ticket-1')
   await expect(order).toContainText('2x Água de coco (Gelo)')
-  await expect(order).toContainText('R$ 19,00')
-  await order.click()
-  await expect(page).toHaveURL(/pedido=/)
-  await expect(page.getByRole('region', { name: 'Detalhes do pedido' })).toContainText('2x Água de coco (Gelo)')
-  await page.getByRole('link', { name: 'Voltar à lista' }).click()
+  await order.getByRole('button', { name: 'Ver o pedido 1' }).click()
+  const detail = page.getByRole('dialog', { name: 'Pedido 1' })
+  await expect(detail).toContainText('2x Água de coco (Gelo)')
+  await expect(detail).toContainText('R$ 19,00')
+  await expect(detail.getByRole('link', { name: 'Chamar Ana Souza no WhatsApp' })).toHaveAttribute('href', 'https://wa.me/5573999990000')
+  await detail.getByRole('button', { name: 'Fechar' }).click()
   await expect(order).toBeVisible()
   await context.close()
 })
@@ -92,7 +110,7 @@ test('envio preso não trava a nova tentativa, o carrinho fica travado e item em
   await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${category.id}, 'Suco', 900), (${place.id}, ${category.id}, 'Mate', 600)`
   const [sector] = await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia') returning id`
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '3') returning qr_token`
-  await page.goto(`/q/${spot.qr_token}`)
+  await openTable(page, `/q/${spot.qr_token}`)
   await page.getByRole('button', { name: 'Adicionar Suco' }).click()
   await page.getByRole('button', { name: 'Adicionar Suco' }).click()
   await expect(page.getByText('2x Suco')).toBeVisible()

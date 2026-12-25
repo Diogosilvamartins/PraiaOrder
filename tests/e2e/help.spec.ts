@@ -8,8 +8,8 @@ test('a ajuda abre sozinha para o dono, toca as cenas e pode ser desligada', asy
   await signIn(page, place.user.username, PASSWORD, true)
   // O login do dono já cai no Início, onde a ajuda abre.
   const welcome = page.getByRole('dialog', { name: 'Bem-vindo! Veja como funciona' })
-  await expect(welcome.getByText('Cena 1 de 5')).toBeVisible()
-  await expect(welcome.getByText('Cena 2 de 5')).toBeVisible({ timeout: 9000 })
+  await expect(welcome.getByText('Cena 1 de 6')).toBeVisible()
+  await expect(welcome.getByText('Cena 2 de 6')).toBeVisible({ timeout: 9000 })
   await welcome.getByRole('button', { name: 'Pausar' }).click()
   await welcome.getByRole('button', { name: 'Próxima cena' }).click()
   await expect(welcome.getByRole('heading', { name: 'Taxa de serviço' })).toBeVisible()
@@ -40,5 +40,5 @@ test('a cozinha não é interrompida e vê só o próprio treinamento', async ({
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('main').getByRole('link', { name: 'Ajuda e treinamento' }).click()
   await expect(page.getByRole('list', { name: 'Módulos' }).getByRole('button')).toHaveCount(1)
-  await expect(page.getByRole('link', { name: 'Abrir Cozinha' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Abrir Pedidos' })).toBeVisible()
 })

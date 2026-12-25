@@ -1,10 +1,15 @@
 import { randomUUID } from 'node:crypto'
 import postgres from 'postgres'
+import { getDb } from '@/db/client'
 import { withUser } from '@/db/with-user'
 import { sql } from 'drizzle-orm'
 import type { MemberRole } from '@/auth/permissions'
 import { createAccount } from '@/auth/admin'
 import { signInWithUsername } from '@/auth/sign-in'
+
+/** O que o cliente informa depois do QR; sem isso o pedido é recusado. */
+export const identifyCustomer = (hash: string) =>
+  getDb().execute(sql`select private.identify_customer(${hash}, 'Ana', '5573999990000')`)
 
 /** Superusuário local: usado só para montar cenários, nunca pela aplicação. */
 export const root = postgres('postgresql://postgres:postgres@127.0.0.1:54322/praia', { max: 2 })

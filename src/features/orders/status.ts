@@ -1,5 +1,5 @@
 export const STATUS_LABELS: Record<string, string> = {
-  pending: 'Aguardando confirmação', approved: 'Confirmado', preparing: 'Em preparo',
+  pending: 'Aguardando confirmação', approved: 'Confirmado', preparing: 'Preparando',
   ready: 'Pronto', delivered: 'Entregue', cancelled: 'Cancelado',
 }
 

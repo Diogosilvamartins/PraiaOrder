@@ -7,6 +7,7 @@ import { formatPrice, inputPrice, PRICE_INPUT } from '@/features/money'
 import { pageContext } from '../page-context'
 import { StaffForm } from '../staff-form'
 import { change } from './actions'
+import { AskDoneness } from './ask-doneness'
 import { Board } from './board'
 import { Switch } from './switch'
 
@@ -28,6 +29,7 @@ export default async function Menu({ params, searchParams }: {
       <p className="flex flex-wrap gap-2">
         <Badge>{product.station === 'bar' ? 'Bar' : 'Cozinha'}</Badge>
         {product.options.length > 0 && <Badge>{product.options.length} {product.options.length === 1 ? 'adicional' : 'adicionais'}</Badge>}
+        {product.asks_doneness && <Badge>Pergunta o ponto</Badge>}
       </p>
       <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
         <StaffForm {...form} intent="toggle-product" id={product.id}>
@@ -37,6 +39,7 @@ export default async function Menu({ params, searchParams }: {
           <StaffForm {...form} intent="update-product" id={product.id} className="card space-y-3">
             <Field label="Nome" name="name" defaultValue={product.name} maxLength={80} required />
             <Field label="Preço" name="price" defaultValue={inputPrice(product.price_cents)} {...PRICE_INPUT} required />
+            <AskDoneness on={product.asks_doneness} />
             <Button>Salvar produto</Button>
           </StaffForm>
           <div className="card space-y-3">
@@ -90,6 +93,7 @@ export default async function Menu({ params, searchParams }: {
                 <option value="kitchen">Cozinha</option>
                 <option value="bar">Bar</option>
               </Select>
+              <AskDoneness />
               <Button>Criar produto</Button>
             </StaffForm>
           </Sheet>

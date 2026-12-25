@@ -5,7 +5,7 @@ import { getDb } from '@/db/client'
 import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
 import { reconcile, startPayment } from '@/features/online-payment/charges'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
 beforeAll(async () => { mp = await fakeMercadoPago() })
@@ -26,6 +26,7 @@ async function place(connected = true) {
   const join = async () => {
     const hash = randomUUID()
     await getDb().execute(sql`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null})`)
+    await identifyCustomer(hash)
     return hash
   }
   const hash = await join()

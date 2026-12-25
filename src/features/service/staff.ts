@@ -22,16 +22,15 @@ export async function openCalls(userId: string, establishmentId: string): Promis
     order by created_at`)) as unknown as WaiterCall[])
 }
 
-const station = z.enum(['kitchen', 'bar'])
 const input = z.discriminatedUnion('kind', [
-  z.object({ kind: z.enum(['approve', 'reject', 'cancel', 'resolve']), id: z.uuid() }),
-  z.object({ kind: z.enum(['start', 'ready', 'deliver']), id: z.uuid(), station }),
+  z.object({ kind: z.enum(['reject', 'cancel', 'resolve']), id: z.uuid() }),
+  z.object({ kind: z.literal('step'), id: z.uuid(), station: z.enum(['kitchen', 'bar']), from: z.enum(['pending', 'preparing', 'ready', 'delivered']), forward: z.boolean() }),
   z.object({ kind: z.enum(['close', 'void', 'reopen']), id: z.uuid() }),
   z.object({ kind: z.literal('service'), id: z.uuid(), waived: z.boolean() }),
   z.object({ kind: z.literal('pay'), id: z.uuid(), method: z.enum(['cash', 'card', 'pix']), cents: z.number().int().min(1).max(100_000_000), key: z.uuid() }),
 ])
 
-export type ActResult = 'ok' | 'closed' | 'stale' | 'forbidden' | 'bad'
+export type ActResult = 'ok' | 'closed' | 'busy' | 'stale' | 'forbidden' | 'bad'
 
 /** Uma mudança de estado. Quem confere perfil e estado atual é a função no banco. */
 export async function act(userId: string, body: unknown): Promise<ActResult> {
@@ -42,11 +41,8 @@ export async function act(userId: string, body: unknown): Promise<ActResult> {
 
 function call(a: z.infer<typeof input>): SQL {
   switch (a.kind) {
-    case 'deliver': return sql`select public.deliver_order(${a.id}, ${a.station}) as r`
-    case 'start':
-    case 'ready': return sql`select public.prepare_order(${a.id}, ${a.station}, ${a.kind === 'start' ? 'preparing' : 'ready'}) as r`
-    case 'approve':
-    case 'reject': return sql`select public.decide_order(${a.id}, ${a.kind === 'approve'}) as r`
+    case 'step': return sql`select public.step_order(${a.id}, ${a.station}, ${a.from}, ${a.forward}) as r`
+    case 'reject': return sql`select public.reject_order(${a.id}) as r`
     case 'cancel': return sql`select public.cancel_order(${a.id}) as r`
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}) as r`
