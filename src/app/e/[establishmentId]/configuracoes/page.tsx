@@ -4,13 +4,13 @@ import { requireUser } from '@/auth/session'
 import { ConfirmButton } from '@/components/confirm-button'
 import { DirtyForm } from '@/components/dirty-form'
 import { PanelPage } from '@/components/panel'
-import { Button, LinkButton, Notice, Select } from '@/components/ui'
+import { Button, LinkButton, Notice } from '@/components/ui'
 import { MESSAGES } from '@/features/messages'
 import { hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { memberContext } from '@/features/team/queries'
 import { disconnect, save } from './actions'
-import { AutoApprove } from './auto-approve'
+import { AutoApprove, ServiceFee } from './options'
 
 export default async function Settings({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string }>
@@ -26,9 +26,7 @@ export default async function Settings({ params, searchParams }: {
       <DirtyForm action={save} className="card space-y-4">
         <input type="hidden" name="establishmentId" value={place.id} />
         <AutoApprove enabled={place.auto_approve_enabled} minutes={place.auto_approve_minutes} />
-        <Select label="Taxa de serviço (o cliente pode pedir para tirar)" name="servicePercent" defaultValue={place.service_percent}>
-          {[...new Set([0, 5, 8, 10, 12, 15, place.service_percent])].sort((a, b) => a - b).map((p) => <option key={p} value={p}>{p === 0 ? 'Sem taxa' : `${p}%`}</option>)}
-        </Select>
+        <ServiceFee percent={place.service_percent} />
         <Button>Salvar</Button>
       </DirtyForm>
       {pix && (
