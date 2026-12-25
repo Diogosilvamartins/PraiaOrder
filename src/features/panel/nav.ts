@@ -9,6 +9,7 @@ export function placeNav(id: string, role: MemberRole | null, active: boolean): 
   const items: (NavItem & { show: boolean })[] = [
     { href: base, label: 'Início', icon: 'home', show: true, short: true },
     { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active, short: true },
+    { href: `${base}/comandas`, label: 'Comandas', icon: 'tabs', show: active && can(role, 'tabs.handle'), short: true },
     { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && can(role, 'menu.manage'), short: true },
     { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && can(role, 'spots.manage'), short: true },
     { href: `${base}/cozinha`, label: 'Cozinha', icon: 'kitchen', show: active && can(role, 'kitchen.work'), short: true },

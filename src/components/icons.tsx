@@ -1,6 +1,7 @@
 const PATHS = {
   home: 'M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z',
   orders: 'M9 4H6v17h12V4h-3M9 3h6v3H9zM9 11h6M9 15h6',
+  tabs: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   menu: 'M4 3v6a3 3 0 0 0 6 0V3M7 3v18M19 3c-3 2-4 5-4 9h4v9',
   spots: 'M12 3a10 9 0 0 1 10 9H2a10 9 0 0 1 10-9zM12 12v9M8 21h8',
   team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3a4 4 0 0 1 0 8M18 14a7 7 0 0 1 4 7',
