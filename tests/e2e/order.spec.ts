@@ -31,8 +31,8 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await page.getByRole('button', { name: 'Criar setor' }).click()
   await page.getByRole('button', { name: 'Outro número' }).click()
   await page.getByLabel('Número').fill('12')
-  await page.getByRole('button', { name: 'Criar local' }).click()
-  await expect(page.getByAltText('QR de Guarda-sol 12')).toBeVisible()
+  await page.getByRole('button', { name: 'Criar mesa' }).click()
+  await expect(page.getByAltText('QR de Mesa 12')).toBeVisible()
   expect(errors).toEqual([])
   const url = await page.getByTestId('spot-12').getByRole('link').getAttribute('href')
 
@@ -41,7 +41,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   const customer = await context.newPage()
   await customer.goto(url!)
   await expect(customer).toHaveURL(/\/mesa$/)
-  await expect(customer.getByText('Guarda-sol 12 (Areia)')).toBeVisible()
+  await expect(customer.getByText('Mesa 12 (Areia)')).toBeVisible()
   const cookie = (await context.cookies()).find((c) => c.name === 'praia_mesa')!
   expect([cookie.httpOnly, cookie.sameSite]).toEqual([true, 'Lax'])
 

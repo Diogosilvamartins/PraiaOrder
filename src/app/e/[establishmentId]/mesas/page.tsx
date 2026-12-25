@@ -1,7 +1,7 @@
 import QRCode from 'qrcode'
 import { PanelPage } from '@/components/panel'
 import { Sheet } from '@/components/sheet'
-import { Badge, Button, Empty, Field, Notice, Select } from '@/components/ui'
+import { Badge, Button, Empty, Field, Notice } from '@/components/ui'
 import { env } from '@/env'
 import { MESSAGES } from '@/features/messages'
 import { sectors, spotName } from '@/features/spots/manage'
@@ -28,7 +28,7 @@ export default async function Spots({ params, searchParams }: {
 
   return (
     <PanelPage
-      title="Mesas e guarda-sóis" subtitle="Cada local tem um QR. Para imprimir, use o imprimir do navegador."
+      title="Mesas" subtitle="Cada mesa tem um QR. Para imprimir, use o imprimir do navegador."
       actions={
         <Sheet trigger="Novo setor" title="Novo setor" variant="primary">
           <StaffForm {...form} intent="add-sector" className="card space-y-3">
@@ -39,34 +39,25 @@ export default async function Spots({ params, searchParams }: {
       }
     >
       <Notice message={m ? MESSAGES[m] : undefined} good={m === 'ok'} />
-      {withQr.length === 0 && <Empty title="Nenhum setor ainda"><p>Crie um setor, como “Areia” ou “Deck”, e depois os guarda-sóis e mesas dele.</p></Empty>}
+      {withQr.length === 0 && <Empty title="Nenhum setor ainda"><p>Crie um setor, como “Areia” ou “Deck”, e depois as mesas dele.</p></Empty>}
 
       {withQr.map((sector) => (
         <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <h2 className="text-2xl font-bold">{sector.name}</h2>
             <div className="flex flex-wrap gap-3">
-              {(['umbrella', 'table'] as const).map((kind) => (
-                <StaffForm key={kind} {...form} intent="add-next">
-                  <input type="hidden" name="sectorId" value={sector.id} />
-                  <input type="hidden" name="kind" value={kind} />
-                  <Button variant="secondary" aria-label={`Mais ${kind === 'umbrella' ? 'um guarda-sol' : 'uma mesa'} em ${sector.name}`}>
-                    + {kind === 'umbrella' ? 'Guarda-sol' : 'Mesa'}
-                  </Button>
-                </StaffForm>
-              ))}
-              <Sheet trigger="Outro número" title={`Novo local em ${sector.name}`}>
+              <StaffForm {...form} intent="add-next">
+                <input type="hidden" name="sectorId" value={sector.id} />
+                <Button variant="secondary" aria-label={`Mais uma mesa em ${sector.name}`}>+ Mesa</Button>
+              </StaffForm>
+              <Sheet trigger="Outro número" title={`Nova mesa em ${sector.name}`}>
                 <StaffForm {...form} intent="add-spot" className="card space-y-3">
                   <input type="hidden" name="sectorId" value={sector.id} />
-                  <Select label="Tipo" name="kind" defaultValue="umbrella">
-                    <option value="umbrella">Guarda-sol</option>
-                    <option value="table">Mesa</option>
-                  </Select>
                   <Field label="Número" name="label" maxLength={20} required />
-                  <Button>Criar local</Button>
+                  <Button>Criar mesa</Button>
                 </StaffForm>
               </Sheet>
-              <StaffForm {...form} intent="delete-sector" id={sector.id} confirm={`Apagar ${sector.name} e os locais dele?`}>
+              <StaffForm {...form} intent="delete-sector" id={sector.id} confirm={`Apagar ${sector.name} e as mesas dele?`}>
                 <Button variant="danger">Apagar setor</Button>
               </StaffForm>
             </div>

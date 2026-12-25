@@ -4,14 +4,14 @@ import { z } from 'zod'
 import { withUser } from '@/db/with-user'
 import { staffWrite, type WriteResult } from '@/features/staff-write'
 
-export type Spot = { id: string; kind: 'umbrella' | 'table'; label: string; active: boolean; qr_token: string }
+export type Spot = { id: string; label: string; active: boolean; qr_token: string }
 export type Sector = { id: string; name: string; spots: Spot[] }
 
-export const spotName = (spot: Pick<Spot, 'kind' | 'label'>) => `${spot.kind === 'umbrella' ? 'Guarda-sol' : 'Mesa'} ${spot.label}`
+export const spotName = (spot: Pick<Spot, 'label'>) => `Mesa ${spot.label}`
 
 export async function sectors(userId: string, establishmentId: string): Promise<Sector[]> {
   return withUser(userId, async (tx) => Array.from(await tx.execute(sql`
-    select s.id, s.name, coalesce((select jsonb_agg(to_jsonb(p) order by p.kind desc, length(p.label), p.label)
+    select s.id, s.name, coalesce((select jsonb_agg(to_jsonb(p) order by length(p.label), p.label)
       from public.spots p where p.sector_id = s.id), '[]'::jsonb) as spots
     from public.sectors s where s.establishment_id = ${establishmentId} order by s.created_at`)) as unknown as Sector[])
 }
@@ -30,20 +30,20 @@ export async function changeSpots(userId: string, input: Record<string, string>)
         : 'bad'
     }
     case 'add-spot': {
-      const v = z.object({ sectorId: z.uuid(), kind: z.enum(['umbrella', 'table']), label: z.string().trim().min(1).max(20) }).safeParse(input)
+      const v = z.object({ sectorId: z.uuid(), label: z.string().trim().min(1).max(20) }).safeParse(input)
       return v.success
         ? staffWrite(userId, sql`insert into public.spots (establishment_id, sector_id, kind, label)
-            values (${est.data}, ${v.data.sectorId}, ${v.data.kind}, ${v.data.label})`)
+            values (${est.data}, ${v.data.sectorId}, 'table', ${v.data.label})`)
         : 'bad'
     }
     case 'add-next': {
-      const v = z.object({ sectorId: z.uuid(), kind: z.enum(['umbrella', 'table']) }).safeParse(input)
-      // O número sai do banco: o maior do mesmo tipo no estabelecimento, mais um.
+      const v = z.object({ sectorId: z.uuid() }).safeParse(input)
+      // O número sai do banco: o maior do estabelecimento, mais um.
       return v.success
         ? staffWrite(userId, sql`insert into public.spots (establishment_id, sector_id, kind, label)
-            select ${est.data}::uuid, ${v.data.sectorId}::uuid, ${v.data.kind}::text,
+            select ${est.data}::uuid, ${v.data.sectorId}::uuid, 'table',
               (coalesce(max(label::int) filter (where label ~ '^[0-9]{1,6}$'), 0) + 1)::text
-            from public.spots where establishment_id = ${est.data} and kind = ${v.data.kind}`)
+            from public.spots where establishment_id = ${est.data}`)
         : 'bad'
     }
     case 'toggle-spot':

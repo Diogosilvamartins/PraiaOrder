@@ -23,8 +23,8 @@ export default async function Establishment({ params }: { params: Promise<{ esta
       {data && (
         <>
           <dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-            {([['Pedidos hoje', data.orders, 'orders'], ['Valor pedido hoje', formatPrice(data.total_cents), 'orders'],
-              ['Itens disponíveis', data.products, 'menu'], ['Mesas e guarda-sóis ativos', data.spots, 'spots']] as const).map(([label, value, icon]) => (
+            {([['Pedidos hoje', data.orders, 'orders'], ['Valor pedido hoje', formatPrice(data.total_cents), 'dollar'],
+              ['Itens disponíveis', data.products, 'menu'], ['Mesas ativas', data.spots, 'spots']] as const).map(([label, value, icon]) => (
               <div key={label} className="card flex flex-col justify-between gap-3">
                 <dt className="flex items-start justify-between gap-2 text-base text-muted">
                   {label}<span className="rounded-control bg-brand-soft p-2 text-brand max-sm:hidden"><Icon name={icon} className="size-5" /></span>

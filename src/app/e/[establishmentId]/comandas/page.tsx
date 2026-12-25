@@ -41,9 +41,9 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
   )
 
   return (
-    <PanelPage title="Comandas" subtitle="Uma por mesa ou guarda-sol, até a conta ser paga" actions={<RefreshButton>Atualizar</RefreshButton>}>
+    <PanelPage title="Comandas" subtitle="Uma por mesa, até a conta ser paga" actions={<RefreshButton>Atualizar</RefreshButton>}>
       {open.length === 0 ? (
-        <Empty title="Nenhuma comanda aberta"><p>A comanda abre sozinha no primeiro pedido de cada mesa ou guarda-sol.</p></Empty>
+        <Empty title="Nenhuma comanda aberta"><p>A comanda abre sozinha no primeiro pedido de cada mesa.</p></Empty>
       ) : (
         <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {open.map((tab) => (

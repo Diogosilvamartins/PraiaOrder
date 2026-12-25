@@ -57,7 +57,7 @@ Não dê aos ambientes de *preview* da Vercel as variáveis do banco de produç�
 
 ## Cardápio e pedidos
 
-O dono ou o gerente monta o cardápio e cria setores, mesas e guarda-sóis. Cada local tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. A aprovação pelo garçom ainda não existe (fase 3): os pedidos ficam como "Aguardando confirmação".
+O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. A aprovação pelo garçom ainda não existe (fase 3): os pedidos ficam como "Aguardando confirmação".
 
 Ao publicar, aplique antes a migração nova no banco (`pnpm db:migrate`).
 

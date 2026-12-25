@@ -15,7 +15,7 @@ async function makePlace() {
     values (${id}, ${product.id}, 'Gelo', 100) returning id`
   const [sector] = await root`insert into public.sectors (establishment_id, name) values (${id}, 'Areia') returning id`
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label)
-    values (${id}, ${sector.id}, 'umbrella', '12') returning id, qr_token`
+    values (${id}, ${sector.id}, 'table', '12') returning id, qr_token`
   return { id, category: category.id as string, product: product.id as string, option: option.id as string,
     sector: sector.id as string, spot: spot.id as string, qr: spot.qr_token as string }
 }
@@ -76,7 +76,7 @@ describe('sessão do cliente', () => {
   it('abre pelo QR e mostra só o cardápio daquele estabelecimento', async () => {
     const hash = (await open(a.qr))!
     const seen = (await view(hash))!
-    expect(seen.spot).toBe('Guarda-sol 12 (Areia)')
+    expect(seen.spot).toBe('Mesa 12 (Areia)')
     expect(seen.menu.flatMap((c) => c.products.map((p) => p.id))).toEqual([a.product])
     expect(await open('nao-existe')).toBeNull()
     expect(await view('hash-inventado')).toBeNull()
