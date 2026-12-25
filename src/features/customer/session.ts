@@ -18,7 +18,7 @@ export type CustomerView = {
   orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
 }
 
-const currentHash = async () => {
+export const currentHash = async () => {
   const token = (await cookies()).get(COOKIE)?.value
   return token ? hashToken(token) : null
 }
@@ -55,13 +55,22 @@ export async function customerView(): Promise<CustomerView | null> {
   return row.view as CustomerView | null
 }
 
-export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number }
+export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
+  pix: boolean; charge: { code: string; cents: number } | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()
   if (!hash) return null
   const [row] = await getDb().execute(sql`select private.customer_tab(${hash}) as tab`)
   return row.tab as CustomerTab | null
+}
+
+/** A sessão acabou porque a conta foi paga, e não por tempo. */
+export async function justPaid(): Promise<boolean> {
+  const hash = await currentHash()
+  if (!hash) return false
+  const [row] = await getDb().execute(sql`select private.session_paid(${hash}) as paid`)
+  return row.paid === true
 }
 
 export async function requestBill(): Promise<'ok' | 'session'> {

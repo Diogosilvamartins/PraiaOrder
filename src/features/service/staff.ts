@@ -61,7 +61,7 @@ export type Tab = {
   id: string; spot: string; status: 'open' | 'closed'; waived: boolean; billRequested: boolean; opened: string
   subtotal: number; service: number; total: number; paid: number
   items: { name: string; quantity: number; cents: number }[]
-  payments: { id: string; method: 'cash' | 'card' | 'pix'; cents: number; by: string | null }[]
+  payments: { id: string; method: 'cash' | 'card' | 'pix'; cents: number; by: string | null; online: boolean }[]
 }
 
 export async function listTabs(userId: string, establishmentId: string): Promise<Tab[]> {

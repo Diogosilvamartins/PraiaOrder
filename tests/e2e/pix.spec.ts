@@ -1,0 +1,62 @@
+import { expect, test } from '@playwright/test'
+import { fakeMercadoPago } from '../fake-mercado-pago'
+import { newPlace, root, signIn } from './helpers'
+
+test('o dono conecta o Mercado Pago e o cliente paga a conta com Pix', async ({ browser, page: owner }) => {
+  test.setTimeout(120_000)
+  const mp = await fakeMercadoPago()
+  try {
+    const place = await newPlace()
+    const [category] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'x') returning id`
+    await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${category.id}, 'Isca', 4000)`
+    const [sector] = await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia') returning id`
+    const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '7') returning qr_token`
+
+    await signIn(owner, place.user.username)
+    // Confere para onde o app mandaria o dono, sem sair para o Mercado Pago de verdade. O redirecionamento
+    // é parado na origem porque o Playwright não intercepta o destino dele.
+    let sent = new URL('http://vazio')
+    await owner.route('**/mercado-pago/conectar?*', async (route) => {
+      const response = await route.fetch({ maxRedirects: 0 })
+      sent = new URL(response.headers().location)
+      await route.fulfill({ status: 200, contentType: 'text/html', body: 'Mercado Pago', headers: { 'Set-Cookie': response.headers()['set-cookie'] } })
+    })
+    await owner.goto(`/e/${place.id}/configuracoes`)
+    await owner.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
+    await expect(owner.getByText('Mercado Pago', { exact: true })).toBeVisible()
+    expect(sent.origin).toBe('https://auth.mercadopago.com')
+    expect(sent.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(sent.searchParams.get('redirect_uri')).toBe('http://localhost:3000/mercado-pago/retorno')
+    // Resposta forjada, com outro state, não conecta nada.
+    await owner.goto('/mercado-pago/retorno?code=falso&state=errado')
+    expect(mp.grants.length).toBe(0)
+    await owner.goto(`/e/${place.id}/configuracoes`)
+    await owner.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
+    await expect(owner.getByText('Mercado Pago', { exact: true })).toBeVisible()
+    await owner.goto(`/mercado-pago/retorno?code=abc&state=${sent.searchParams.get('state')}`)
+    await expect(owner.getByText('Mercado Pago conectado. Os clientes já podem')).toBeVisible()
+    expect(mp.grants[0]).toMatchObject({ grant_type: 'authorization_code', code: 'abc' })
+
+    const customer = await (await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] })).newPage()
+    const errors: string[] = []
+    customer.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+    await customer.goto(`/q/${spot.qr_token}`)
+    await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
+    await customer.getByRole('button', { name: 'Enviar pedido' }).click()
+    const bill = customer.getByRole('region', { name: 'Sua conta' })
+    await bill.getByLabel('Seu e-mail').fill('cliente@example.com', { timeout: 20_000 })
+    await bill.getByRole('button', { name: 'Pagar R$ 40,00 com Pix' }).click()
+    await bill.getByRole('button', { name: 'Copiar código Pix' }).click()
+    await expect(bill.getByRole('button', { name: 'Código copiado' })).toBeVisible()
+    expect(await customer.evaluate(() => navigator.clipboard.readText())).toBe(await bill.getByTestId('pix-code').textContent())
+    if (process.env.SHOT) await customer.screenshot({ path: process.env.SHOT, fullPage: true })
+    mp.pay(mp.orders[0])
+    await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 40_000 })
+    await owner.goto(`/e/${place.id}/comandas`)
+    await owner.getByText('Ver itens e recebimentos').click()
+    await expect(owner.getByText('Pix R$ 40,00, pelo celular do cliente')).toBeVisible()
+    expect(errors).toEqual([])
+  } finally {
+    await mp.close()
+  }
+})
