@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
-import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/pix/account'
-import { reconcile, startPix } from '@/features/pix/charges'
+import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
+import { reconcile, startPayment } from '@/features/online-payment/charges'
 import { fakeMercadoPago } from '../fake-mercado-pago'
 import { asUser, errorCode, member, newEstablishment, root } from './helpers'
 
@@ -13,6 +13,7 @@ afterAll(() => mp.close())
 
 const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15_552_000 }
 const email = 'cliente@example.com'
+const startPix = async (hash: string, body: object) => (await startPayment(hash, { kind: 'pix', ...body })).result
 
 async function place(connected = true) {
   const id = await newEstablishment()
@@ -33,14 +34,14 @@ async function place(connected = true) {
     from public.tabs t where t.establishment_id = ${id}`)[0]
   // Os testes não esperam o intervalo entre consultas.
   const check = async () => {
-    await root`update public.pix_charges set checked_at = null where establishment_id = ${id}`
+    await root`update public.online_charges set checked_at = null where establishment_id = ${id}`
     await reconcile({ establishmentId: id })
   }
   const latest = () => mp.orders[mp.orders.length - 1]
   return { id, owner, hash, join, tab, check, latest }
 }
 
-describe('Pix pelo celular', () => {
+describe('pagamento pelo celular', () => {
   it('cobra o valor da comanda com a chave do dono e fecha quando o Mercado Pago confirma', async () => {
     const p = await place()
     expect(await startPix(p.hash, { parts: 1, email })).toBe('ok')
@@ -107,14 +108,14 @@ describe('Pix pelo celular', () => {
     await saveAccount(p.owner, p.id, tokens)
     expect(await hasAccount(p.owner, p.id)).toBe(true)
     expect(await errorCode(asUser(p.owner, sql`select * from public.payment_accounts`))).toBe('42501')
-    expect(await errorCode(asUser(p.owner, sql`select * from public.pix_charges`))).toBe('42501')
+    expect(await errorCode(asUser(p.owner, sql`select * from public.online_charges`))).toBe('42501')
     expect(await errorCode(asUser(p.owner, sql`select private.payment_token(${p.id})`))).toBe('42501')
     expect(await errorCode(asUser(p.owner, sql`select private.charge_paid(${randomUUID()})`))).toBe('42501')
     const [row] = await root`select access_token, refresh_token from public.payment_accounts where establishment_id = ${p.id}`
     expect(`${row.access_token}${row.refresh_token}`).not.toMatch(/APP_USR|TG-/)
     await startPix(p.hash, { parts: 1, email })
     expect(await removeAccount(p.owner, p.id)).toBe('pix_open')
-    await root`update public.pix_charges set status = 'ended' where establishment_id = ${p.id}`
+    await root`update public.online_charges set status = 'ended' where establishment_id = ${p.id}`
     expect(await removeAccount(p.owner, p.id)).toBe('ok')
     expect(await accessToken(p.id)).toBeNull()
   })
@@ -135,5 +136,27 @@ describe('Pix pelo celular', () => {
     await p.check()
     const [payment] = await root`select id from public.payments where establishment_id = ${p.id}`
     expect((await asUser(p.owner, sql`select public.void_payment(${payment.id}) as r`))[0].r).toBe('forbidden')
+  })
+  it('cartão vai para a página do Mercado Pago, à vista, e entra na comanda como cartão', async () => {
+    const p = await place()
+    const first = await startPayment(p.hash, { kind: 'card', parts: 1, email })
+    expect(first).toEqual({ result: 'ok', url: expect.stringMatching(/^https:\/\/www\.mercadopago\.com\.br\//) })
+    expect(p.latest().config?.payment_method).toEqual({ max_installments: 1, not_allowed_types: ['ticket', 'bank_transfer'] })
+    // Tocar de novo volta à mesma cobrança em vez de criar outra.
+    expect(await startPayment(p.hash, { kind: 'card', parts: 1, email })).toEqual(first)
+    // Recusado e aprovado na segunda tentativa: a recusa não encerra a cobrança.
+    Object.assign(p.latest(), { status: 'failed', status_detail: 'rejected_by_issuer' })
+    await p.check()
+    mp.pay(p.latest())
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
+    expect((await root`select method from public.payments where establishment_id = ${p.id}`)[0].method).toBe('card')
+  })
+  it('meio desconhecido e página de pagamento de outro site são recusados', async () => {
+    const p = await place()
+    expect(await startPayment(p.hash, { kind: 'boleto', parts: 1, email })).toEqual({ result: 'invalid' })
+    mp.state.checkoutHost = 'mercadopago.com.br.example.com'
+    expect(await startPayment(p.hash, { kind: 'card', parts: 1, email })).toEqual({ result: 'failed' })
+    mp.state.checkoutHost = 'www.mercadopago.com.br'
   })
 })

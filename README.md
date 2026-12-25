@@ -49,7 +49,7 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 4. Criar o admin com `scripts/create-platform-admin.ts`.
 5. **Vercel**: importar este repositório e definir `DATABASE_URL` e `AUTH_DATABASE_URL` (conexão *pooled*, com os papéis `app_server` e `auth_server`, nunca o dono; o final da URL precisa ser `?sslmode=verify-full`), `BETTER_AUTH_SECRET` e `APP_URL` (o endereço https do site).
 
-6. **Mercado Pago (opcional)**: criar a aplicação (Checkout Transparente, API de Orders), cadastrar a URL de redirecionamento `<APP_URL>/mercado-pago/retorno`, ligar o PKCE e definir `MP_CLIENT_ID` e `MP_CLIENT_SECRET` só em produção. Sem as duas, o Pix pelo celular fica desligado. As chaves de cada dono são cifradas com uma chave derivada de `BETTER_AUTH_SECRET`: ao trocá-lo, cada dono precisa conectar de novo.
+6. **Mercado Pago (opcional)**: criar a aplicação (Checkout Transparente, API de Orders), cadastrar a URL de redirecionamento `<APP_URL>/mercado-pago/retorno`, ligar o PKCE e definir `MP_CLIENT_ID` e `MP_CLIENT_SECRET` só em produção. Sem as duas, o pagamento pelo celular fica desligado. As chaves de cada dono são cifradas com uma chave derivada de `BETTER_AUTH_SECRET`: ao trocá-lo, cada dono precisa conectar de novo.
 
 O plano grátis (Hobby) da Vercel é só para uso não comercial. Antes do primeiro cliente pagante, passe para o Pro.
 

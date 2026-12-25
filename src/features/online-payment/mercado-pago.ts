@@ -9,7 +9,7 @@ async function call(path: string, init: RequestInit, ms = 8_000): Promise<unknow
   return response.json()
 }
 
-export const pixEnabled = () => !!env().MP_CLIENT_ID && !!env().MP_CLIENT_SECRET
+export const onlineEnabled = () => !!env().MP_CLIENT_ID && !!env().MP_CLIENT_SECRET
 export const redirectUri = () => new URL('/mercado-pago/retorno', env().APP_URL).href
 
 export function authorizationUrl(state: string, challenge: string): string {
@@ -55,17 +55,43 @@ export async function createPixOrder(accessToken: string, charge: { id: string; 
   return { orderId: order.id, code: order.transactions.payments[0].payment_method.qr_code }
 }
 
+// A página para onde o cliente vai precisa ser do Mercado Pago, venha o que vier na resposta.
+const checkout = z.object({
+  id: z.string().min(1),
+  checkout_url: z.url().refine((v) => { const u = new URL(v); return u.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(u.hostname) }),
+})
+
+/** Cartão na página do próprio Mercado Pago: nenhum dado de cartão passa por aqui. À vista, sem boleto nem Pix. */
+export async function createCardOrder(accessToken: string, charge: { id: string; cents: number; email: string }) {
+  const back = new URL('/mesa', env().APP_URL).href
+  const order = checkout.parse(await call('/v1/orders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
+    body: JSON.stringify({
+      type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', expiration_time: 'PT30M',
+      external_reference: charge.id, total_amount: amount(charge.cents), payer: { email: charge.email },
+      items: [{ title: 'Conta', quantity: 1, unit_price: amount(charge.cents) }],
+      config: {
+        online: { success_url: back, failure_url: back, pending_url: back, auto_return: 'approved' },
+        payment_method: { max_installments: 1, not_allowed_types: ['ticket', 'bank_transfer'] },
+      },
+    }),
+  }))
+  return { orderId: order.id, url: order.checkout_url }
+}
+
 const status = z.object({
   id: z.string(), status: z.string(), status_detail: z.string().optional(),
   external_reference: z.string(), total_amount: z.coerce.string(),
 })
 
 /** 'paid' só com o crédito confirmado, da nossa cobrança e no valor certo. */
-export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number }): Promise<'paid' | 'ended' | 'open'> {
+export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number }): Promise<'paid' | 'ended' | 'failed' | 'open'> {
   const order = status.parse(await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000))
   if (order.id !== charge.orderId || order.external_reference !== charge.id || Number(order.total_amount) !== charge.cents / 100) {
     throw new Error('Mercado Pago: a cobrança consultada não confere')
   }
   if (order.status === 'processed' && order.status_detail === 'accredited') return 'paid'
-  return ['canceled', 'failed', 'expired', 'refunded'].includes(order.status) ? 'ended' : 'open'
+  if (order.status === 'failed') return 'failed'
+  return ['canceled', 'expired', 'refunded'].includes(order.status) ? 'ended' : 'open'
 }

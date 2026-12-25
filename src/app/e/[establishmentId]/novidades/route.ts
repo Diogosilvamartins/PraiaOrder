@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { sessionUser } from '@/auth/session-check'
-import { reconcile } from '@/features/pix/charges'
+import { reconcile } from '@/features/online-payment/charges'
 import { staffFeed } from '@/features/service/staff'
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ establishmentId: string }> }) {

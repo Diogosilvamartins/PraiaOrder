@@ -1,8 +1,8 @@
 export const MESSAGES: Record<string, string> = {
   ok: 'Salvo.',
-  mp_ok: 'Mercado Pago conectado. Os clientes já podem pagar com Pix pelo celular.',
+  mp_ok: 'Mercado Pago conectado. Os clientes já podem pagar com Pix ou cartão pelo celular.',
   mp_failed: 'Não foi possível conectar ao Mercado Pago. Tente de novo.',
-  pix_open: 'Há um Pix esperando pagamento. Tente de novo em 30 minutos.',
+  pix_open: 'Há um pagamento em andamento. Tente de novo em 30 minutos.',
   duplicate: 'Já existe um local com esse número neste setor.',
   bad: 'Confira os campos. Preço como 12,50.',
   invalid: 'Confira os campos. Usuário: 3 a 30 letras sem acento, números, ponto, hífen ou sublinhado. Senha: 10 caracteres ou mais, sem o nome de usuário e fora das óbvias.',

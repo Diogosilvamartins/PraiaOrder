@@ -6,8 +6,8 @@ import { DirtyForm } from '@/components/dirty-form'
 import { PanelPage } from '@/components/panel'
 import { Button, Field, LinkButton, Notice, Select } from '@/components/ui'
 import { MESSAGES } from '@/features/messages'
-import { hasAccount } from '@/features/pix/account'
-import { pixEnabled } from '@/features/pix/mercado-pago'
+import { hasAccount } from '@/features/online-payment/account'
+import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { memberContext } from '@/features/team/queries'
 import { disconnect, save } from './actions'
 
@@ -18,7 +18,7 @@ export default async function Settings({ params, searchParams }: {
   const place = await memberContext(user.id, (await params).establishmentId)
   if (!can(place.role, 'settings.update')) notFound()
   const { m } = await searchParams
-  const pix = pixEnabled() && { connected: await hasAccount(user.id, place.id) }
+  const pix = onlineEnabled() && { connected: await hasAccount(user.id, place.id) }
   return (
     <PanelPage title="Configurações" narrow>
       <Notice message={m === 'invalid' ? 'O prazo vai de 1 a 60 minutos.' : m ? MESSAGES[m] : undefined} good={m === 'ok' || m === 'mp_ok'} />
@@ -36,7 +36,7 @@ export default async function Settings({ params, searchParams }: {
       </DirtyForm>
       {pix && (
         <section aria-labelledby="pix" className="card space-y-4">
-          <h2 id="pix" className="text-2xl font-bold">Pix pelo celular</h2>
+          <h2 id="pix" className="text-2xl font-bold">Pagamento pelo celular</h2>
           {pix.connected ? (
             <>
               <p>Mercado Pago conectado. O dinheiro cai direto na sua conta, e a comanda fecha sozinha quando estiver paga.</p>
@@ -47,7 +47,7 @@ export default async function Settings({ params, searchParams }: {
             </>
           ) : (
             <>
-              <p>Conecte a sua conta do Mercado Pago para o cliente pagar com Pix sem chamar o garçom. O dinheiro cai direto na sua conta.</p>
+              <p>Conecte a sua conta do Mercado Pago para o cliente pagar com Pix ou cartão sem chamar o garçom. O dinheiro cai direto na sua conta.</p>
               <LinkButton href={`/mercado-pago/conectar?e=${place.id}`}>Conectar Mercado Pago</LinkButton>
             </>
           )}

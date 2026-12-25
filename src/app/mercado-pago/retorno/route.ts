@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { requireUser } from '@/auth/session'
 import { env } from '@/env'
-import { saveAccount } from '@/features/pix/account'
-import { exchangeCode, pixEnabled } from '@/features/pix/mercado-pago'
+import { saveAccount } from '@/features/online-payment/account'
+import { exchangeCode, onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { memberContext } from '@/features/team/queries'
 
 /** Volta do Mercado Pago. Só vale com o mesmo `state` guardado no cookie deste navegador. */
@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     response.headers.set('Referrer-Policy', 'no-referrer')
     return response
   }
-  if (!pixEnabled() || !state || !verifier || !establishmentId || query.get('state') !== state) return back('/')
+  if (!onlineEnabled() || !state || !verifier || !establishmentId || query.get('state') !== state) return back('/')
   // Confere que ainda é da equipe antes de gastar o código; quem decide se é dono é o banco.
   await memberContext(user.id, establishmentId)
   let result: string = 'mp_failed'

@@ -3,7 +3,7 @@ import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Notice, Page } from '@/components/ui'
 import { customerFeed, customerTab, customerView, justPaid } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { pixEnabled } from '@/features/pix/mercado-pago'
+import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { Bill } from './bill'
 import { Ordering } from './ordering'
@@ -54,7 +54,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
           <RefreshButton>Atualizar situação</RefreshButton>
         </section>
       )}
-      {tab && tab.total > 0 && <Bill tab={{ ...tab, pix: tab.pix && pixEnabled() }} />}
+      {tab && tab.total > 0 && <Bill tab={{ ...tab, pix: tab.pix && onlineEnabled() }} />}
       {view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
         : <Ordering spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} />}
