@@ -64,6 +64,32 @@ test('o dono desliga a aprovação automática e define o prazo', async ({ page 
   await expect(minutes).toHaveValue('10')
 })
 
+test('o dono liga a taxa de serviço, digita a própria porcentagem e desliga', async ({ page }) => {
+  const place = await newPlace()
+  const saved = async () => (await root`select service_percent, auto_approve_minutes from public.establishments where id = ${place.id}`)[0]
+  const save = async () => {
+    await page.getByRole('button', { name: 'Salvar' }).click()
+    await expect(page.getByRole('status')).toHaveText('Salvo.')
+    await page.goto(`/e/${place.id}/configuracoes`)
+  }
+  await signIn(page, place.user.username)
+  await page.goto(`/e/${place.id}/configuracoes`)
+  const fee = page.getByRole('switch', { name: 'Taxa de serviço' })
+  await expect(fee).not.toBeChecked()
+  const percent = page.getByLabel('Porcentagem da taxa')
+  await expect(percent).toHaveCount(0)
+  await page.getByText('Taxa de serviço').click()
+  await expect(percent).toHaveValue('')
+  await percent.fill('35')
+  await save()
+  expect(await saved()).toEqual({ service_percent: 35, auto_approve_minutes: 5 })
+  await expect(percent).toHaveValue('35')
+  await page.getByText('Taxa de serviço').click()
+  await save()
+  await expect(fee).not.toBeChecked()
+  expect(await saved()).toEqual({ service_percent: 0, auto_approve_minutes: 5 })
+})
+
 test('o admin cria um estabelecimento com o login do dono e o suspende', async ({ page, browser }) => {
   const boss = await newUser()
   await root`insert into public.platform_admins (user_id) values (${boss.id})`

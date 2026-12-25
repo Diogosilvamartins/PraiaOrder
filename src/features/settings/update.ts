@@ -7,7 +7,7 @@ const schema = z.object({
   establishmentId: z.uuid(),
   enabled: z.boolean(),
   minutes: z.coerce.number().int().min(1).max(60),
-  servicePercent: z.coerce.number().int().min(0).max(20).optional(),
+  servicePercent: z.coerce.number().int().min(0).max(100).optional(),
 })
 
 export async function updateApproval(actorId: string, input: { establishmentId: string; enabled: boolean; minutes: unknown; servicePercent?: unknown }) {

@@ -40,7 +40,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Taxa de serviço',
-        text: 'Escolha a porcentagem que entra na conta. Ela é opcional: se o cliente pedir, a equipe tira na comanda.',
+        text: 'Ligue e digite a porcentagem que entra na conta. Se o cliente pedir, a equipe tira na comanda.',
         visual: (
           <Screen title="Conta da mesa" icon="tabs">
             <Row icon="orders" label="Pedidos" value="R$ 100,00" at={0.3} />
