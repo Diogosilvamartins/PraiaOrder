@@ -19,13 +19,10 @@ const ERRORS = {
 }
 const TIMEOUT_MS = 15_000
 const MAX_LINES = 30
-// Só aparecem as do que está no carrinho.
-const QUICK_NOTES = [
-  { station: 'bar', label: 'Bebidas', texts: ['Sem gelo', 'Sem açúcar', 'Gelo e limão'] },
-  { station: 'kitchen', label: 'Comidas', texts: ['Sem cebola', 'Pouco sal'] },
-]
+// Só aparecem com bebida no carrinho. Na comida, a única escolha pronta é o ponto da carne.
+const DRINK_NOTES = ['Sem gelo', 'Sem açúcar', 'Gelo', 'Limão']
 /** Marcar uma desmarca a outra. */
-const OPPOSITE: Record<string, string> = { 'Sem gelo': 'Gelo e limão', 'Gelo e limão': 'Sem gelo' }
+const OPPOSITE: Record<string, string> = { 'Sem gelo': 'Gelo', Gelo: 'Sem gelo' }
 
 /** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
 async function post(body: unknown): Promise<PlaceResult> {
@@ -73,15 +70,11 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
     saveCart(spotId, next)
   }, [spotId])
 
-  const notesFor = (lines: Cart['lines']) =>
-    QUICK_NOTES.filter(({ station }) => lines.some((l) => products.get(l.productId)?.station === station))
+  const hasDrink = (lines: Cart['lines']) => lines.some((l) => products.get(l.productId)?.station === 'bar')
 
   /** Tirou a última bebida, sai também o "Sem gelo". O que a pessoa escreveu fica. */
-  const noteFor = (lines: Cart['lines']) => {
-    const kept = notesFor(lines)
-    const orphans = QUICK_NOTES.filter((group) => !kept.includes(group)).flatMap((group) => group.texts)
-    return cart.note.split(', ').filter((part) => !orphans.includes(part)).join(', ')
-  }
+  const noteFor = (lines: Cart['lines']) =>
+    hasDrink(lines) ? cart.note : cart.note.split(', ').filter((part) => !DRINK_NOTES.includes(part)).join(', ')
 
   /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
   const edit = (lines: Cart['lines'], note = noteFor(lines)) => {
@@ -257,11 +250,11 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
                 )
               })}
             </ul>
-            {notesFor(cart.lines).map(({ label, texts }) => (
-              <div key={label} role="group" aria-label={label}>
-                <p aria-hidden="true" className="mb-2 font-semibold">{label}</p>
+            {hasDrink(cart.lines) && (
+              <div role="group" aria-label="Bebidas">
+                <p aria-hidden="true" className="mb-2 font-semibold">Bebidas</p>
                 <div className="flex flex-wrap gap-2">
-                  {texts.map((text) => {
+                  {DRINK_NOTES.map((text) => {
                     const on = cart.note.split(', ').includes(text)
                     return (
                       <button
@@ -274,7 +267,7 @@ export function Ordering({ spotId, sessionId, menu, closed, minimumCents, ordere
                   })}
                 </div>
               </div>
-            ))}
+            )}
             <label className="block font-semibold">
               Observação
               <textarea className="mt-1.5 w-full rounded-control border border-field p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />

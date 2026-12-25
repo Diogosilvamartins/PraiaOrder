@@ -75,9 +75,9 @@ describe('pedido mínimo e ponto da carne', () => {
     expect(DONENESS).toContain(DEFAULT_DONENESS)
     expect(await order(beef)).toEqual({ error: 'doneness' })
     expect(await order(beef, 1, 'Cru')).toEqual({ error: 'doneness' })
-    await order(beef, 1, 'Mal passado')
-    await order(water, 1, 'Mal passado')
+    await order(beef, 1, 'Mal passada')
+    await order(water, 1, 'Mal passada')
     const items = await root`select product_name, doneness from public.order_items where establishment_id = ${id}`
-    expect(Object.fromEntries(items.map((i) => [i.product_name, i.doneness]))).toEqual({ Picanha: 'Mal passado', Água: null })
+    expect(Object.fromEntries(items.map((i) => [i.product_name, i.doneness]))).toEqual({ Picanha: 'Mal passada', Água: null })
   })
 })

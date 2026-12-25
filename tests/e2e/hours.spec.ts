@@ -41,14 +41,14 @@ test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um'
   await customer.getByRole('button', { name: 'Adicionar Água' }).click()
   await expect(customer.getByText('Faltam R$ 15,00')).toBeVisible()
   await expect(customer.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled()
-  await customer.getByText('Mal passado').click()
+  await customer.getByText('Mal passada').click()
   await customer.getByRole('button', { name: 'Adicionar Picanha' }).click()
   await customer.getByRole('button', { name: 'Enviar pedido' }).click()
   await expect(customer.getByText('Pedido 1 recebido.')).toBeVisible()
 
   await page.goto(`/e/${place.id}/pedidos`)
   await page.getByRole('button', { name: 'Ver o pedido 1' }).click()
-  await expect(page.getByRole('dialog', { name: 'Pedido 1' })).toContainText('Ponto da carne: Mal passado')
+  await expect(page.getByRole('dialog', { name: 'Pedido 1' })).toContainText('Ponto da carne: Mal passada')
   expect(errors).toEqual([])
 
   await root`delete from public.opening_hours where establishment_id = ${place.id}`

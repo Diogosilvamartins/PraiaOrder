@@ -10,7 +10,7 @@ alter table public.order_items
 
 create function private.doneness_points() returns text[]
 language sql immutable set search_path = '' as $$
-  select array['Mal passado', 'Ao ponto para menos', 'Ao ponto', 'Ao ponto para mais', 'Bem passado']
+  select array['Mal passada', 'Ao ponto', 'Bem passada']
 $$;
 alter table public.products add column asks_doneness boolean not null default false;
 grant insert (asks_doneness), update (asks_doneness) on public.products to app_user;
