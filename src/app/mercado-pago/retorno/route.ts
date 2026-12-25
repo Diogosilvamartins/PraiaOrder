@@ -31,5 +31,5 @@ export async function GET(request: NextRequest) {
       console.error('Conexão com o Mercado Pago falhou', establishmentId, error instanceof Error ? error.message : '')
     }
   }
-  return back(`/e/${establishmentId}/configuracoes?m=${result}`)
+  return back(`/e/${establishmentId}/configuracoes?aba=pagamentos&m=${result}`)
 }

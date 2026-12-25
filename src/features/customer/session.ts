@@ -8,6 +8,7 @@ import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
 import { qrImage } from '@/features/qr-image'
 import type { NextOpening } from '@/features/settings/hours'
+import type { About } from '@/features/profile/about'
 import { identityInput } from './identity-input'
 
 export const COOKIE = 'praia_mesa'
@@ -16,7 +17,7 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 
 export type CustomerView = {
   sessionId: string; spotId: string; establishment: string; spot: string; identified: boolean
-  open: boolean; opens: NextOpening | null; minimumCents: number
+  open: boolean; opens: NextOpening | null; about: About
   menu: { id: string; name: string; products: {
     id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station
     options: { id: string; name: string; priceCents: number }[]
@@ -107,7 +108,7 @@ const orderInput = z.object({
   })).min(1).max(30),
 })
 
-export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' | 'closed' | 'minimum' | 'doneness' | 'identify' }
+export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' | 'closed' | 'doneness' | 'identify' }
 
 /** Repetir com a mesma `key` devolve o mesmo pedido. */
 export async function placeOrder(input: unknown): Promise<PlaceResult> {

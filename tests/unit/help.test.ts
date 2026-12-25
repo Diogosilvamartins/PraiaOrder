@@ -9,8 +9,8 @@ const ids = (role: Parameters<typeof helpFor>[0]) => helpFor(role).map((m) => m.
 describe('ajuda e treinamento', () => {
   it('mostra a cada perfil só o que ele usa, com a tela que ele pode abrir', () => {
     expect(ids('owner')).toEqual(HELP_MODULES.map((m) => m.id))
-    expect(ids('waiter')).toEqual(['atendimento', 'comandas'])
-    expect(ids('cashier')).toEqual(['comandas'])
+    expect(ids('waiter')).toEqual(['salao', 'atendimento', 'comandas'])
+    expect(ids('cashier')).toEqual(['salao', 'comandas'])
     expect(ids('kitchen')).toEqual(['preparo'])
     expect(helpFor('bar').map((m) => m.target.path)).toEqual(['pedidos'])
     expect(ids(null)).toEqual([])

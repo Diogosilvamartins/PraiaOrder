@@ -1,25 +1,31 @@
 'use server'
-import { redirect } from 'next/navigation'
-import { z } from 'zod'
 import { requireUser } from '@/auth/session'
 import { removeAccount } from '@/features/online-payment/account'
+import { saveImage, updateProfile } from '@/features/profile/profile'
 import { updateSettings } from '@/features/settings/update'
 import { WEEKDAYS } from '@/features/settings/hours'
 import { formAction } from '../page-context'
 
-export async function save(form: FormData) {
-  const user = await requireUser()
-  const establishmentId = String(form.get('establishmentId') ?? '')
-  const result = await updateSettings(user.id, {
-    establishmentId, enabled: form.get('enabled') === 'on', minutes: form.get('minutes'), servicePercent: form.get('servicePercent') ?? undefined,
-    minOrderEnabled: form.get('minOrderEnabled') === 'on', minOrder: form.get('minOrder') ?? undefined,
-    hoursEnabled: form.get('hoursEnabled') === 'on',
-    hours: WEEKDAYS.flatMap((_, weekday) => (form.has(`opens-${weekday}`) ? [{ weekday, opens: form.get(`opens-${weekday}`), closes: form.get(`closes-${weekday}`) }] : [])),
-  })
-  if (!z.uuid().safeParse(establishmentId).success) redirect('/')
-  redirect(`/e/${establishmentId}/configuracoes?m=${result}`)
+/** Identidade, endereço e chave Pix: a aba enviada diz quais campos mudam. */
+export async function saveProfile(form: FormData) {
+  await formAction(form, `configuracoes?aba=${encodeURIComponent(String(form.get('section')))}`, updateProfile)
+}
+
+export async function saveOperation(form: FormData) {
+  await formAction(form, 'configuracoes?aba=operacao', (userId, input) => updateSettings(userId, {
+    establishmentId: input.establishmentId, enabled: input.enabled === 'on', minutes: input.minutes, servicePercent: input.servicePercent,
+    acceptingOrders: input.acceptingOrders === 'on', prepMinutes: input.prepMinutes, hoursEnabled: input.hoursEnabled === 'on',
+    hours: WEEKDAYS.flatMap((_, weekday) => (`opens-${weekday}` in input ? [{ weekday, opens: input[`opens-${weekday}`], closes: input[`closes-${weekday}`] }] : [])),
+  }))
 }
 
 export async function disconnect(form: FormData) {
-  await formAction(form, 'configuracoes', (userId, input) => removeAccount(userId, input.establishmentId))
+  await formAction(form, 'configuracoes?aba=pagamentos', (userId, input) => removeAccount(userId, input.establishmentId))
+}
+
+/** Sem arquivo, remove. Devolve o resultado em vez de navegar: o que foi digitado nos outros campos fica. */
+export async function changeImage(form: FormData) {
+  const user = await requireUser()
+  const file = form.get('file')
+  return saveImage(user.id, String(form.get('establishmentId')), form.get('kind'), file instanceof Blob ? Buffer.from(await file.arrayBuffer()) : null)
 }

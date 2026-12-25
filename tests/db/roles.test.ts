@@ -5,7 +5,22 @@ import { affected, asUser, errorCode, member, newEstablishment, newUser, platfor
 const DENIED = '42501'
 
 describe('papéis', () => {
-  it.each(['manager', 'cashier', 'waiter', 'kitchen', 'bar'] as const)('%s não altera logins nem configurações', async (role) => {
+  it('o gerente cuida de quem está abaixo dele, e nunca do dono, de outro gerente ou de si mesmo', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner'), manager = await member(est, 'manager'), peer = await member(est, 'manager'), waiter = await member(est, 'waiter')
+    const setRole = (target: string, role: string) => sql`update public.memberships set role = ${role} where establishment_id = ${est} and user_id = ${target}`
+    expect(await affected(manager, setRole(waiter, 'cashier'))).toBe(1)
+    for (const role of ['manager', 'owner']) expect(await errorCode(asUser(manager, setRole(waiter, role)))).toBe(DENIED)
+    for (const target of [owner, peer, manager]) {
+      expect(await affected(manager, setRole(target, 'bar'))).toBe(0)
+      expect(await affected(manager, sql`delete from public.memberships where user_id = ${target}`)).toBe(0)
+    }
+    expect(await errorCode(asUser(manager, sql`select public.add_staff(${est}, ${await newUser()}, 'manager')`))).toBe(DENIED)
+    expect(await affected(manager, sql`update public.establishments set auto_approve_enabled = false where id = ${est}`)).toBe(0)
+    expect(await affected(manager, sql`delete from public.memberships where user_id = ${waiter}`)).toBe(1)
+  })
+
+  it.each(['cashier', 'waiter', 'kitchen', 'bar'] as const)('%s não altera logins nem configurações', async (role) => {
     const est = await newEstablishment()
     await member(est, 'owner')
     const user = await member(est, role)

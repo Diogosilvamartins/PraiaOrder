@@ -8,7 +8,7 @@ import { withUser } from '@/db/with-user'
 export type Establishment = {
   id: string; name: string; status: 'active' | 'suspended'
   auto_approve_enabled: boolean; auto_approve_minutes: number; service_percent: number
-  hours_enabled: boolean; min_order_enabled: boolean; min_order_cents: number; role: MemberRole | null
+  hours_enabled: boolean; accepting_orders: boolean; prep_minutes: number; queue_code: string; role: MemberRole | null
 }
 
 export async function myEstablishments(userId: string) {
@@ -28,7 +28,7 @@ export async function memberContext(userId: string, establishmentId: string): Pr
   if (!z.uuid().safeParse(establishmentId).success) notFound()
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select e.id, e.name, e.status, e.auto_approve_enabled, e.auto_approve_minutes, e.service_percent,
-      e.hours_enabled, e.min_order_enabled, e.min_order_cents, private.role_in(e.id) as role
+      e.hours_enabled, e.accepting_orders, e.prep_minutes, e.queue_code, private.role_in(e.id) as role
     from public.establishments e
     join public.memberships m on m.establishment_id = e.id and m.user_id = ${userId}
     where e.id = ${establishmentId}`))

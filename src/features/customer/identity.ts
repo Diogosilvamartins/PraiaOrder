@@ -9,6 +9,12 @@ export function parseWhatsapp(text: string): string | null {
   return /^[1-9][1-9]9\d{8}$/.test(local) ? `55${local}` : null
 }
 
+/** O WhatsApp de um estabelecimento também pode ser um telefone fixo. */
+export function parseBusinessPhone(text: string): string | null {
+  const local = text.replace(/\D/g, '').replace(/^0/, '').replace(/^55(?=\d{10}$)/, '')
+  return parseWhatsapp(text) ?? (/^[1-9][1-9][2-5]\d{7}$/.test(local) ? `55${local}` : null)
+}
+
 /** "(73) 99999-0000" para a equipe ler; de outro país, "+" e os dígitos. */
 export const formatWhatsapp = (digits: string) =>
-  digits.replace(/^55(\d{2})(\d{5})(\d{4})$/, '($1) $2-$3').replace(/^(\d+)$/, '+$1')
+  digits.replace(/^55(\d{2})(\d{4,5})(\d{4})$/, '($1) $2-$3').replace(/^(\d+)$/, '+$1')

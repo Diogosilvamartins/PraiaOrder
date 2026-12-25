@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { createStaff, createEstablishmentWithOwner, removeStaff, resetStaffPassword } from '@/features/team/accounts'
+import { changeStaffRole, createStaff, createEstablishmentWithOwner, removeStaff, resetStaffPassword } from '@/features/team/accounts'
 import { auth } from '@/auth/server'
 import { addMember, asUser, canLogin, member, newEstablishment, platformAdmin, root, uniqueName } from './helpers'
 
@@ -32,8 +32,8 @@ describe('contas da equipe', () => {
     await expect(auth().api.signUpEmail({ body: { email: `${username}@x.test`, name: username, password: PASS } })).rejects.toThrow()
     expect(await root`select 1 from auth."user" where email = ${`${username}@x.test`}`).toHaveLength(0)
   })
-  it.each(['manager', 'waiter'] as const)('%s não cria logins, e nenhuma conta sobra', async (role) => {
-    const actor = await member(a, role)
+  it('garçom não cria logins, e nenhuma conta sobra', async () => {
+    const actor = await member(a, 'waiter')
     const username = uniqueName()
     expect(await createStaff({ actorId: actor, establishmentId: a, username, password: PASS, role: 'bar' })).toEqual({ ok: false, error: 'forbidden' })
     expect(await canLogin(username, PASS)).toBe(false)
@@ -77,10 +77,30 @@ describe('contas da equipe', () => {
     expect(await removeStaff({ actorId: ownerA, establishmentId: a, userId: duplo })).toEqual({ ok: true })
     expect(await exists(duplo)).toBe(true)
   })
-  it('gerente não remove, e o dono não é removido pela tela', async () => {
-    const gerente = await member(a, 'manager')
+  it('o gerente cria, troca a senha e a função, e remove quem está abaixo dele; mais ninguém', async () => {
+    const manager = { actorId: await member(a, 'manager'), establishmentId: a }
+    const username = uniqueName()
+    const created = await createStaff({ ...manager, username, password: PASS, role: 'waiter' })
+    if (!created.ok) throw new Error(created.error)
+    const target = { ...manager, userId: created.userId }
+    expect(await resetStaffPassword({ ...target, password: 'outra-senha-456' })).toEqual({ ok: true })
+    expect(await changeStaffRole({ ...target, role: 'cashier' })).toEqual({ ok: true })
+    const no = { ok: false, error: 'forbidden' }
+    expect(await changeStaffRole({ ...target, role: 'manager' })).toEqual(no)
+    expect(await createStaff({ ...manager, username: uniqueName(), password: PASS, role: 'manager' })).toEqual(no)
+    for (const userId of [ownerA, await member(a, 'manager'), await member(b, 'waiter')]) {
+      expect(await resetStaffPassword({ ...manager, userId, password: 'invasao-12345' })).toEqual(no)
+      expect(await changeStaffRole({ ...manager, userId, role: 'bar' })).toEqual(no)
+      expect(await removeStaff({ ...manager, userId })).toEqual(no)
+    }
+    expect(await removeStaff(target)).toEqual({ ok: true })
+    expect(await exists(created.userId)).toBe(false)
+  })
+  it('caixa não remove, e o dono não é removido pela tela', async () => {
+    const caixa = await member(a, 'cashier')
     const id = await staff()
-    expect(await removeStaff({ actorId: gerente, establishmentId: a, userId: id })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await removeStaff({ actorId: caixa, establishmentId: a, userId: id })).toEqual({ ok: false, error: 'forbidden' })
+    expect(await exists(id)).toBe(true)
     expect(await removeStaff({ actorId: ownerA, establishmentId: a, userId: ownerA })).toEqual({ ok: false, error: 'forbidden' })
   })
 })

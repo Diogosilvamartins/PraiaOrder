@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation'
 import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
+import { CopyButton } from '@/components/copy-button'
 import { PanelPage } from '@/components/panel'
 import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Empty } from '@/components/ui'
 import { formatPrice } from '@/features/money'
+import { pixKey } from '@/features/profile/profile'
 import { listTabs, type Tab } from '@/features/service/staff'
 import { pageContext } from '../page-context'
 import { Pay } from './pay'
@@ -14,7 +16,7 @@ const METHOD = { cash: 'Dinheiro', card: 'Cartão', pix: 'Pix' }
 export default async function Tabs({ params }: { params: Promise<{ establishmentId: string }> }) {
   const { user, place } = await pageContext(params)
   if (!can(place.role, 'tabs.handle')) notFound()
-  const tabs = await listTabs(user.id, place.id)
+  const [tabs, key] = await Promise.all([listTabs(user.id, place.id), pixKey(user.id, place.id)])
   const open = tabs.filter((t) => t.status === 'open')
   const closed = tabs.filter((t) => t.status === 'closed')
   const undo = can(place.role, 'tabs.undo')
@@ -42,6 +44,12 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
 
   return (
     <PanelPage title="Comandas" subtitle="Uma por mesa, até a conta ser paga" actions={<RefreshButton>Atualizar</RefreshButton>}>
+      {key && open.length > 0 && (
+        <p className="card flex flex-wrap items-center justify-between gap-3">
+          <span className="min-w-0 break-all">Chave Pix para receber: <strong>{key}</strong></span>
+          <CopyButton text={key}>Copiar chave</CopyButton>
+        </p>
+      )}
       {open.length === 0 ? (
         <Empty title="Nenhuma comanda aberta"><p>A comanda abre sozinha no primeiro pedido de cada mesa.</p></Empty>
       ) : (

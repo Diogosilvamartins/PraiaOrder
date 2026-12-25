@@ -1,15 +1,15 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, newUser, root, signIn, unique } from './helpers'
+import { addStaff, newPlace, newUser, root, signIn, unique } from './helpers'
 
-test('o dono cria um login, o funcionário entra e não vê a equipe', async ({ page, browser }) => {
+test('o dono cria um login, o funcionário entra e não abre Usuários', async ({ page, browser }) => {
   const place = await newPlace()
   await signIn(page, place.user.username)
-  await page.goto(`/e/${place.id}/equipe`)
+  await page.goto(`/e/${place.id}/usuarios`)
   const waiter = unique('garcom')
-  await page.getByRole('button', { name: 'Novo login' }).click()
-  await page.getByLabel('Usuário').fill(waiter)
+  await page.getByRole('button', { name: 'Novo usuário' }).click()
+  await page.getByRole('textbox', { name: 'Usuário' }).fill(waiter)
   await page.getByLabel('Senha', { exact: true }).fill('senha-do-garcom-1')
-  await page.getByRole('button', { name: 'Criar login' }).click()
+  await page.getByRole('button', { name: 'Criar usuário' }).click()
   await expect(page.getByRole('status')).toHaveText('Salvo.')
   await expect(page.getByTestId(`member-${waiter}`)).toContainText('Garçom')
 
@@ -17,9 +17,9 @@ test('o dono cria um login, o funcionário entra e não vê a equipe', async ({ 
   await signIn(other, waiter, 'senha-do-garcom-1')
   await other.goto(`/e/${place.id}`)
   await expect(other.getByText('Seu perfil: Garçom')).toBeVisible()
-  expect((await other.goto(`/e/${place.id}/equipe`))!.status()).toBe(404)
+  expect((await other.goto(`/e/${place.id}/usuarios`))!.status()).toBe(404)
 
-  await page.getByTestId(`member-${waiter}`).getByText('Senha e remoção').click()
+  await page.getByTestId(`member-${waiter}`).getByText('Gerenciar').click()
   page.once('dialog', (d) => void d.accept())
   await page.getByTestId(`member-${waiter}`).getByRole('button', { name: 'Remover da equipe' }).click()
   await expect(page.getByTestId(`member-${waiter}`)).toHaveCount(0)
@@ -27,10 +27,25 @@ test('o dono cria um login, o funcionário entra e não vê a equipe', async ({ 
   await expect(other).toHaveURL(/\/entrar/)
 })
 
+test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; Configurações continua fechada', async ({ page }) => {
+  const place = await newPlace()
+  const [manager, waiter] = [await addStaff(place.id, 'manager'), await addStaff(place.id, 'waiter')]
+  await signIn(page, manager.username)
+  await page.goto(`/e/${place.id}/usuarios`)
+  await expect(page.getByTestId(`member-${place.user.username}`).getByRole('button')).toHaveCount(0)
+  await expect(page.getByTestId(`member-${manager.username}`).getByRole('button')).toHaveCount(0)
+  await page.getByTestId(`member-${waiter.username}`).getByText('Gerenciar').click()
+  await expect(page.getByLabel('Função').getByRole('option')).toHaveText(['Caixa', 'Garçom', 'Cozinha', 'Bar'])
+  await page.getByLabel('Função').selectOption('cashier')
+  await page.getByRole('button', { name: 'Trocar função' }).click()
+  await expect(page.getByTestId(`member-${waiter.username}`)).toContainText('Caixa')
+  expect((await page.goto(`/e/${place.id}/configuracoes`))!.status()).toBe(404)
+})
+
 test('quem é de outro estabelecimento recebe 404', async ({ page }) => {
   const [a, b] = [await newPlace(), await newPlace()]
   await signIn(page, a.user.username)
-  for (const path of ['', '/equipe', '/configuracoes']) {
+  for (const path of ['', '/usuarios', '/configuracoes']) {
     expect((await page.goto(`/e/${b.id}${path}`))!.status()).toBe(404)
   }
 })
@@ -38,14 +53,14 @@ test('quem é de outro estabelecimento recebe 404', async ({ page }) => {
 test('o dono desliga a aprovação automática e define o prazo', async ({ page }) => {
   const place = await newPlace()
   await signIn(page, place.user.username)
-  await page.goto(`/e/${place.id}/configuracoes`)
+  await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   const enabled = page.getByRole('switch', { name: 'Aprovar automaticamente' })
   const minutes = page.getByLabel('Prazo em minutos')
   const save = async () => {
     await page.getByRole('button', { name: 'Salvar' }).click()
     await expect(page.getByText('Alterações ainda não salvas.')).toHaveCount(0)
     await expect(page.getByRole('status')).toHaveText('Salvo.')
-    await page.goto(`/e/${place.id}/configuracoes`)
+    await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   }
   await expect(enabled).toBeChecked()
   await expect(minutes).toHaveValue('5')
@@ -70,10 +85,10 @@ test('o dono liga a taxa de serviço, digita a própria porcentagem e desliga', 
   const save = async () => {
     await page.getByRole('button', { name: 'Salvar' }).click()
     await expect(page.getByRole('status')).toHaveText('Salvo.')
-    await page.goto(`/e/${place.id}/configuracoes`)
+    await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   }
   await signIn(page, place.user.username)
-  await page.goto(`/e/${place.id}/configuracoes`)
+  await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   const fee = page.getByRole('switch', { name: 'Taxa de serviço' })
   await expect(fee).not.toBeChecked()
   const percent = page.getByLabel('Porcentagem da taxa')
@@ -107,5 +122,5 @@ test('o admin cria um estabelecimento com o login do dono e o suspende', async (
   await signIn(other, owner, 'senha-do-dono-123')
   await other.getByRole('link', { name: new RegExp(name) }).click()
   await expect(other.getByRole('status')).toContainText('suspenso')
-  await expect(other.getByRole('link', { name: 'Equipe' })).toHaveCount(0)
+  await expect(other.getByRole('link', { name: 'Usuários' })).toHaveCount(0)
 })

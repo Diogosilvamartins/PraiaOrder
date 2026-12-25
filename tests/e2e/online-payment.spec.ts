@@ -21,7 +21,7 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
       sent = new URL(response.headers().location)
       await route.fulfill({ status: 200, contentType: 'text/html', body: 'Mercado Pago', headers: { 'Set-Cookie': response.headers()['set-cookie'] } })
     })
-    await owner.goto(`/e/${place.id}/configuracoes`)
+    await owner.goto(`/e/${place.id}/configuracoes?aba=pagamentos`)
     await owner.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
     await expect(owner.getByText('Mercado Pago', { exact: true })).toBeVisible()
     expect(sent.origin).toBe('https://auth.mercadopago.com')
@@ -30,7 +30,7 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     // Resposta forjada, com outro state, não conecta nada.
     await owner.goto('/mercado-pago/retorno?code=falso&state=errado')
     expect(mp.grants.length).toBe(0)
-    await owner.goto(`/e/${place.id}/configuracoes`)
+    await owner.goto(`/e/${place.id}/configuracoes?aba=pagamentos`)
     await owner.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
     await expect(owner.getByText('Mercado Pago', { exact: true })).toBeVisible()
     await owner.goto(`/mercado-pago/retorno?code=abc&state=${sent.searchParams.get('state')}`)

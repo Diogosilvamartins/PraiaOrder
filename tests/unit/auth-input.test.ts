@@ -7,7 +7,7 @@ describe('safeNext', () => {
     expect(safeNext(v)).toBe('/')
   })
   it('mantém caminho interno', () => {
-    expect(safeNext('/e/1/equipe?x=1')).toBe('/e/1/equipe?x=1')
+    expect(safeNext('/e/1/usuarios?x=1')).toBe('/e/1/usuarios?x=1')
   })
 })
 

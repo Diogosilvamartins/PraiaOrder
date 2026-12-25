@@ -5,6 +5,9 @@ import { useState } from 'react'
 import { Icon, type IconName } from './icons'
 import { PalettePicker } from './palette-picker'
 
+/** Subpáginas, como Mesas > Lista de espera, também marcam o item. O Início (`/e/<id>`) só na própria página. */
+const isCurrent = (path: string, href: string) => path === href || (href.split('/').length > 3 && path.startsWith(`${href}/`))
+
 export type NavItem = { href: string; label: string; icon: IconName; short?: boolean }
 
 const row = 'flex min-h-12 w-full items-center gap-4 rounded-control px-4 text-left font-medium transition duration-150 focus-visible:outline-white active:scale-[0.98]'
@@ -49,8 +52,8 @@ export function Sidebar({ subtitle, items, logout }: { subtitle: string; items: 
           {items.map((item) => (
             <Link
               key={item.href} href={item.href} onClick={() => setOpenedAt(null)}
-              aria-current={path === item.href ? 'page' : undefined}
-              className={`${row} ${path === item.href ? 'bg-white/15 text-white shadow-card' : 'text-brand-soft hover:bg-white/10'}`}
+              aria-current={isCurrent(path, item.href) ? 'page' : undefined}
+              className={`${row} ${isCurrent(path, item.href) ? 'bg-white/15 text-white shadow-card' : 'text-brand-soft hover:bg-white/10'}`}
             >
               <Icon name={item.icon} />{item.label}<Loading />
             </Link>
@@ -65,10 +68,10 @@ export function Sidebar({ subtitle, items, logout }: { subtitle: string; items: 
         <nav aria-label="Atalhos" className="pb-safe fixed inset-x-0 bottom-0 z-10 grid auto-cols-fr grid-flow-col border-t border-line bg-white shadow-raised lg:hidden print:hidden">
           {shortcuts.map((item) => (
             <Link
-              key={item.href} href={item.href} aria-current={path === item.href ? 'page' : undefined}
-              className={`flex min-h-16 flex-col items-center justify-center text-sm font-semibold ${path === item.href ? 'text-brand' : 'text-muted'}`}
+              key={item.href} href={item.href} aria-current={isCurrent(path, item.href) ? 'page' : undefined}
+              className={`flex min-h-16 flex-col items-center justify-center text-sm font-semibold ${isCurrent(path, item.href) ? 'text-brand' : 'text-muted'}`}
             >
-              <span className={`rounded-full px-4 py-0.5 ${path === item.href ? 'bg-brand-soft' : ''}`}><Icon name={item.icon} /></span>
+              <span className={`rounded-full px-4 py-0.5 ${isCurrent(path, item.href) ? 'bg-brand-soft' : ''}`}><Icon name={item.icon} /></span>
               {item.label}
             </Link>
           ))}

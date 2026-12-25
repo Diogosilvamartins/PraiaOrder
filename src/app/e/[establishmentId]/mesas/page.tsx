@@ -1,88 +1,36 @@
+import Link from 'next/link'
+import { can } from '@/auth/permissions'
 import { PanelPage } from '@/components/panel'
-import { Sheet } from '@/components/sheet'
-import { Badge, Button, Empty, Field, Notice } from '@/components/ui'
-import { env } from '@/env'
-import { MESSAGES } from '@/features/messages'
-import { qrImage } from '@/features/qr-image'
-import { sectors, spotName } from '@/features/spots/manage'
+import { Empty } from '@/components/ui'
+import { floorMap, waitlist } from '@/features/floor/floor'
+import { people } from '@/features/floor/types'
 import { pageContext } from '../page-context'
-import { StaffForm } from '../staff-form'
-import { change } from './actions'
+import { FloorMap } from './floor-map'
+import { FloorNav } from './floor-nav'
 
-export default async function Spots({ params, searchParams }: {
-  params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string }>
-}) {
-  const { user, place } = await pageContext(params, 'spots.manage')
-  const list = await sectors(user.id, place.id)
-  const { m } = await searchParams
-  const form = { action: change, establishmentId: place.id }
-  // O SVG vai como data: URL, permitido pela CSP, sem injetar HTML.
-  const qr = async (token: string) => {
-    const url = new URL(`/q/${token}`, env().APP_URL).href
-    return { url, image: await qrImage(url) }
-  }
-  const withQr = await Promise.all(list.map(async (sector) => ({
-    ...sector, spots: await Promise.all(sector.spots.map(async (spot) => ({ ...spot, qr: await qr(spot.qr_token) }))),
-  })))
-
+export default async function Floor({ params }: { params: Promise<{ establishmentId: string }> }) {
+  const { user, place } = await pageContext(params, 'floor.work')
+  const [sectors, entries] = await Promise.all([floorMap(user.id, place.id), waitlist(user.id, place.id)])
+  const waiting = entries.filter((e) => e.status === 'waiting')
+  const next = waiting[0]
   return (
-    <PanelPage
-      title="Mesas" subtitle="Cada mesa tem um QR. Para imprimir, use o imprimir do navegador."
-      actions={
-        <Sheet trigger="Novo setor" title="Novo setor" variant="primary">
-          <StaffForm {...form} intent="add-sector" className="card space-y-3">
-            <Field label="Nome do setor" name="name" maxLength={60} placeholder="Areia" required />
-            <Button>Criar setor</Button>
-          </StaffForm>
-        </Sheet>
-      }
-    >
-      <Notice message={m ? MESSAGES[m] : undefined} good={m === 'ok'} />
-      {withQr.length === 0 && <Empty title="Nenhum setor ainda"><p>Crie um setor, como “Areia” ou “Deck”, e depois as mesas dele.</p></Empty>}
-
-      {withQr.map((sector) => (
-        <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
-            <h2 className="text-2xl font-bold">{sector.name}</h2>
-            <div className="flex flex-wrap gap-3">
-              <StaffForm {...form} intent="add-next">
-                <input type="hidden" name="sectorId" value={sector.id} />
-                <Button variant="secondary" aria-label={`Mais uma mesa em ${sector.name}`}>+ Mesa</Button>
-              </StaffForm>
-              <Sheet trigger="Outro número" title={`Nova mesa em ${sector.name}`}>
-                <StaffForm {...form} intent="add-spot" className="card space-y-3">
-                  <input type="hidden" name="sectorId" value={sector.id} />
-                  <Field label="Número" name="label" maxLength={20} required />
-                  <Button>Criar mesa</Button>
-                </StaffForm>
-              </Sheet>
-              <StaffForm {...form} intent="delete-sector" id={sector.id} confirm={`Apagar ${sector.name} e as mesas dele?`}>
-                <Button variant="danger">Apagar setor</Button>
-              </StaffForm>
-            </div>
-          </div>
-          <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-            {sector.spots.map((spot) => (
-              <li key={spot.id} data-testid={`spot-${spot.label}`} className="card break-inside-avoid space-y-3 text-center">
-                <p className="font-display text-2xl font-bold">{spotName(spot)}</p>
-                <p className="text-muted">{place.name}, {sector.name}</p>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img className="mx-auto w-52 rounded-control border border-line bg-white p-1" src={spot.qr.image} alt={`QR de ${spotName(spot)}`} />
-                <p className="font-semibold">Aponte a câmera para pedir</p>
-                <a className="block text-sm break-all text-brand underline print:hidden" href={spot.qr.url}>{spot.qr.url}</a>
-                <p className="print:hidden">{spot.active ? <Badge tone="good">Ativo</Badge> : <Badge tone="warn">Desativado</Badge>}</p>
-                <div className="print:hidden">
-                  <Sheet trigger="Opções" title={spotName(spot)} full>
-                    <StaffForm {...form} intent="toggle-spot" id={spot.id}><Button variant="secondary">{spot.active ? 'Desativar' : 'Reativar'}</Button></StaffForm>
-                    <StaffForm {...form} intent="rotate-qr" id={spot.id} confirm="O QR impresso deixa de valer. Gerar outro?"><Button variant="secondary">Gerar QR novo</Button></StaffForm>
-                    <StaffForm {...form} intent="delete-spot" id={spot.id} confirm={`Apagar ${spotName(spot)}?`}><Button variant="danger">Apagar</Button></StaffForm>
-                  </Sheet>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+    <PanelPage title="Mesas">
+      <FloorNav place={place} current="map" waiting={waiting.length} />
+      {next && (
+        <Link href={`/e/${place.id}/mesas/espera`} className="card card-link flex items-center justify-between gap-3 p-4! text-base">
+          <span><strong>{waiting.length} {waiting.length === 1 ? 'grupo esperando' : 'grupos esperando'}.</strong> Próximo: {next.name}, {people(next.party)}, há {next.minutes} min.</span>
+          <span className="shrink-0 font-bold text-brand underline">Ver a fila</span>
+        </Link>
+      )}
+      {sectors.some((s) => s.spots.length > 0)
+        ? <FloorMap establishmentId={place.id} sectors={sectors} waiting={waiting} />
+        : (
+          <Empty title="Nenhuma mesa ainda">
+            {can(place.role, 'spots.manage')
+              ? <p>Crie os setores e as mesas em <Link className="font-bold text-brand underline" href={`/e/${place.id}/mesas/qr`}>Setores e QR</Link>.</p>
+              : <p>O dono ou o gerente cria as mesas.</p>}
+          </Empty>
+        )}
     </PanelPage>
   )
 }

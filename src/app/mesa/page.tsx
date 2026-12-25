@@ -1,4 +1,6 @@
+import { EstablishmentHeader } from '@/components/establishment-header'
 import { RefreshButton } from '@/components/refresh-button'
+import { Contact } from '@/components/contact'
 import { Badge, Notice, Page } from '@/components/ui'
 import { customerFeed, customerTab, customerView, justPaid } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
@@ -30,10 +32,8 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
   }
   return (
     <main className="mx-auto max-w-5xl space-y-6 p-4 pb-32 md:p-6 md:pb-32">
-      <header className="rounded-card bg-linear-to-br from-brand-deep to-brand p-6 text-white shadow-raised">
-        <h1 className="font-display text-3xl font-bold">{view.establishment}</h1>
-        <p className="mt-1 text-xl font-semibold text-brand-soft">{view.spot}</p>
-      </header>
+      <EstablishmentHeader about={view.about}><p className="mt-1 text-xl font-semibold text-brand-soft">{view.spot}</p></EstablishmentHeader>
+      {view.open && view.about.prepMinutes > 0 && <p className="font-semibold">Tempo médio de preparo: {view.about.prepMinutes} minutos.</p>}
       {!view.open && <Notice message={`Fechado para pedidos agora.${view.opens ? ` Abre ${openingLabel(view.opens)}.` : ''}`} />}
       <Waiter calling={feed?.calling ?? false} />
       {view.orders.length > 0 && (
@@ -61,9 +61,9 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
         : (
           <Ordering
             spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} closed={!view.open}
-            minimumCents={view.minimumCents} orderedCents={tab?.subtotal ?? 0}
           />
         )}
+      <Contact about={view.about} />
     </main>
   )
 }

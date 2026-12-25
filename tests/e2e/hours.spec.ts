@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { newPlace, openTable, root, signIn } from './helpers'
 
-test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um', async ({ page, browser }) => {
+test('o dono liga horário e ponto da carne, e o cliente sente cada um', async ({ page, browser }) => {
   test.setTimeout(60_000)
   const errors: string[] = []
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
@@ -19,7 +19,7 @@ test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um'
   await beef.getByRole('button', { name: 'Salvar produto' }).click()
   await expect(beef.getByText('Pergunta o ponto')).toBeAttached()
 
-  await page.goto(`/e/${place.id}/configuracoes`)
+  await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
   await page.getByText('Horário de funcionamento').click()
   // Cabe na largura de um celular pequeno.
   await page.setViewportSize({ width: 360, height: 740 })
@@ -28,8 +28,7 @@ test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um'
   await page.getByLabel('Segunda, fecha').fill('00:00')
   await page.getByRole('button', { name: 'Usar o horário de segunda todos os dias' }).click()
   await expect(page.getByLabel('Domingo, fecha')).toHaveValue('00:00')
-  await page.getByText('Pedido mínimo').click()
-  await page.getByLabel('Valor mínimo da mesa').fill('20,00')
+  await expect(page.getByText(/mínimo/i)).toHaveCount(0)
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(page.getByRole('status')).toHaveText('Salvo.')
   const [hours] = await root`select count(*)::int as n from public.opening_hours where establishment_id = ${place.id}`
@@ -39,8 +38,6 @@ test('o dono liga horário, mínimo e ponto da carne, e o cliente sente cada um'
   const customer = await (await browser.newContext()).newPage()
   await openTable(customer, `/q/${spot.qr_token}`)
   await customer.getByRole('button', { name: 'Adicionar Água' }).click()
-  await expect(customer.getByText('Faltam R$ 15,00')).toBeVisible()
-  await expect(customer.getByRole('button', { name: 'Enviar pedido' })).toBeDisabled()
   await customer.getByText('Mal passada').click()
   await customer.getByRole('button', { name: 'Adicionar Picanha' }).click()
   await customer.getByRole('button', { name: 'Enviar pedido' }).click()
