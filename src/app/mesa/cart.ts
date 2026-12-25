@@ -1,8 +1,8 @@
 /** O carrinho vive no aparelho: sobrevive a recarregar a página e a ficar sem sinal. */
 export type Line = { id: string; productId: string; optionIds: string[]; quantity: number }
-export type Cart = { lines: Line[]; note: string; /** Definida enquanto há um envio sem resposta. */ sendKey: string | null }
+export type Cart = { lines: Line[]; note: string; /** Definidas enquanto há um envio sem resposta. */ sendKey: string | null; sentBy: string | null }
 
-export const EMPTY: Cart = { lines: [], note: '', sendKey: null }
+export const EMPTY: Cart = { lines: [], note: '', sendKey: null, sentBy: null }
 const key = (spotId: string) => `praia:carrinho:${spotId}`
 
 export function loadCart(spotId: string): Cart {

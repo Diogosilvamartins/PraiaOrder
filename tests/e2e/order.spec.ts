@@ -48,7 +48,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
 
   // O pedido chega ao servidor, mas a resposta se perde no caminho.
   let lost = true
-  await customer.route('**/mesa', async (route) => {
+  await customer.route('**/mesa/pedido', async (route) => {
     if (route.request().method() !== 'POST' || !lost) return route.continue()
     lost = false
     await route.fetch()
@@ -72,4 +72,36 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
 test('QR que não vale avisa o cliente, sem pedir login', async ({ page }) => {
   await page.goto(`/q/${'0'.repeat(64)}`)
   await expect(page.getByRole('heading', { name: 'Leia o QR de novo' })).toBeVisible()
+})
+
+test('envio preso não trava a nova tentativa, o carrinho fica travado e item em falta é apontado', async ({ page }) => {
+  test.setTimeout(60_000)
+  const place = await newPlace()
+  const [category] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'Bebidas') returning id`
+  await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${category.id}, 'Suco', 900), (${place.id}, ${category.id}, 'Mate', 600)`
+  const [sector] = await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia') returning id`
+  const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '3') returning qr_token`
+  await page.goto(`/q/${spot.qr_token}`)
+  await page.getByRole('button', { name: 'Adicionar Suco' }).click()
+  await page.getByRole('button', { name: 'Adicionar Suco' }).click()
+  await expect(page.getByText('2x Suco')).toBeVisible()
+
+  let hold = true
+  await page.route('**/mesa/pedido', (route) => {
+    if (!hold) return route.continue()
+    hold = false // o primeiro envio nunca recebe resposta
+  })
+  await page.getByRole('button', { name: 'Enviar pedido' }).click()
+  await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible({ timeout: 25_000 })
+  await expect(page.getByRole('button', { name: 'Mais um Suco' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Adicionar Mate' })).toBeDisabled()
+  await root`update public.products set available = false where establishment_id = ${place.id} and name = 'Suco'`
+  await page.getByRole('button', { name: 'Tentar de novo' }).click()
+  await expect(page.getByText('Um item saiu do cardápio')).toBeVisible()
+  await expect(page.getByText('2x Item indisponível')).toBeVisible()
+  await page.getByRole('button', { name: 'Tirar um Item indisponível' }).click()
+  await page.getByRole('button', { name: 'Tirar um Item indisponível' }).click()
+  await page.getByRole('button', { name: 'Adicionar Mate' }).click()
+  await page.getByRole('button', { name: 'Enviar pedido' }).click()
+  await expect(page.getByText('Pedido 1 recebido.')).toBeVisible()
 })

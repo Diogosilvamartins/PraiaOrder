@@ -6,7 +6,7 @@ import { COOKIE, newToken, openSession } from '@/features/customer/session'
 export async function GET(_: NextRequest, { params }: { params: Promise<{ token: string }> }) {
   const token = newToken()
   const result = await openSession((await params).token, token)
-  const response = NextResponse.redirect(new URL(result ? '/mesa' : '/mesa?qr=invalido', env().APP_URL), 303)
+  const response = NextResponse.redirect(new URL(!result ? '/mesa?qr=invalido' : result === 'busy' ? '/mesa?qr=ocupado' : '/mesa', env().APP_URL), 303)
   response.headers.set('Cache-Control', 'no-store')
   if (result === 'new') {
     response.cookies.set(COOKIE, token, {

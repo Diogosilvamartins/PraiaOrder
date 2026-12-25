@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { buildCsp } from './security-headers'
 
 // O cliente não tem conta: o QR e a mesa têm a própria sessão, conferida no banco.
-const isPublic = (path: string) => path === '/entrar' || path === '/mesa' || path.startsWith('/q/')
+const isPublic = (path: string) => path === '/entrar' || path === '/mesa' || path === '/mesa/pedido' || path.startsWith('/q/')
 
 /** Aplica a CSP e manda quem não tem cookie para o login. A sessão é conferida por `requireUser()`. */
 export function middleware(request: NextRequest) {

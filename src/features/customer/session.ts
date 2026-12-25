@@ -10,7 +10,7 @@ export const newToken = () => randomBytes(32).toString('base64url')
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex')
 
 export type CustomerView = {
-  spotId: string; establishment: string; spot: string
+  sessionId: string; spotId: string; establishment: string; spot: string
   menu: { id: string; name: string; products: {
     id: string; name: string; description: string; priceCents: number
     options: { id: string; name: string; priceCents: number }[]
@@ -23,12 +23,12 @@ const currentHash = async () => {
   return token ? hashToken(token) : null
 }
 
-/** 'new' pede um cookie novo, 'kept' mantém o atual, null é QR que não vale. */
-export async function openSession(qr: string, token: string): Promise<'new' | 'kept' | null> {
+/** 'new' pede um cookie novo, 'kept' mantém o atual, 'busy' é o freio de sessões, null é QR que não vale. */
+export async function openSession(qr: string, token: string): Promise<'new' | 'kept' | 'busy' | null> {
   if (!/^[0-9a-f]{64}$/.test(qr)) return null
   const [row] = await getDb().execute(sql`
     select private.open_customer_session(${qr}, ${hashToken(token)}, ${await currentHash()}) as result`)
-  return row.result as 'new' | 'kept' | null
+  return row.result as 'new' | 'kept' | 'busy' | null
 }
 
 export async function customerView(): Promise<CustomerView | null> {

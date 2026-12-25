@@ -198,7 +198,7 @@ begin
   -- Freio contra quem fotografa o QR e abre sessões sem parar.
   if (select count(*) from public.customer_sessions c
       where c.spot_id = s.id and c.created_at > now() - interval '1 hour') >= 60 then
-    return null;
+    return 'busy';
   end if;
   insert into public.customer_sessions (establishment_id, spot_id, token_hash) values (s.establishment_id, s.id, hash);
   return 'new';
@@ -207,7 +207,7 @@ end $$;
 create function private.customer_view(hash text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'spotId', v.spot_id, 'establishment', v.establishment_name, 'spot', v.spot_name,
+    'sessionId', v.session_id, 'spotId', v.spot_id, 'establishment', v.establishment_name, 'spot', v.spot_name,
     'menu', coalesce((select jsonb_agg(jsonb_build_object('id', c.id, 'name', c.name, 'products', (
         select jsonb_agg(jsonb_build_object(
           'id', p.id, 'name', p.name, 'description', p.description, 'priceCents', p.price_cents,
@@ -237,7 +237,11 @@ begin
   perform pg_advisory_xact_lock(hashtextextended(v.session_id::text, 0));
   select o.number into new_number from public.orders o where o.session_id = v.session_id and o.idempotency_key = key;
   if found then return jsonb_build_object('number', new_number); end if;
-  if (select count(*) from public.orders o where o.session_id = v.session_id and o.created_at > now() - interval '5 minutes') >= 5 then
+  -- Por local também: abrir sessões novas com o mesmo QR não aumenta o limite.
+  perform pg_advisory_xact_lock(hashtextextended(v.spot_id::text, 1));
+  if (select count(*) from public.orders o where o.session_id = v.session_id and o.created_at > now() - interval '5 minutes') >= 5
+    or (select count(*) from public.orders o join public.customer_sessions c on c.id = o.session_id
+        where c.spot_id = v.spot_id and o.created_at > now() - interval '5 minutes') >= 10 then
     return jsonb_build_object('error', 'too_many');
   end if;
   if jsonb_typeof(items) is distinct from 'array' or jsonb_array_length(items) not between 1 and 30 then

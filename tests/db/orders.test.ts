@@ -25,7 +25,7 @@ const call = async (query: ReturnType<typeof sql>) => (await getDb().execute(que
 const open = async (qr: string) => {
   const hash = randomUUID()
   const ok = await call(sql`select private.open_customer_session(${qr}, ${hash}, ${null}) as r`)
-  return ok ? hash : null
+  return ok === 'new' ? hash : null
 }
 const view = async (hash: string) => (await call(sql`select private.customer_view(${hash}) as r`)) as
   { spot: string; menu: { products: { id: string }[] }[]; orders: { number: number; totalCents: number }[] } | null
@@ -112,7 +112,7 @@ describe('sessão do cliente', () => {
   it('limita sessões novas por local', async () => {
     const c = await makePlace()
     for (let i = 0; i < 60; i++) expect(await open(c.qr)).not.toBeNull()
-    expect(await open(c.qr)).toBeNull()
+    expect(await call(sql`select private.open_customer_session(${c.qr}, ${randomUUID()}, ${null}) as r`)).toBe('busy')
   })
 })
 
@@ -151,5 +151,12 @@ describe('pedido', () => {
     for (let i = 1; i <= 5; i++) expect(await order(hash, items)).toEqual({ number: i })
     expect(await order(hash, items)).toEqual({ error: 'too_many' })
     expect((await view((await open(c.qr))!))!.orders).toEqual([])
+  })
+  it('limita os pedidos do local mesmo com várias sessões', async () => {
+    const c = await makePlace()
+    const items = [{ productId: c.product, quantity: 1, optionIds: [] }]
+    const hashes = [(await open(c.qr))!, (await open(c.qr))!, (await open(c.qr))!]
+    for (let i = 0; i < 10; i++) expect(await order(hashes[i % 2], items)).toHaveProperty('number')
+    expect(await order(hashes[2], items)).toEqual({ error: 'too_many' })
   })
 })

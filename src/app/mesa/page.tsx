@@ -7,7 +7,11 @@ import { Refresh } from './refresh'
 
 export default async function Table({ searchParams }: { searchParams: Promise<{ qr?: string }> }) {
   const view = await customerView()
-  if ((await searchParams).qr || !view) {
+  const { qr } = await searchParams
+  if (qr === 'ocupado') {
+    return <Page title="Muita gente agora"><p>Este local recebeu muitos acessos seguidos. Chame o garçom.</p></Page>
+  }
+  if (qr || !view) {
     return (
       <Page title="Leia o QR de novo">
         <p>Aponte a câmera para o código da sua mesa ou guarda-sol. Se não funcionar, chame o garçom.</p>
@@ -34,7 +38,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
       )}
       {view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
-        : <Ordering spotId={view.spotId} menu={view.menu} />}
+        : <Ordering spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} />}
     </Page>
   )
 }

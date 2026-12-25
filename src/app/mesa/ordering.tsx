@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Notice } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { send } from './actions'
 import { EMPTY, loadCart, saveCart, type Cart } from './cart'
 
 const ERRORS = {
@@ -14,8 +13,18 @@ const ERRORS = {
   too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
 }
 const TIMEOUT_MS = 15_000
+const MAX_LINES = 30
 
-export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView['menu'] }) {
+/** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
+async function post(body: unknown): Promise<PlaceResult> {
+  const response = await fetch('/mesa/pedido', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(TIMEOUT_MS),
+  })
+  if (!response.ok) throw new Error(`http ${response.status}`)
+  return response.json()
+}
+
+export function Ordering({ spotId, sessionId, menu }: { spotId: string; sessionId: string; menu: CustomerView['menu'] }) {
   const router = useRouter()
   const [cart, setCart] = useState<Cart>(EMPTY)
   const [loaded, setLoaded] = useState(false)
@@ -28,45 +37,52 @@ export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView[
     // O localStorage só existe no navegador, por isso o carrinho entra depois da primeira pintura.
     /* eslint-disable react-hooks/set-state-in-effect -- roda uma vez por mesa; no servidor não há carrinho */
     const saved = loadCart(spotId)
-    setCart(saved)
-    if (saved.sendKey) setStatus('failed')
+    if (saved.sendKey && saved.sentBy !== sessionId) {
+      // A chave só vale na sessão em que foi enviada: repetir aqui poderia criar um segundo pedido.
+      const released = { ...saved, sendKey: null, sentBy: null }
+      saveCart(spotId, released)
+      setCart(released)
+      setMessage('Não sabemos se o último envio chegou. Confira com o garçom antes de enviar de novo.')
+    } else {
+      setCart(saved)
+      if (saved.sendKey) setStatus('failed')
+    }
     setLoaded(true)
     /* eslint-enable react-hooks/set-state-in-effect */
-  }, [spotId])
+  }, [spotId, sessionId])
 
   const update = useCallback((next: Cart) => {
     setCart(next)
     saveCart(spotId, next)
   }, [spotId])
 
-  /** Qualquer mudança no carrinho vira um pedido novo, com chave nova. */
+  /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
   const edit = (lines: Cart['lines'], note = cart.note) => {
     setStatus('idle')
     setMessage(undefined)
-    update({ lines, note, sendKey: null })
+    update({ lines, note, sendKey: null, sentBy: null })
   }
 
   const submit = useCallback(async (current: Cart) => {
     if (busy.current || !current.lines.length) return
     busy.current = true
     const sendKey = current.sendKey ?? crypto.randomUUID()
-    update({ ...current, sendKey })
+    update({ ...current, sendKey, sentBy: sessionId })
     setStatus('sending')
     setMessage(undefined)
     try {
-      const result = await Promise.race<PlaceResult>([
-        send({ key: sendKey, note: current.note, items: current.lines.map(({ productId, quantity, optionIds }) => ({ productId, quantity, optionIds })) }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), TIMEOUT_MS)),
-      ])
+      const result = await post({ key: sendKey, note: current.note, items: current.lines.map(({ productId, quantity, optionIds }) => ({ productId, quantity, optionIds })) })
       if ('number' in result) {
         update(EMPTY)
         setStatus('idle')
         setMessage(`Pedido ${result.number} recebido.`)
         router.refresh()
       } else {
-        update({ ...current, sendKey: null })
+        // Com a sessão encerrada, a chave fica: a próxima leitura do QR avisa que o envio é incerto.
+        update(result.error === 'session' ? { ...current, sendKey } : { ...current, sendKey: null, sentBy: null })
         setStatus('idle')
         setMessage(ERRORS[result.error])
+        if (result.error === 'unavailable_item') router.refresh()
       }
     } catch {
       // Sem resposta não dá para saber se chegou. A mesma chave torna a repetição segura.
@@ -74,7 +90,7 @@ export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView[
     } finally {
       busy.current = false
     }
-  }, [router, update])
+  }, [router, update, sessionId])
 
   useEffect(() => {
     if (status !== 'failed') return
@@ -88,7 +104,15 @@ export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView[
     return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
   }
   const total = cart.lines.reduce((t, line) => t + unit(line) * line.quantity, 0)
-  const locked = status === 'sending'
+  // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
+  const locked = status !== 'idle'
+
+  const add = (productId: string, optionIds: string[]) => {
+    const same = cart.lines.find((l) => l.productId === productId && [...l.optionIds].sort().join() === [...optionIds].sort().join())
+    if (same) return edit(cart.lines.map((l) => (l === same ? { ...l, quantity: Math.min(20, l.quantity + 1) } : l)))
+    if (cart.lines.length >= MAX_LINES) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
+    edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, quantity: 1 }])
+  }
 
   return (
     <>
@@ -103,7 +127,7 @@ export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView[
                   onSubmit={(event) => {
                     event.preventDefault()
                     const optionIds = new FormData(event.currentTarget).getAll('option').map(String)
-                    edit([...cart.lines, { id: crypto.randomUUID(), productId: product.id, optionIds, quantity: 1 }])
+                    add(product.id, optionIds)
                     event.currentTarget.reset()
                   }}
                 >
@@ -157,7 +181,7 @@ export function Ordering({ spotId, menu }: { spotId: string; menu: CustomerView[
               {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
               {status === 'idle' && 'Salvo neste aparelho. Ainda não enviado.'}
             </p>
-            <Button type="button" disabled={locked} onClick={() => void submit(cart)}>
+            <Button type="button" disabled={status === 'sending'} onClick={() => void submit(cart)}>
               {status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
             </Button>
           </>
