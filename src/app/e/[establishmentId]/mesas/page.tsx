@@ -1,9 +1,9 @@
-import QRCode from 'qrcode'
 import { PanelPage } from '@/components/panel'
 import { Sheet } from '@/components/sheet'
 import { Badge, Button, Empty, Field, Notice } from '@/components/ui'
 import { env } from '@/env'
 import { MESSAGES } from '@/features/messages'
+import { qrImage } from '@/features/qr-image'
 import { sectors, spotName } from '@/features/spots/manage'
 import { pageContext } from '../page-context'
 import { StaffForm } from '../staff-form'
@@ -19,8 +19,7 @@ export default async function Spots({ params, searchParams }: {
   // O SVG vai como data: URL, permitido pela CSP, sem injetar HTML.
   const qr = async (token: string) => {
     const url = new URL(`/q/${token}`, env().APP_URL).href
-    const svg = await QRCode.toString(url, { type: 'svg', margin: 2, errorCorrectionLevel: 'M' })
-    return { url, image: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` }
+    return { url, image: await qrImage(url) }
   }
   const withQr = await Promise.all(list.map(async (sector) => ({
     ...sector, spots: await Promise.all(sector.spots.map(async (spot) => ({ ...spot, qr: await qr(spot.qr_token) }))),

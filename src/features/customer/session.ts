@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { getDb } from '@/db/client'
 import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
+import { qrImage } from '@/features/qr-image'
 import type { NextOpening } from '@/features/settings/hours'
 import { identityInput } from './identity-input'
 
@@ -61,13 +62,15 @@ export async function customerView(): Promise<CustomerView | null> {
 }
 
 export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
-  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string } | { kind: 'card'; url: string })) | null }
+  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card'; url: string })) | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()
   if (!hash) return null
   const [row] = await getDb().execute(sql`select private.customer_tab(${hash}) as tab`)
-  return row.tab as CustomerTab | null
+  const tab = row.tab as CustomerTab | null
+  if (tab?.charge?.kind === 'pix') tab.charge.qr = await qrImage(tab.charge.code)
+  return tab
 }
 
 /** A sessão acabou porque a conta foi paga, e não por tempo. */

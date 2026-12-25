@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 
-export type FakeOrder = { id: string; external_reference: string; total_amount: string; status: string; status_detail: string; authorization?: string; config?: { payment_method: unknown } }
+export type FakeOrder = { id: string; external_reference: string; total_amount: string; status: string; status_detail: string; authorization?: string; payer?: { email: string }; config?: { payment_method: unknown } }
 
 /** Imita só o que o app usa do Mercado Pago, na porta de MP_API_URL do ambiente de teste. */
 export async function fakeMercadoPago() {
@@ -26,7 +26,7 @@ export async function fakeMercadoPago() {
       }
       const order = {
         id: `ORD${Date.now()}${orders.length}`, external_reference: body.external_reference, total_amount: body.total_amount,
-        status: 'action_required', status_detail: 'waiting_transfer', authorization: request.headers.authorization,
+        status: 'action_required', status_detail: 'waiting_transfer', authorization: request.headers.authorization, payer: body.payer,
       }
       orders.push(order)
       if (body.processing_mode === 'manual') {

@@ -61,18 +61,21 @@ export const renew = (refreshToken: string) => token({ grant_type: 'refresh_toke
 
 const amount = (cents: number) => (cents / 100).toFixed(2)
 
+// O Mercado Pago exige um e-mail em toda cobrança. Vai um endereço nosso, que não recebe mensagens, e o cliente não digita nada.
+const payer = (chargeId: string) => ({ email: `cliente-${chargeId}@${new URL(env().APP_URL).hostname}` })
+
 const created = z.object({
   id: z.string().min(1),
   transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1) }) })).min(1) }),
 })
 
-export async function createPixOrder(accessToken: string, charge: { id: string; cents: number; email: string }) {
+export async function createPixOrder(accessToken: string, charge: { id: string; cents: number }) {
   const order = created.parse(await call('/v1/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
     body: JSON.stringify({
       type: 'online', processing_mode: 'automatic', external_reference: charge.id, total_amount: amount(charge.cents),
-      payer: { email: charge.email },
+      payer: payer(charge.id),
       transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: 'PT30M' }] },
     }),
   }))
@@ -86,14 +89,14 @@ const checkout = z.object({
 })
 
 /** Cartão na página do próprio Mercado Pago: nenhum dado de cartão passa por aqui. À vista, sem boleto nem Pix. */
-export async function createCardOrder(accessToken: string, charge: { id: string; cents: number; email: string }) {
+export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }) {
   const back = new URL('/mesa', env().APP_URL).href
   const order = checkout.parse(await call('/v1/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
     body: JSON.stringify({
       type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', expiration_time: 'PT30M',
-      external_reference: charge.id, total_amount: amount(charge.cents), payer: { email: charge.email },
+      external_reference: charge.id, total_amount: amount(charge.cents), payer: payer(charge.id),
       items: [{ title: 'Conta', quantity: 1, unit_price: amount(charge.cents) }],
       config: {
         online: { success_url: back, failure_url: back, pending_url: back, auto_return: 'approved' },
