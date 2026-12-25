@@ -6,6 +6,7 @@ test('o dono cria um login, o funcionário entra e não vê a equipe', async ({ 
   await signIn(page, place.user.username)
   await page.goto(`/e/${place.id}/equipe`)
   const waiter = unique('garcom')
+  await page.getByRole('button', { name: 'Novo login' }).click()
   await page.getByLabel('Usuário').fill(waiter)
   await page.getByLabel('Senha', { exact: true }).fill('senha-do-garcom-1')
   await page.getByRole('button', { name: 'Criar login' }).click()
@@ -19,6 +20,7 @@ test('o dono cria um login, o funcionário entra e não vê a equipe', async ({ 
   expect((await other.goto(`/e/${place.id}/equipe`))!.status()).toBe(404)
 
   await page.getByTestId(`member-${waiter}`).getByText('Senha e remoção').click()
+  page.once('dialog', (d) => void d.accept())
   await page.getByTestId(`member-${waiter}`).getByRole('button', { name: 'Remover da equipe' }).click()
   await expect(page.getByTestId(`member-${waiter}`)).toHaveCount(0)
   await other.goto(`/e/${place.id}`)

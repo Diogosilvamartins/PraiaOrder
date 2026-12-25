@@ -17,7 +17,7 @@ export default async function Password({ searchParams }: { searchParams: Promise
   const { m } = await searchParams
   return (
     <PanelPage title="Trocar minha senha" narrow>
-      <Notice message={m ? MESSAGES[m] : undefined} />
+      <Notice message={m ? MESSAGES[m] : undefined} good={m === 'ok'} />
       <form action={changePassword} className="card space-y-4">
         <Field label="Senha atual" name="current" type="password" autoComplete="current-password" required />
         <Field label="Senha nova" name="next" type="password" autoComplete="new-password" minLength={10} required />

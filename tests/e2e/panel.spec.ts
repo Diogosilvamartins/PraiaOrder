@@ -50,7 +50,32 @@ test.describe('no computador', () => {
     await toggle.click()
     await expect(toggle).not.toBeChecked()
     await expect(coco).toContainText('Em falta')
+    await expect(page).toHaveURL(/m=ok/)
+    await expect(page.getByLabel('Buscar item')).toHaveValue('agua')
+    await expect(batata).toBeHidden()
   })
+})
+
+test('a gaveta e as configurações avisam antes de perder o que foi digitado', async ({ page }) => {
+  const place = await newPlace()
+  await signIn(page, place.user.username)
+  await page.goto(`/e/${place.id}/mesas`)
+  await page.getByRole('button', { name: 'Novo setor' }).click()
+  await page.getByRole('button', { name: 'Criar setor' }).click()
+  await expect(page.getByText('Preencha este campo.')).toBeVisible()
+  await page.getByLabel('Nome do setor').fill('Deck')
+  page.once('dialog', (d) => void d.dismiss())
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(page.getByLabel('Nome do setor')).toHaveValue('Deck')
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(page.getByLabel('Nome do setor')).toHaveCount(0)
+
+  await page.goto(`/e/${place.id}/configuracoes`)
+  await page.getByLabel('Prazo em minutos').fill('9')
+  page.once('dialog', (d) => void d.dismiss())
+  await page.getByRole('navigation', { name: 'Atalhos' }).getByRole('link', { name: 'Pedidos' }).click()
+  await expect(page).toHaveURL(/configuracoes/)
 })
 
 test('no celular o menu abre, navega e fecha', async ({ page }) => {

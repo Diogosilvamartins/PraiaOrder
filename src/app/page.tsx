@@ -15,7 +15,7 @@ export default async function Home() {
         <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {places.map((p) => (
             <li key={p.id}>
-              <Link className="card block text-xl font-bold" href={`/e/${p.id}`}>
+              <Link className="card card-link block font-display text-2xl font-bold" href={`/e/${p.id}`}>
                 {p.name}{p.status === 'suspended' ? ' (suspenso)' : ''}
               </Link>
             </li>

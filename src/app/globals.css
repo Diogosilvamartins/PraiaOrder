@@ -1,18 +1,71 @@
 @import "tailwindcss";
 
-/* Contraste alto para ler no sol: preto sobre branco, sem cinza claro e sem modo escuro. */
-html { color-scheme: light; }
-body { @apply bg-white text-lg text-black; }
+/* Tokens do design. Texto escuro mesmo nos detalhes, para continuar legível no sol. */
+@theme {
+  --color-canvas: #f6f3ee;
+  --color-card: #ffffff;
+  --color-ink: #16202e;
+  --color-muted: #475366;
+  --color-line: #e4ddd2;
+  --color-field: #a89f93;
+  --color-brand: #17567f;
+  --color-brand-deep: #0e3355;
+  --color-brand-soft: #e3eef6;
+  --color-price: #a93c17;
+  --color-good: #176b4a;
+  --color-good-soft: #e2f3ea;
+  --color-warn: #7a4a00;
+  --color-warn-soft: #fdf0cf;
+  --radius-control: 0.875rem;
+  --radius-card: 1.25rem;
+  --shadow-card: 0 1px 2px rgb(22 32 46 / 0.05), 0 8px 24px -14px rgb(22 32 46 / 0.18);
+  --shadow-raised: 0 2px 4px rgb(22 32 46 / 0.06), 0 16px 36px -16px rgb(22 32 46 / 0.28);
+  --shadow-pop: 0 24px 64px -16px rgb(10 25 45 / 0.45);
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-serif), ui-serif, Georgia, serif;
+}
 
-:root { --line: #000; --brand: #000; }
+@layer base {
+  html { color-scheme: light; scroll-behavior: smooth; }
+  body { @apply bg-canvas font-sans text-lg text-ink antialiased; }
+  h2 { @apply font-display; }
+  :focus-visible { outline: 3px solid #1d4ed8; outline-offset: 2px; }
+  button:not(:disabled), summary { cursor: pointer; }
+}
 
-/* Painel da equipe. Texto escuro mesmo nos detalhes, para continuar legível no sol. */
-.painel { --line: #cfc6bb; --brand: #1d5f8f; background: #f7f4f0; color: #1d2330; }
-.painel h2 { font-family: var(--font-display); }
-.card { border: 1px solid #e6dfd6; border-radius: 1rem; background: #fdfcfa; padding: 1.25rem; }
-/* Um <details> que parece botão no topo da tela e abre o formulário embaixo. */
-.action > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 3rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 0.75rem; background: #fff; font-weight: 700; }
-.action > summary::-webkit-details-marker { display: none; }
-.action.primary > summary { background: var(--brand); border-color: var(--brand); color: #fff; }
-.action[open] { flex-basis: 100%; }
-.action[open] > :not(summary) { margin-top: 0.75rem; }
+@utility card {
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-card);
+  padding: 1.25rem;
+}
+@utility card-link {
+  transition: box-shadow 160ms ease, transform 160ms ease;
+  &:hover { box-shadow: var(--shadow-raised); transform: translateY(-2px); }
+  &:active { transform: scale(0.99); }
+}
+@utility pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+
+/* Gaveta: sobe de baixo no celular e entra pela direita no computador. */
+dialog.sheet {
+  margin: auto 0 0; width: 100%; max-width: 100%; max-height: 90dvh; border: 0; padding: 0;
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+  background: var(--color-canvas); color: var(--color-ink); box-shadow: var(--shadow-pop);
+  &::backdrop { background: rgb(10 25 45 / 0.55); }
+  &[open] { animation: sheet-up 200ms ease-out; }
+}
+@media (min-width: 768px) {
+  dialog.sheet {
+    margin: 0 0 0 auto; width: 30rem; height: 100dvh; max-height: 100dvh;
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+    &[open] { animation: sheet-left 200ms ease-out; }
+  }
+}
+@keyframes sheet-up { from { transform: translateY(3rem); opacity: 0; } }
+@keyframes sheet-left { from { transform: translateX(3rem); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::backdrop { animation: none !important; transition: none !important; }
+}

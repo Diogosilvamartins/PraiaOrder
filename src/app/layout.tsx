@@ -1,13 +1,18 @@
 import type { Metadata, Viewport } from 'next'
+import { DM_Sans, Playfair_Display } from 'next/font/google'
 import type { ReactNode } from 'react'
 import './globals.css'
 
+const body = DM_Sans({ subsets: ['latin'], variable: '--font-body' })
+const serif = Playfair_Display({ subsets: ['latin'], variable: '--font-serif' })
+
 // Ainda não há ícone; `data:,` evita o 404 de /favicon.ico.
 export const metadata: Metadata = { title: 'Praia Order', icons: { icon: 'data:,' } }
-export const viewport: Viewport = { width: 'device-width', initialScale: 1 }
+// `cover` libera as variáveis de área segura, usadas pelas barras fixas.
+export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: '#0e3355' }
 // Tudo depende de sessão, e o nonce da CSP exige renderização a cada requisição.
 export const dynamic = 'force-dynamic'
 
 export default function RootLayout({ children }: { children: ReactNode }) {
-  return <html lang="pt-BR"><body>{children}</body></html>
+  return <html lang="pt-BR" className={`${body.variable} ${serif.variable}`}><body>{children}</body></html>
 }

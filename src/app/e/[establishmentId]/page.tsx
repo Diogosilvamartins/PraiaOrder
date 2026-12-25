@@ -1,8 +1,11 @@
+import Link from 'next/link'
 import { ROLE_LABELS } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
+import { Icon } from '@/components/icons'
 import { PanelPage } from '@/components/panel'
 import { Notice } from '@/components/ui'
 import { formatPrice } from '@/features/money'
+import { placeNav } from '@/features/panel/nav'
 import { summary } from '@/features/panel/summary'
 import { memberContext } from '@/features/team/queries'
 
@@ -15,15 +18,30 @@ export default async function Establishment({ params }: { params: Promise<{ esta
     <PanelPage title={place.name} subtitle={place.role ? `Seu perfil: ${ROLE_LABELS[place.role]}` : undefined}>
       {suspended && <Notice message="Este estabelecimento está suspenso. Fale com a plataforma." />}
       {data && (
-        <dl className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {[['Pedidos hoje', data.orders], ['Valor pedido hoje', formatPrice(data.total_cents)],
-            ['Itens disponíveis', data.products], ['Mesas e guarda-sóis ativos', data.spots]].map(([label, value]) => (
-            <div key={label} className="card">
-              <dt className="text-[#4b5563]">{label}</dt>
-              <dd className="font-(family-name:--font-display) text-3xl font-bold">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <>
+          <dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+            {([['Pedidos hoje', data.orders, 'orders'], ['Valor pedido hoje', formatPrice(data.total_cents), 'orders'],
+              ['Itens disponíveis', data.products, 'menu'], ['Mesas e guarda-sóis ativos', data.spots, 'spots']] as const).map(([label, value, icon]) => (
+              <div key={label} className="card flex flex-col justify-between gap-3">
+                <dt className="flex items-start justify-between gap-2 text-base text-muted">
+                  {label}<span className="rounded-control bg-brand-soft p-2 text-brand max-sm:hidden"><Icon name={icon} className="size-5" /></span>
+                </dt>
+                <dd className="font-display text-3xl font-bold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <h2 className="text-2xl font-bold">Atalhos</h2>
+          <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {placeNav(place.id, place.role, true).slice(1).map((item) => (
+              <li key={item.href}>
+                <Link href={item.href} className="card card-link flex min-h-20 items-center gap-4 font-bold">
+                  <span className="rounded-control bg-brand p-3 text-white"><Icon name={item.icon} /></span>
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
     </PanelPage>
   )

@@ -7,14 +7,14 @@ import { isPlatformAdmin, myEstablishments } from '@/features/team/queries'
 export function placeNav(id: string, role: MemberRole | null, active: boolean): NavItem[] {
   const base = `/e/${id}`
   const items: (NavItem & { show: boolean })[] = [
-    { href: base, label: 'Início', icon: 'home', show: true },
-    { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active },
-    { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && can(role, 'menu.manage') },
-    { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && can(role, 'spots.manage') },
+    { href: base, label: 'Início', icon: 'home', show: true, short: true },
+    { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active, short: true },
+    { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && can(role, 'menu.manage'), short: true },
+    { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && can(role, 'spots.manage'), short: true },
     { href: `${base}/equipe`, label: 'Equipe', icon: 'team', show: active && can(role, 'team.manage') },
     { href: `${base}/configuracoes`, label: 'Configurações', icon: 'settings', show: active && can(role, 'settings.update') },
   ]
-  return items.filter((i) => i.show).map(({ href, label, icon }) => ({ href, label, icon }))
+  return items.filter((i) => i.show).map(({ href, label, icon, short }) => ({ href, label, icon, short }))
 }
 
 export async function accountNav(userId: string): Promise<NavItem[]> {
