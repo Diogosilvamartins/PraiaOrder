@@ -31,6 +31,23 @@ export async function openSession(qr: string, token: string): Promise<'new' | 'k
   return row.result as 'new' | 'kept' | 'busy' | null
 }
 
+export type CustomerFeed = { calling: boolean; rev: string }
+
+/** Também aplica a aprovação por prazo. */
+export async function customerFeed(): Promise<CustomerFeed | null> {
+  const hash = await currentHash()
+  if (!hash) return null
+  const [row] = await getDb().execute(sql`select private.customer_feed(${hash}) as feed`)
+  return row.feed as CustomerFeed | null
+}
+
+export async function callWaiter(): Promise<'ok' | 'session'> {
+  const hash = await currentHash()
+  if (!hash) return 'session'
+  const [row] = await getDb().execute(sql`select private.call_waiter(${hash}) as result`)
+  return row.result as 'ok' | 'session'
+}
+
 export async function customerView(): Promise<CustomerView | null> {
   const hash = await currentHash()
   if (!hash) return null

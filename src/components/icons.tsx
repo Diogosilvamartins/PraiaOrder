@@ -5,6 +5,8 @@ const PATHS = {
   spots: 'M12 3a10 9 0 0 1 10 9H2a10 9 0 0 1 10-9zM12 12v9M8 21h8',
   team: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3a4 4 0 0 1 0 8M18 14a7 7 0 0 1 4 7',
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
+  kitchen: 'M6 14h12v6H6zM6 14a4 4 0 1 1 1-8 5 5 0 0 1 10 0 4 4 0 1 1 1 8',
+  bar: 'M4 4h16l-8 8zM12 12v8M8 20h8',
   place: 'M3 10l2-6h14l2 6M3 10h18M5 10v11h14V10M9 21v-6h6v6',
   key: 'M15 3a6 6 0 1 1-5 9l-7 7v2h4v-3h3v-3l1-1M16 8h.01',
   logout: 'M10 4H4v16h6M15 8l4 4-4 4M19 12H9',

@@ -1,12 +1,15 @@
 import { PalettePicker } from '@/components/palette-picker'
 import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Notice, Page } from '@/components/ui'
-import { customerView } from '@/features/customer/session'
+import { customerFeed, customerView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { Ordering } from './ordering'
+import { Waiter } from './waiter'
 
 export default async function Table({ searchParams }: { searchParams: Promise<{ qr?: string }> }) {
+  // Primeiro o prazo de aprovação, depois a leitura.
+  const feed = await customerFeed()
   const view = await customerView()
   const { qr } = await searchParams
   if (qr === 'ocupado') {
@@ -25,6 +28,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
         <h1 className="font-display text-3xl font-bold">{view.establishment}</h1>
         <p className="mt-1 text-xl font-semibold text-brand-soft">{view.spot}</p>
       </header>
+      <Waiter calling={feed?.calling ?? false} />
       <PalettePicker />
       {view.orders.length > 0 && (
         <section aria-labelledby="orders" className="space-y-4">
