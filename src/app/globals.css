@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+/* Contraste alto para ler no sol: preto sobre branco, sem cinza claro e sem modo escuro. */
+html { color-scheme: light; }
+body { @apply bg-white text-lg text-black; }

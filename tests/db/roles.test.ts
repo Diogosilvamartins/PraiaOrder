@@ -1,0 +1,81 @@
+import { sql } from 'drizzle-orm'
+import { describe, expect, it } from 'vitest'
+import { affected, asUser, errorCode, member, newEstablishment, newUser, platformAdmin, root } from './helpers'
+
+const DENIED = '42501'
+
+describe('papéis', () => {
+  it.each(['manager', 'cashier', 'waiter', 'kitchen', 'bar'] as const)('%s não altera logins nem configurações', async (role) => {
+    const est = await newEstablishment()
+    await member(est, 'owner')
+    const user = await member(est, role)
+    const other = await member(est, 'waiter')
+    expect(await affected(user, sql`update public.memberships set role = 'manager' where establishment_id = ${est}`)).toBe(0)
+    expect(await affected(user, sql`delete from public.memberships where user_id = ${other}`)).toBe(0)
+    expect(await affected(user, sql`update public.establishments set auto_approve_enabled = false where id = ${est}`)).toBe(0)
+    const novo = await newUser()
+    expect(await errorCode(asUser(user, sql`insert into public.memberships (establishment_id, user_id, role) values (${est}, ${novo}, 'bar')`))).toBe(DENIED)
+  })
+
+  it('nasce com aprovação automática ligada e prazo de 5 minutos', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    const [row] = await asUser(owner, sql`select auto_approve_enabled, auto_approve_minutes from public.establishments where id = ${est}`)
+    expect(row).toEqual({ auto_approve_enabled: true, auto_approve_minutes: 5 })
+  })
+
+  it('recusa prazo fora de 1 a 60 minutos', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    for (const n of [0, 61]) {
+      expect(await errorCode(asUser(owner, sql`update public.establishments set auto_approve_minutes = ${n} where id = ${est}`))).toBe('23514')
+    }
+  })
+
+  it('a mudança de configuração vai para a auditoria, que ninguém altera', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    await asUser(owner, sql`update public.establishments set auto_approve_enabled = false, auto_approve_minutes = 10 where id = ${est}`)
+    const rows = await asUser(owner, sql`select actor_id, action, details from public.audit_log where establishment_id = ${est} and action = 'establishment.update'`)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].actor_id).toBe(owner)
+    expect(rows[0].details).toMatchObject({ auto_approve_enabled: false, auto_approve_minutes: 10 })
+    expect(await errorCode(asUser(owner, sql`delete from public.audit_log`))).toBe(DENIED)
+    expect(await errorCode(asUser(owner, sql`insert into public.audit_log (establishment_id, action) values (${est}, 'falso')`))).toBe(DENIED)
+  })
+
+  it('o estabelecimento nunca fica sem dono, nem pela mão do operador do banco', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    expect(await errorCode(root`delete from public.memberships where user_id = ${owner}`)).toBe('23514')
+    expect(await errorCode(root`update public.memberships set role = 'manager' where user_id = ${owner}`)).toBe('23514')
+  })
+
+  it('o dono não muda a situação da mensalidade', async () => {
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    expect(await errorCode(asUser(owner, sql`update public.establishments set status = 'active' where id = ${est}`))).toBe(DENIED)
+    expect(await errorCode(asUser(owner, sql`select public.set_establishment_status(${est}, 'active')`))).toBe(DENIED)
+    expect(await errorCode(asUser(owner, sql`select public.create_establishment('Outra', ${owner})`))).toBe(DENIED)
+  })
+
+  it('suspenso: a equipe não vê nada e o dono só vê o aviso', async () => {
+    const boss = await platformAdmin()
+    const owner = await newUser()
+    const [{ id }] = await asUser(boss, sql`select public.create_establishment('Suspensa', ${owner}) as id`)
+    const waiter = await member(id as string, 'waiter')
+    await asUser(boss, sql`select public.set_establishment_status(${id}, 'suspended')`)
+    expect(await asUser(waiter, sql`select * from public.establishments where id = ${id}`)).toHaveLength(1)
+    expect((await asUser(waiter, sql`select private.role_in(${id}) as r`))[0].r).toBeNull()
+    expect(await asUser(owner, sql`select status from public.establishments where id = ${id}`)).toEqual([{ status: 'suspended' }])
+    expect(await affected(owner, sql`update public.establishments set name = 'x' where id = ${id}`)).toBe(0)
+  })
+
+  it('admin da plataforma não lê a equipe dos estabelecimentos', async () => {
+    const boss = await platformAdmin()
+    const est = await newEstablishment()
+    await member(est, 'owner')
+    expect(await asUser(boss, sql`select * from public.establishments where id = ${est}`)).toHaveLength(1)
+    expect(await asUser(boss, sql`select * from public.memberships where establishment_id = ${est}`)).toEqual([])
+  })
+})
