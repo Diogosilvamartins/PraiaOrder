@@ -5,7 +5,7 @@ import { Button, type Variant } from './ui'
 
 /** Muda o estado de um pedido ou chamada. Trava enquanto envia; sem resposta, deixa tentar de novo. */
 export function ActionButton({ establishmentId, body, confirm, variant, label, children }: {
-  establishmentId: string; body: Record<string, string>; confirm?: string; variant?: Variant; label?: string; children: string
+  establishmentId: string; body: Record<string, string | boolean>; confirm?: string; variant?: Variant; label?: string; children: string
 }) {
   const router = useRouter()
   const [sending, setSending] = useState(false)

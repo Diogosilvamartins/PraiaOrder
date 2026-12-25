@@ -67,6 +67,23 @@ describe('comanda', () => {
     expect((await p.tabs()).map((t) => t.status).sort()).toEqual(['closed', 'open'])
     expect(await staff(p.owner, sql`select public.reopen_tab(${tab.id}) as r`)).toBe('stale')
   })
+  it('pedido enviado enquanto a comanda fecha entra em uma comanda nova, nunca fica sem conta', async () => {
+    const p = await makeTab(0)
+    const hash = await p.join()
+    await p.order(hash)
+    const [tab] = await p.tabs()
+    let late: Promise<unknown> = Promise.resolve()
+    await root.begin(async (tx) => {
+      await tx`update public.tabs set status = 'closed', closed_at = now() where id = ${tab.id}`
+      late = p.order(hash)
+      await new Promise((r) => setTimeout(r, 500))
+    })
+    await late
+    const orders = await root`select tab_id from public.orders where establishment_id = ${p.id}`
+    expect(orders.length).toBe(2)
+    expect(new Set(orders.map((o) => o.tab_id)).size).toBe(2)
+    expect(orders.every((o) => o.tab_id)).toBe(true)
+  })
   it('a taxa pode ser tirada, mas não depois de recebido mais que o novo total', async () => {
     const p = await makeTab()
     await p.order(await p.join())

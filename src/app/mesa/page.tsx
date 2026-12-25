@@ -1,16 +1,17 @@
 import { PalettePicker } from '@/components/palette-picker'
 import { RefreshButton } from '@/components/refresh-button'
 import { Badge, Notice, Page } from '@/components/ui'
-import { customerFeed, customerView } from '@/features/customer/session'
+import { customerFeed, customerTab, customerView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
+import { Bill } from './bill'
 import { Ordering } from './ordering'
 import { Waiter } from './waiter'
 
 export default async function Table({ searchParams }: { searchParams: Promise<{ qr?: string }> }) {
   // Primeiro o prazo de aprovação, depois a leitura.
   const feed = await customerFeed()
-  const view = await customerView()
+  const [view, tab] = await Promise.all([customerView(), customerTab()])
   const { qr } = await searchParams
   if (qr === 'ocupado') {
     return <Page title="Muita gente agora"><p>Este local recebeu muitos acessos seguidos. Chame o garçom.</p></Page>
@@ -49,6 +50,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
           <RefreshButton>Atualizar situação</RefreshButton>
         </section>
       )}
+      {tab && tab.total > 0 && <Bill tab={tab} />}
       {view.menu.length === 0
         ? <Notice message="O cardápio ainda está vazio. Chame o garçom." />
         : <Ordering spotId={view.spotId} sessionId={view.sessionId} menu={view.menu} />}

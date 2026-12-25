@@ -62,9 +62,12 @@ declare spot uuid;
 begin
   select c.spot_id into spot from public.customer_sessions c where c.id = new.session_id;
   if spot is null then return new; end if;
-  insert into public.tabs (establishment_id, spot_id, spot_name) values (new.establishment_id, spot, new.spot_name)
-    on conflict (spot_id) where status = 'open' do nothing;
-  select t.id into new.tab_id from public.tabs t where t.spot_id = spot and t.status = 'open' for update;
+  -- Repete se a comanda fechar entre as duas linhas: um pedido nunca pode ficar fora da conta.
+  while new.tab_id is null loop
+    insert into public.tabs (establishment_id, spot_id, spot_name) values (new.establishment_id, spot, new.spot_name)
+      on conflict (spot_id) where status = 'open' do nothing;
+    select t.id into new.tab_id from public.tabs t where t.spot_id = spot and t.status = 'open' for update;
+  end loop;
   return new;
 end $$;
 create trigger assign_tab before insert on public.orders for each row execute function private.assign_tab();

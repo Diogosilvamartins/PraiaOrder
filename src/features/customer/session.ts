@@ -55,6 +55,22 @@ export async function customerView(): Promise<CustomerView | null> {
   return row.view as CustomerView | null
 }
 
+export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number }
+
+export async function customerTab(): Promise<CustomerTab | null> {
+  const hash = await currentHash()
+  if (!hash) return null
+  const [row] = await getDb().execute(sql`select private.customer_tab(${hash}) as tab`)
+  return row.tab as CustomerTab | null
+}
+
+export async function requestBill(): Promise<'ok' | 'session'> {
+  const hash = await currentHash()
+  if (!hash) return 'session'
+  const [row] = await getDb().execute(sql`select private.request_bill(${hash}) as result`)
+  return row.result as 'ok' | 'session'
+}
+
 const orderInput = z.object({
   key: z.uuid(),
   note: z.string().max(200),
