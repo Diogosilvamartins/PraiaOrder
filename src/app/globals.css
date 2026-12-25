@@ -3,3 +3,16 @@
 /* Contraste alto para ler no sol: preto sobre branco, sem cinza claro e sem modo escuro. */
 html { color-scheme: light; }
 body { @apply bg-white text-lg text-black; }
+
+:root { --line: #000; --brand: #000; }
+
+/* Painel da equipe. Texto escuro mesmo nos detalhes, para continuar legível no sol. */
+.painel { --line: #cfc6bb; --brand: #1d5f8f; background: #f7f4f0; color: #1d2330; }
+.painel h2 { font-family: var(--font-display); }
+.card { border: 1px solid #e6dfd6; border-radius: 1rem; background: #fdfcfa; padding: 1.25rem; }
+/* Um <details> que parece botão no topo da tela e abre o formulário embaixo. */
+.action > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; min-height: 3rem; padding: 0 1.25rem; border: 1px solid var(--line); border-radius: 0.75rem; background: #fff; font-weight: 700; }
+.action > summary::-webkit-details-marker { display: none; }
+.action.primary > summary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.action[open] { flex-basis: 100%; }
+.action[open] > :not(summary) { margin-top: 0.75rem; }

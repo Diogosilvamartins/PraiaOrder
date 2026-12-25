@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import { requireUser } from '@/auth/session'
-import { Button, Field, Notice, Page } from '@/components/ui'
+import { PanelPage } from '@/components/panel'
+import { Button, Field, Notice } from '@/components/ui'
 import { changePassword } from './actions'
 
 const MESSAGES: Record<string, string> = {
@@ -16,14 +16,13 @@ export default async function Password({ searchParams }: { searchParams: Promise
   await requireUser()
   const { m } = await searchParams
   return (
-    <Page title="Trocar minha senha">
+    <PanelPage title="Trocar minha senha" narrow>
       <Notice message={m ? MESSAGES[m] : undefined} />
-      <form action={changePassword} className="space-y-4">
+      <form action={changePassword} className="card space-y-4">
         <Field label="Senha atual" name="current" type="password" autoComplete="current-password" required />
         <Field label="Senha nova" name="next" type="password" autoComplete="new-password" minLength={10} required />
         <Button>Trocar senha</Button>
       </form>
-      <Link className="underline" href="/">Voltar</Link>
-    </Page>
+    </PanelPage>
   )
 }

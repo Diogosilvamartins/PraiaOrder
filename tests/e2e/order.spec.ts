@@ -8,9 +8,11 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await signIn(page, place.user.username)
 
   await page.goto(`/e/${place.id}/cardapio`)
+  await page.getByText('Categorias', { exact: true }).click()
   await page.getByLabel('Nova categoria').fill('Bebidas')
   await page.getByRole('button', { name: 'Criar categoria' }).click()
-  await page.getByText('Novo produto em Bebidas').click()
+  await expect(page.getByRole('button', { name: 'Bebidas' })).toBeVisible()
+  await page.getByText('Novo item', { exact: true }).click()
   await page.getByLabel('Produto').fill('Água de coco')
   await page.getByLabel('Preço').fill('8,00')
   await page.getByRole('button', { name: 'Criar produto' }).click()

@@ -1,8 +1,8 @@
-import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { can, canAssign, ROLE_LABELS, ROLES } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
-import { Button, Field, Notice, Page, Select } from '@/components/ui'
+import { PanelPage } from '@/components/panel'
+import { Button, Field, Notice, Select } from '@/components/ui'
 import { MESSAGES } from '@/features/messages'
 import { memberContext, team } from '@/features/team/queries'
 import { create, remove, resetPassword } from './actions'
@@ -18,9 +18,9 @@ export default async function Team({ params, searchParams }: {
   const hidden = <input type="hidden" name="establishmentId" value={place.id} />
 
   return (
-    <Page title="Equipe">
+    <PanelPage title="Equipe" subtitle="Logins de quem trabalha aqui" narrow>
       <Notice message={m ? MESSAGES[m] : undefined} />
-      <form action={create} className="space-y-4">
+      <form action={create} className="card space-y-4">
         {hidden}
         <Field label="Usuário" name="username" autoCapitalize="none" autoComplete="off" required />
         <Field label="Senha" name="password" type="password" autoComplete="new-password" minLength={10} required />
@@ -31,7 +31,7 @@ export default async function Team({ params, searchParams }: {
       </form>
       <ul className="space-y-4">
         {members.map((person) => (
-          <li key={person.user_id} data-testid={`member-${person.username}`} className="space-y-3 rounded-lg border-2 border-black p-3">
+          <li key={person.user_id} data-testid={`member-${person.username}`} className="card space-y-3">
             <p><strong>{person.username}</strong> · {ROLE_LABELS[person.role]}</p>
             {person.manageable && (
               <details>
@@ -50,7 +50,6 @@ export default async function Team({ params, searchParams }: {
           </li>
         ))}
       </ul>
-      <Link className="underline" href={`/e/${place.id}`}>Voltar</Link>
-    </Page>
+    </PanelPage>
   )
 }

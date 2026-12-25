@@ -1,6 +1,6 @@
-import Link from 'next/link'
 import QRCode from 'qrcode'
-import { Button, Field, Notice, Page, Select } from '@/components/ui'
+import { PanelPage } from '@/components/panel'
+import { Button, Field, Notice, Select } from '@/components/ui'
 import { env } from '@/env'
 import { MESSAGES } from '@/features/messages'
 import { sectors, spotName } from '@/features/spots/manage'
@@ -27,8 +27,8 @@ export default async function Spots({ params, searchParams }: {
   })))
 
   return (
-    <Page title="Mesas e guarda-sóis">
-      <div className="space-y-4 print:hidden">
+    <PanelPage title="Mesas e guarda-sóis" subtitle="Cada local tem um QR para o cliente pedir">
+      <div className="max-w-xl space-y-4 print:hidden">
         <Notice message={m ? MESSAGES[m] : undefined} />
         <StaffForm {...form} intent="add-sector">
           <Field label="Novo setor" name="name" maxLength={60} placeholder="Areia" required />
@@ -38,11 +38,11 @@ export default async function Spots({ params, searchParams }: {
       </div>
 
       {withQr.map((sector) => (
-        <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-3 border-t-4 border-black pt-4">
+        <section key={sector.id} data-testid={`sector-${sector.name}`} className="space-y-3 border-t border-(--line) pt-5">
           <h2 className="text-xl font-bold">{sector.name}</h2>
-          <ul className="space-y-3">
+          <ul className="grid items-start gap-5 sm:grid-cols-2 xl:grid-cols-3">
             {sector.spots.map((spot) => (
-              <li key={spot.id} data-testid={`spot-${spot.label}`} className="break-inside-avoid space-y-2 rounded-lg border-2 border-black p-3 text-center">
+              <li key={spot.id} data-testid={`spot-${spot.label}`} className="card break-inside-avoid space-y-2 text-center">
                 <p className="text-2xl font-bold">{spotName(spot)}</p>
                 <p>{place.name}, {sector.name}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -61,7 +61,7 @@ export default async function Spots({ params, searchParams }: {
               </li>
             ))}
           </ul>
-          <details className="print:hidden">
+          <details className="max-w-xl print:hidden">
             <summary className={summary}>Novo local em {sector.name}</summary>
             <StaffForm {...form} intent="add-spot">
               <input type="hidden" name="sectorId" value={sector.id} />
@@ -73,13 +73,12 @@ export default async function Spots({ params, searchParams }: {
               <Button>Criar local</Button>
             </StaffForm>
           </details>
-          <details className="print:hidden">
+          <details className="max-w-xl print:hidden">
             <summary className={summary}>Apagar setor</summary>
             <StaffForm {...form} intent="delete-sector" id={sector.id}><Button variant="secondary">Apagar {sector.name} e os locais dele</Button></StaffForm>
           </details>
         </section>
       ))}
-      <Link className="underline print:hidden" href={`/e/${place.id}`}>Voltar</Link>
-    </Page>
+    </PanelPage>
   )
 }

@@ -1,5 +1,4 @@
-import Link from 'next/link'
-import { Page } from '@/components/ui'
+import { PanelPage } from '@/components/panel'
 import { formatPrice } from '@/features/money'
 import { recentOrders } from '@/features/orders/list'
 import { STATUS_LABELS } from '@/features/orders/status'
@@ -9,12 +8,12 @@ export default async function Orders({ params }: { params: Promise<{ establishme
   const { user, place } = await pageContext(params)
   const orders = await recentOrders(user.id, place.id)
   return (
-    <Page title="Pedidos">
-      <a className="block min-h-12 rounded-lg border-2 border-black p-3 text-center font-bold" href={`/e/${place.id}/pedidos`}>Atualizar</a>
+    <PanelPage title="Pedidos" subtitle="Os 50 mais recentes">
+      <a className="inline-flex min-h-12 items-center rounded-xl bg-(--brand) px-6 font-bold text-white" href={`/e/${place.id}/pedidos`}>Atualizar</a>
       {orders.length === 0 && <p>Nenhum pedido ainda.</p>}
-      <ul className="space-y-3">
+      <ul className="grid items-start gap-5 md:grid-cols-2 xl:grid-cols-3">
         {orders.map((order) => (
-          <li key={order.id} data-testid={`order-${order.number}`} className="space-y-1 rounded-lg border-2 border-black p-3">
+          <li key={order.id} data-testid={`order-${order.number}`} className="card space-y-1">
             <p className="font-bold">Pedido {order.number}, {order.spot_name}</p>
             <p>{order.time}. {STATUS_LABELS[order.status]}</p>
             <ul>
@@ -27,7 +26,6 @@ export default async function Orders({ params }: { params: Promise<{ establishme
           </li>
         ))}
       </ul>
-      <Link className="underline" href={`/e/${place.id}`}>Voltar</Link>
-    </Page>
+    </PanelPage>
   )
 }
