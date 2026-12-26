@@ -34,5 +34,13 @@ jobs:
         run: |
           sed "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env.example > .env
       - run: pnpm test:db
+      # Os testes de banco deixam centenas de estabelecimentos, e a tela Plataforma mostra só 200.
+      - name: Banco limpo para os testes no navegador
+        run: |
+          docker compose down -v
+          docker compose up -d --wait
+          pnpm db:migrate --local
+        env:
+          MIGRATION_DATABASE_URL: postgresql://praia_owner:owner_local@127.0.0.1:54322/praia
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test:e2e
