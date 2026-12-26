@@ -78,6 +78,13 @@ export async function updatePalette(actorId: string, input: Record<keyof z.input
   return staffWrite(actorId, sql`update public.establishments set palette = ${parsed.data.palette} where id = ${parsed.data.establishmentId}`)
 }
 
+/** Ligado, o cliente paga pela própria tela; desligado, só pede a conta. O banco só aceita do dono. */
+export async function updateCustomerPays(actorId: string, establishmentId: unknown, on: boolean) {
+  const id = z.uuid().safeParse(establishmentId)
+  if (!id.success) return 'bad' as const
+  return staffWrite(actorId, sql`update public.establishments set customer_pays = ${on} where id = ${id.data}`)
+}
+
 /** `shown` traz `função:área` do que ficou ligado; o que o perfil permite e não veio fica escondido. O banco só aceita do dono. */
 export async function updateAreas(actorId: string, establishmentId: unknown, shown: ReadonlySet<string>) {
   const id = z.uuid().safeParse(establishmentId)

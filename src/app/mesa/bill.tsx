@@ -16,12 +16,12 @@ export function Bill({ tab }: { tab: CustomerTab }) {
   const mine = tab.people > 1 ? tab.mine : null
   const amount = mine?.due || due
 
-  const ask = async (cashFor: number | null) => {
+  const ask = async (cashFor: number | null, card = false) => {
     setState('sending')
     navigator.vibrate?.(30)
     try {
       const response = await fetch('/mesa/conta', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cashFor }), signal: AbortSignal.timeout(10_000),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cashFor, card }), signal: AbortSignal.timeout(10_000),
       })
       if (!response.ok) throw new Error(`http ${response.status}`)
       router.refresh()
@@ -61,29 +61,37 @@ export function Bill({ tab }: { tab: CustomerTab }) {
         {tab.paid > 0 && line('Já pago', tab.paid)}
         <div className="flex justify-between gap-3 text-2xl font-bold"><dt>Falta</dt><dd>{formatPrice(due)}</dd></div>
       </dl>
-      {tab.pix && due > 0 && <Pay due={due} mine={mine?.due} charge={tab.charge} />}
-      {tab.cashFor !== null && !cash ? (
-        <div className="space-y-2 rounded-control bg-good-soft p-4">
-          <p role="status" className="font-bold text-good">Espere o garçom para pagar em dinheiro{tab.cashFor > 0 ? `, com troco para ${formatPrice(tab.cashFor)}` : ', sem troco'}.</p>
-          <button type="button" className="min-h-12 font-bold text-brand underline" onClick={() => setCash(true)}>Mudar o troco</button>
-        </div>
-      ) : cash ? (
-        <div role="group" aria-label="Troco" className="space-y-2">
-          <p className="font-semibold">Pagar {formatPrice(amount)} em dinheiro. Precisa de troco?</p>
-          <div className="grid grid-cols-2 gap-2">
-            <Button type="button" className="px-2!" disabled={state === 'sending'} onClick={() => void ask(0)}>Sem troco</Button>
-            {billsFor(amount).slice(1).map((note) => (
-              <Button key={note} type="button" variant="secondary" className="px-2!" disabled={state === 'sending'} onClick={() => void ask(note)}>Para {formatPrice(note)}</Button>
-            ))}
-          </div>
-        </div>
-      ) : due > 0 && (
-        <div className="grid grid-cols-2 gap-2">
-          <Button type="button" className="px-2!" variant="secondary" disabled={state === 'sending'} onClick={() => setCash(true)}>Pagar em dinheiro</Button>
-          <Button type="button" className="px-2!" variant={tab.pix ? 'secondary' : 'primary'} disabled={tab.billRequested || state === 'sending'} onClick={() => void ask(null)}>
+      {!tab.selfPay ? due > 0 && (
+        <div className="space-y-2">
+          <Button type="button" disabled={tab.billRequested || state === 'sending'} onClick={() => void ask(null)}>
             {tab.billRequested ? 'Conta pedida' : state === 'sending' ? 'Pedindo…' : 'Pedir a conta'}
           </Button>
+          <p className="text-base text-muted">O garçom vem até você para o pagamento.</p>
         </div>
+      ) : (
+        <>
+          {due > 0 && !cash && <Pay due={due} mine={mine?.due} charge={tab.charge} pix={tab.pix} publicKey={tab.pix ? tab.publicKey : null} onMachine={() => void ask(null, true)} />}
+          {tab.wantsCard && due > 0 && <p role="status" className="rounded-control bg-good-soft p-4 font-bold text-good">Espere o garçom com a maquininha.</p>}
+          {tab.cashFor !== null && !cash ? (
+            <div className="space-y-2 rounded-control bg-good-soft p-4">
+              <p role="status" className="font-bold text-good">Espere o garçom para pagar em dinheiro{tab.cashFor > 0 ? `, com troco para ${formatPrice(tab.cashFor)}` : ', sem troco'}.</p>
+              <button type="button" className="min-h-12 font-bold text-brand underline" onClick={() => setCash(true)}>Mudar o troco</button>
+            </div>
+          ) : cash ? (
+            <div role="group" aria-label="Troco" className="space-y-2">
+              <p className="font-semibold">Pagar {formatPrice(amount)} em dinheiro. Precisa de troco?</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button type="button" className="px-2!" disabled={state === 'sending'} onClick={() => void ask(0)}>Sem troco</Button>
+                {billsFor(amount).slice(1).map((note) => (
+                  <Button key={note} type="button" variant="secondary" className="px-2!" disabled={state === 'sending'} onClick={() => void ask(note)}>Para {formatPrice(note)}</Button>
+                ))}
+              </div>
+              <button type="button" className="min-h-12 font-bold text-brand underline" onClick={() => setCash(false)}>Voltar</button>
+            </div>
+          ) : due > 0 && (
+            <Button type="button" variant="secondary" disabled={state === 'sending'} onClick={() => setCash(true)}>Dinheiro</Button>
+          )}
+        </>
       )}
       {state === 'failed' && <Notice message="Não deu para pedir. Toque de novo." />}
     </section>

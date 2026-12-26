@@ -40,7 +40,7 @@ test('cada um vê a sua parte, a equipe divide um item e recebe em dinheiro com 
   for (const page of [ana, bia]) await customerTab(page, 'Conta')
   const mine = bia.getByRole('region', { name: 'Sua parte' })
   await expect(mine).toContainText('Você pagaR$ 10,00', { timeout: 20_000 })
-  await bia.getByRole('button', { name: 'Pagar em dinheiro' }).click()
+  await bia.getByRole('button', { name: 'Dinheiro', exact: true }).click()
   await bia.getByRole('button', { name: 'Para R$ 50,00' }).click()
   await expect(bia.getByText('Espere o garçom para pagar em dinheiro, com troco para R$ 50,00.')).toBeVisible()
   await shot(bia, 'cliente-parte')

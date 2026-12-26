@@ -2,6 +2,17 @@ import { expect, test } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
 import { customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
+const FAKE_SDK = `window.MercadoPago = class {
+  bricks() { return { create: async (name, id, settings) => {
+    const button = document.createElement('button')
+    button.type = 'button'; button.textContent = 'Pagar no formulário de teste'
+    button.onclick = () => settings.callbacks.onSubmit({ token: 'tok_teste_123', payment_method_id: 'master', payer: { identification: { type: 'CPF', number: '123.456.789-09' } } }, { paymentTypeId: 'credit_card' }).catch(() => {})
+    document.getElementById(id).append(button)
+    settings.callbacks.onReady()
+    return { unmount: () => button.remove() }
+  } } }
+}`
+
 test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no cartão', async ({ browser, page: owner }) => {
   test.setTimeout(120_000)
   const mp = await fakeMercadoPago()
@@ -48,7 +59,7 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     await bill.getByRole('button', { name: 'Metade' }).click({ timeout: 20_000 })
     mp.state.refuseOrders = true
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
-    await expect(bill.getByText('O Mercado Pago recusou o Pix. Pague com cartão ou chame o garçom.')).toBeVisible()
+    await expect(bill.getByText('O Mercado Pago recusou o Pix. Pague de outro jeito ou chame o garçom.')).toBeVisible()
     mp.state.refuseOrders = false
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await expect(bill.getByAltText('QR Code do Pix')).toBeVisible()
@@ -58,13 +69,13 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     if (process.env.SHOT) await customer.screenshot({ path: process.env.SHOT, fullPage: true })
     mp.pay(mp.orders[0])
     await expect(bill).toContainText('Já pago', { timeout: 40_000 })
-    await customer.route('https://www.mercadopago.com.br/**', (route) => route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: 'Página do cartão' }))
+    // O formulário de verdade é do Mercado Pago; aqui um de mentira entrega o mesmo que ele entregaria.
+    await customer.route('https://sdk.mercadopago.com/js/v2', (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: FAKE_SDK }))
     await bill.getByRole('button', { name: 'Tudo' }).click()
     await bill.getByRole('button', { name: 'Cartão', exact: true }).click()
-    await expect(customer.getByText('Página do cartão')).toBeVisible()
-    await customer.goto('/mesa')
-    await expect(bill.getByText('Não pague de novo')).toBeVisible()
-    mp.pay(mp.orders[1])
+    if (process.env.SHOTS) await customer.screenshot({ path: `${process.env.SHOTS}/cartao-escolha.png`, fullPage: true })
+    await bill.getByRole('button', { name: 'Digitar o cartão aqui' }).click()
+    await bill.getByRole('button', { name: 'Pagar no formulário de teste' }).click()
     await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 40_000 })
     await owner.goto(`/e/${place.id}/comandas`)
     await owner.getByText('Ver itens e recebimentos').click()

@@ -63,3 +63,14 @@ export function PrepTime({ minutes }: { minutes: number }) {
     </>
   )
 }
+
+/** Desligado, o cliente só pede a conta, e o garçom cuida do pagamento. */
+export function CustomerPays({ on: initial }: { on: boolean }) {
+  const [on, setOn] = useState(initial)
+  return (
+    <div className="space-y-3">
+      <Toggle label="Cliente paga pelo celular" name="customerPays" on={on} onChange={setOn} />
+      <p className="text-base text-muted">{on ? 'Na mesa, o cliente escolhe Pix, cartão ou dinheiro. Cartão na maquininha e dinheiro chamam o garçom.' : 'Na mesa, o cliente só pede a conta, e o garçom cuida do pagamento.'} No delivery nada muda.</p>
+    </div>
+  )
+}

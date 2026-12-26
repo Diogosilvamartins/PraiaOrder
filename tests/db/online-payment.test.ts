@@ -11,7 +11,8 @@ let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
 beforeAll(async () => { mp = await fakeMercadoPago() })
 afterAll(() => mp.close())
 
-const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15_552_000 }
+const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15_552_000, public_key: 'APP_USR-publica' }
+const typed = (cents: number, parts = 1) => ({ kind: 'card', parts, cents, token: 'tok_teste_123', method: 'master', type: 'credit_card', document: { type: 'CPF', number: '12345678909' } })
 const startPix = async (hash: string, body: object) => (await startPayment(hash, { kind: 'pix', ...body })).result
 
 async function place(connected = true) {
@@ -168,26 +169,75 @@ describe('pagamento pelo celular', () => {
     const [payment] = await root`select id from public.payments where establishment_id = ${p.id}`
     expect((await asUser(p.owner, sql`select public.void_payment(${payment.id}) as r`))[0].r).toBe('forbidden')
   })
-  it('cartão vai para a página do Mercado Pago, à vista, e entra na comanda como cartão', async () => {
+  it('cartão digitado na tela é cobrado na hora, à vista, e fecha a comanda', async () => {
     const p = await place()
-    const first = await startPayment(p.hash, { kind: 'card', parts: 1 })
-    expect(first).toEqual({ result: 'ok', url: expect.stringMatching(/^https:\/\/www\.mercadopago\.com\.br\//) })
-    expect(p.latest().config?.payment_method).toEqual({ max_installments: 1, not_allowed_types: ['ticket', 'bank_transfer'] })
-    // Tocar de novo volta à mesma cobrança em vez de criar outra.
-    expect(await startPayment(p.hash, { kind: 'card', parts: 1 })).toEqual(first)
-    // Recusado e aprovado na segunda tentativa: a recusa não encerra a cobrança.
-    Object.assign(p.latest(), { status: 'failed', status_detail: 'rejected_by_issuer' })
-    await p.check()
-    mp.pay(p.latest())
-    await p.check()
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'ok' })
+    expect(p.latest()).toMatchObject({ total_amount: '40.01', method: { id: 'master', type: 'credit_card', token: 'tok_teste_123', installments: 1 } })
+    expect(p.latest().payer?.identification).toEqual({ type: 'CPF', number: '12345678909' })
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
     expect((await root`select method from public.payments where establishment_id = ${p.id}`)[0].method).toBe('card')
   })
-  it('meio desconhecido e página de pagamento de outro site são recusados', async () => {
+  it('cartão recusado não cobra e pode tentar de novo; valor que mudou não é cobrado', async () => {
+    const p = await place()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.refuseOrders = true
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'refused' })
+    mp.state.refuseOrders = false
+    log.mockRestore()
+    const count = mp.orders.length
+    expect(await startPayment(p.hash, typed(3000))).toEqual({ result: 'changed' })
+    expect(mp.orders.length).toBe(count)
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'ok' })
+  })
+  it('cartão em análise não cobra outro; confirma depois', async () => {
+    const p = await place()
+    mp.state.card = 'review'
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'review' })
+    const count = mp.orders.length
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'review' })
+    expect(mp.orders.length).toBe(count)
+    mp.state.card = 'paid'
+    mp.pay(p.latest())
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
+  })
+  it('cartão sem resposta vai uma segunda vez como o mesmo pedido e trava outra tentativa', async () => {
+    const p = await place()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.card = 'lost'
+    const count = mp.orders.length
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'unknown' })
+    expect(mp.orders.length).toBe(count + 1)
+    mp.state.card = 'paid'
+    log.mockRestore()
+    expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'waiting' })
+    expect(mp.orders.length).toBe(count + 1)
+  })
+  it('meio desconhecido é recusado', async () => {
     const p = await place()
     expect(await startPayment(p.hash, { kind: 'boleto', parts: 1 })).toEqual({ result: 'invalid' })
-    mp.state.checkoutHost = 'mercadopago.com.br.example.com'
-    expect(await startPayment(p.hash, { kind: 'card', parts: 1 })).toEqual({ result: 'failed' })
-    mp.state.checkoutHost = 'www.mercadopago.com.br'
+    expect(await startPayment(p.hash, { ...typed(4001), token: '' })).toEqual({ result: 'invalid' })
+  })
+  it('com o pagamento pelo cliente desligado, a mesa não cobra nem escolhe dinheiro ou maquininha; só o dono muda', async () => {
+    const p = await place()
+    const manager = await member(p.id, 'manager')
+    expect(await errorCode(asUser(manager, sql`update public.establishments set customer_pays = false where id = ${p.id}`))).toBe('42501')
+    await asUser(p.owner, sql`update public.establishments set customer_pays = false where id = ${p.id}`)
+    expect(await startPix(p.hash, { parts: 1 })).toBe('off')
+    const ask = async (cash: number | null, card: boolean) => (await getDb().execute(sql`select private.request_bill(${p.hash}, ${cash}, ${card}) as r`))[0].r
+    expect(await ask(0, false)).toBe('off')
+    expect(await ask(null, true)).toBe('off')
+    expect(await ask(null, false)).toBe('ok')
+  })
+  it('pedir a maquininha aparece para a equipe e some quando recebe', async () => {
+    const p = await place()
+    await getDb().execute(sql`select private.request_bill(${p.hash}, ${null}, ${true})`)
+    const person = async () => (await asUser(p.owner, sql`select public.list_tabs(${p.id}) as r`))[0].r as { id: string; people: { id: string; card: boolean }[] }[]
+    const [tab] = await person()
+    expect(tab.people[0].card).toBe(true)
+    const [{ r: feed }] = await asUser(p.owner, sql`select public.staff_feed(${p.id}) as r`)
+    expect((feed as { alerts: string[] }).alerts.some((a) => a.startsWith('maquininha:'))).toBe(true)
+    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'card', 1000, ${randomUUID()}, ${tab.people[0].id})`)
+    expect((await person())[0].people[0].card).toBe(false)
   })
 })

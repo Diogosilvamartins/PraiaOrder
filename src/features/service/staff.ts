@@ -69,7 +69,7 @@ function call(a: z.infer<typeof input>): SQL {
 }
 
 /** `cents` é o consumo da pessoa, `due` o que falta ela pagar com a taxa. `cashFor` 0 é dinheiro sem troco. */
-export type TabPerson = { id: string; name: string; cents: number; service: number; paid: number; due: number; cashFor: number | null }
+export type TabPerson = { id: string; name: string; cents: number; service: number; paid: number; due: number; cashFor: number | null; /** Quer pagar na maquininha. */ card: boolean }
 export type Tab = {
   id: string; spot: string; status: 'open' | 'closed'; waived: boolean; billRequested: boolean; opened: string
   subtotal: number; service: number; total: number; paid: number
