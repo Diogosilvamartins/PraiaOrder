@@ -9,6 +9,7 @@ import { formatPrice } from '@/features/money'
 import { STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
+import { DeliveryBadge } from './delivery-badge'
 import { StepButtons } from './step-buttons'
 
 /** Gaveta com tudo do pedido: itens, ponto da carne, quem preparou, quem entregou e os horários. */
@@ -42,6 +43,13 @@ export function OrderDetail({ order, role, establishmentId, close }: {
               )}
             </p>
           )}
+          {order.delivery && (
+            <section aria-label="Entrega" className="card space-y-2">
+              <DeliveryBadge delivery={order.delivery} />
+              {order.delivery.address && <p className="flex items-start gap-2"><Icon name="pin" className="mt-1 size-5" />{order.delivery.address}</p>}
+              {order.delivery.courier && <p>Entregador: <strong>{order.delivery.courier}</strong></p>}
+            </section>
+          )}
           {order.note && <p className="rounded-control bg-warn-soft p-4 font-semibold text-warn">Observação: {order.note}</p>}
           {tickets.length === 0 && <Items items={order.items} />}
           {tickets.map((ticket) => (
@@ -52,6 +60,7 @@ export function OrderDetail({ order, role, establishmentId, close }: {
               <StepButtons ticket={ticket} establishmentId={establishmentId} role={role} />
             </section>
           ))}
+          {!!order.delivery?.feeCents && <p className="flex justify-between text-muted"><span>Taxa de entrega</span><span>{formatPrice(order.delivery.feeCents)}</span></p>}
           <p className="flex justify-between text-2xl font-bold"><span>Total</span><span>{formatPrice(order.totalCents)}</span></p>
           {cancel && <ActionButton establishmentId={establishmentId} variant="danger" body={{ kind: 'cancel', id: order.id }} confirm={`Cancelar o pedido ${order.number}?`}>Cancelar pedido</ActionButton>}
         </div>
@@ -78,7 +87,7 @@ function Facts({ ticket: { order, station, step, items: [item] } }: { ticket: Ti
   const facts = [
     [station === 'bar' ? 'Quem preparou' : 'Cozinheiro', item.readyBy ?? (step === 'preparing' ? 'Em preparo' : 'Sem registro')],
     ['Ficou pronto', item.readyAt ?? (step === 'preparing' ? 'Ainda não' : 'Sem registro')],
-    ['Garçom', item.deliveredBy ?? order.waiter ?? (delivered ? 'Sem registro' : 'Ainda sem garçom')],
+    [order.delivery ? 'Entregador' : 'Garçom', order.delivery ? order.delivery.courier ?? 'Ainda sem entregador' : item.deliveredBy ?? order.waiter ?? (delivered ? 'Sem registro' : 'Ainda sem garçom')],
     ['Foi entregue', item.deliveredAt ?? (delivered ? 'Sem registro' : 'Ainda não')],
   ]
   return (

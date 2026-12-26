@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { ConfirmButton } from '@/components/confirm-button'
 import { DirtyForm } from '@/components/dirty-form'
 import { PanelPage } from '@/components/panel'
@@ -9,13 +10,15 @@ import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { profile } from '@/features/profile/profile'
 import { openingHours } from '@/features/settings/update'
 import { pageContext } from '../page-context'
-import { disconnect, saveOperation, saveProfile } from './actions'
+import { disconnect, saveDelivery, saveOperation, saveProfile } from './actions'
+import { DeliveryOptions } from './delivery'
+import { DeliveryLink } from './delivery-link'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
 import { AcceptingOrders, AutoApprove, PrepTime, ServiceFee } from './options'
 
-const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', pagamentos: 'Pagamentos' }
+const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos' }
 type Tab = keyof typeof TABS
 
 export default async function Settings({ params, searchParams }: {
@@ -27,7 +30,7 @@ export default async function Settings({ params, searchParams }: {
   const data = await profile(user.id, place.id)
   const base = `/e/${place.id}/configuracoes`
   const hidden = <><input type="hidden" name="establishmentId" value={place.id} /><input type="hidden" name="section" value={tab} /></>
-  const wrong = { identidade: 'Confira o nome.', endereco: 'Confira o CPF ou CNPJ, o WhatsApp e o CEP.', operacao: 'Confira os prazos, a taxa e os horários.', pagamentos: 'Confira a chave Pix.' }
+  const wrong = { identidade: 'Confira o nome.', endereco: 'Confira o CPF ou CNPJ, o WhatsApp e o CEP.', operacao: 'Confira os prazos, a taxa e os horários.', delivery: 'Confira a taxa e a distância.', pagamentos: 'Confira a chave Pix.' }
 
   return (
     <PanelPage title="Configurações" subtitle="Perfil do estabelecimento" narrow>
@@ -73,6 +76,25 @@ export default async function Settings({ params, searchParams }: {
           <ServiceFee percent={place.service_percent} />
           <Button>Salvar</Button>
         </DirtyForm>
+      )}
+
+      {tab === 'delivery' && (
+        <>
+          <DirtyForm action={saveDelivery} className="card space-y-4">
+            {hidden}
+            <DeliveryOptions
+              enabled={place.delivery_enabled} feeCents={place.delivery_fee_cents} radius={place.delivery_radius_m}
+              point={place.lat !== null && place.lng !== null ? { lat: place.lat, lng: place.lng } : null}
+            />
+            <Button>Salvar</Button>
+          </DirtyForm>
+          {place.delivery_enabled && (
+            <>
+              <DeliveryLink code={place.queue_code} />
+              <p className="card">Para o entregador ver as entregas no celular dele, crie um login em <Link className="font-bold text-brand underline" href={`/e/${place.id}/usuarios`}>Usuários</Link> com a função Entregador.</p>
+            </>
+          )}
+        </>
       )}
 
       {tab === 'pagamentos' && (

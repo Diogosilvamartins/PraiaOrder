@@ -29,10 +29,13 @@ const input = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('hold'), id: z.uuid(), seen: z.enum(['free', 'occupied', 'reserved', 'paid']), next: z.enum(['free', 'occupied', 'reserved']) }),
   z.object({ kind: z.literal('queue'), id: z.uuid(), step: z.enum(['call', 'seat', 'cancel']), spotId: z.uuid().optional() }),
   z.object({ kind: z.literal('service'), id: z.uuid(), waived: z.boolean() }),
+  z.object({
+    kind: z.literal('deliver'), id: z.uuid(), step: z.enum(['take', 'back', 'done']), courier: z.uuid().optional(), method: z.enum(['cash', 'card', 'pix']).optional(),
+  }),
   z.object({ kind: z.literal('pay'), id: z.uuid(), method: z.enum(['cash', 'card', 'pix']), cents: z.number().int().min(1).max(100_000_000), key: z.uuid() }),
 ])
 
-export type ActResult = 'ok' | 'closed' | 'busy' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
+export type ActResult = 'ok' | 'closed' | 'busy' | 'delivery' | 'unpaid' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
 
 /** Uma mudança de estado. Quem confere perfil e estado atual é a função no banco. */
 export async function act(userId: string, body: unknown): Promise<ActResult> {
@@ -49,6 +52,7 @@ function call(a: z.infer<typeof input>): SQL {
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
     case 'hold': return sql`select public.hold_spot(${a.id}, ${a.seen}, ${a.next}) as r`
     case 'queue': return sql`select public.waitlist_step(${a.id}, ${a.step}, ${a.spotId ?? null}) as r`
+    case 'deliver': return sql`select public.delivery_step(${a.id}, ${a.step}, ${a.courier ?? null}, ${a.method ?? null}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}) as r`
     case 'close': return sql`select public.close_tab(${a.id}) as r`
     case 'void': return sql`select public.void_payment(${a.id}) as r`

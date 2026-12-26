@@ -57,9 +57,17 @@ Não dê aos ambientes de *preview* da Vercel as variáveis do banco de produç�
 
 ## Cardápio e pedidos
 
-O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. A aprovação pelo garçom ainda não existe (fase 3): os pedidos ficam como "Aguardando confirmação".
+O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. O garçom, a cozinha ou o bar confirma; se ninguém confirmar no prazo, o sistema confirma sozinho.
 
 Ao publicar, aplique antes a migração nova no banco (`pnpm db:migrate`).
+
+## Delivery
+
+O dono liga em Configurações, Delivery: taxa, ponto no mapa e distância máxima (em linha reta). O cliente pede pelo link `/delivery/<código>`, sem senha, e acompanha pelo mesmo aparelho por 24 horas. Quem tem a função Entregador entra direto em Entregas.
+
+- A posição do entregador só é enviada com a tela dele aberta e o celular desbloqueado. Ela é apagada quando a entrega termina.
+- O mapa usa as imagens gratuitas do OpenStreetMap, sem garantia de serviço. O endereço delas fica só em `src/features/delivery/tiles.ts`.
+- Pedido com pagamento pelo celular só segue para o preparo depois de pago.
 
 ## Limites conhecidos
 

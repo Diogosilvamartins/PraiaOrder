@@ -117,3 +117,18 @@ dialog.sheet {
   page: papel; width: 72mm; color: #000; font-size: 12px; line-height: 1.35;
   & hr { margin: 0.5rem 0; border-top: 1px dashed #000; }
 }
+
+/* Pinos do mapa. O nome do entregador fica embaixo do pino dele. */
+.leaflet-container { font: inherit; font-size: 0.75rem; background: var(--color-line); }
+.map-pin {
+  position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9999px;
+  border: 3px solid #fff; background: var(--color-brand-deep); color: #fff; box-shadow: var(--shadow-raised);
+  & svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  & span {
+    position: absolute; top: 100%; margin-top: 2px; padding: 0 0.5rem; border-radius: 9999px; white-space: nowrap;
+    background: #fff; color: var(--color-ink); font-size: 0.875rem; font-weight: 700; box-shadow: var(--shadow-card);
+  }
+}
+.map-pin-home { background: var(--color-price); }
+.map-pin-courier { background: var(--color-good); }
+.map-pin-stale { opacity: 0.6; filter: grayscale(1); }

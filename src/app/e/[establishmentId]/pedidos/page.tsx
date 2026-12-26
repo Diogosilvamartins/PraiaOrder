@@ -8,7 +8,7 @@ import { pageContext } from '../page-context'
 import { OrderBoard } from './board'
 
 export default async function Orders({ params }: { params: Promise<{ establishmentId: string }> }) {
-  const { user, place } = await pageContext(params)
+  const { user, place } = await pageContext(params, 'orders.view')
   // Primeiro o prazo de aprovação, depois a leitura.
   await staffFeed(user.id, place.id)
   const [orders, calls] = await Promise.all([orderBoard(user.id, place.id), openCalls(user.id, place.id)])

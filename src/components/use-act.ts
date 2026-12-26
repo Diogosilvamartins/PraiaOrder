@@ -7,6 +7,8 @@ const ERRORS: Record<string, string> = {
   bad: 'Você não pode fazer isso.',
   tab_open: 'Esta mesa tem comanda aberta.',
   called: 'Esta mesa está guardada para um grupo da espera.',
+  delivery: 'Pedido de delivery. Continue na tela Entregas.',
+  unpaid: 'Falta dizer como a pessoa pagou.',
   busy: 'A outra parte deste pedido já ficou pronta. Volte ela primeiro.',
 }
 

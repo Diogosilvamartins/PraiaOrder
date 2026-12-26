@@ -24,10 +24,15 @@ describe('permissões', () => {
     expect(ROLES.filter((r) => can(r, 'tabs.undo'))).toEqual(['owner', 'manager'])
     expect(ROLES.filter((r) => can(r, 'pdv.use'))).toEqual(['owner', 'manager', 'cashier'])
   })
+  it('o entregador só trabalha com entregas', () => {
+    expect(ROLES.filter((r) => can(r, 'delivery.work'))).toEqual(['owner', 'manager', 'cashier', 'waiter', 'courier'])
+    expect(can('courier', 'orders.view')).toBe(false)
+    expect(ROLES.filter((r) => !can(r, 'orders.view'))).toEqual(['courier'])
+  })
   it('ninguém cria alguém do próprio nível ou acima', () => {
     expect(canAssign('owner', 'waiter')).toBe(true)
     expect(canAssign('owner', 'owner')).toBe(false)
-    expect(ROLES.filter((r) => canAssign('manager', r))).toEqual(['cashier', 'waiter', 'kitchen', 'bar'])
+    expect(ROLES.filter((r) => canAssign('manager', r))).toEqual(['cashier', 'waiter', 'kitchen', 'bar', 'courier'])
     expect(ROLES.filter((r) => canAssign('waiter', r))).toEqual([])
     expect(canAssign(null, 'bar')).toBe(false)
   })

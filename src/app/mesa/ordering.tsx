@@ -5,7 +5,7 @@ import { Button, Notice } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
-import { EMPTY, loadCart, saveCart, type Cart } from './cart'
+import { addLine, DRINK_NOTES, EMPTY, loadCart, removeOne, saveCart, setQuantity, toggleNote, withoutDrinkNotes, type Cart } from './cart'
 import { Offline } from './online'
 
 const ERRORS = {
@@ -18,11 +18,6 @@ const ERRORS = {
   too_many: 'Você enviou muitos pedidos seguidos. Espere alguns minutos ou chame o garçom.',
 }
 const TIMEOUT_MS = 15_000
-const MAX_LINES = 30
-// Só aparecem com bebida no carrinho. Na comida, a única escolha pronta é o ponto da carne.
-const DRINK_NOTES = ['Sem gelo', 'Sem açúcar', 'Gelo', 'Limão']
-/** Marcar uma desmarca a outra. */
-const OPPOSITE: Record<string, string> = { 'Sem gelo': 'Gelo', Gelo: 'Sem gelo' }
 
 /** `fetch` e não server action: o Next enfileira ações, e um envio preso travaria a nova tentativa. */
 async function post(body: unknown): Promise<PlaceResult> {
@@ -70,9 +65,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
 
   const hasDrink = (lines: Cart['lines']) => lines.some((l) => products.get(l.productId)?.station === 'bar')
 
-  /** Tirou a última bebida, sai também o "Sem gelo". O que a pessoa escreveu fica. */
-  const noteFor = (lines: Cart['lines']) =>
-    hasDrink(lines) ? cart.note : cart.note.split(', ').filter((part) => !DRINK_NOTES.includes(part)).join(', ')
+  const noteFor = (lines: Cart['lines']) => (hasDrink(lines) ? cart.note : withoutDrinkNotes(cart.note))
 
   /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
   const edit = (lines: Cart['lines'], note = noteFor(lines)) => {
@@ -135,29 +128,14 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
     // Resposta ao toque: o botão confirma e o aparelho vibra, onde houver suporte.
     setAdded(productId)
     navigator.vibrate?.(30)
-    const same = cart.lines.find((l) => l.productId === productId && l.doneness === doneness && [...l.optionIds].sort().join() === [...optionIds].sort().join())
-    if (same) return edit(cart.lines.map((l) => (l === same ? { ...l, quantity: Math.min(20, l.quantity + 1) } : l)))
-    if (cart.lines.length >= MAX_LINES) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
-    edit([...cart.lines, { id: crypto.randomUUID(), productId, optionIds, doneness, quantity: 1 }])
+    const lines = addLine(cart.lines, { productId, optionIds, doneness })
+    if (!lines) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
+    edit(lines)
   }
 
   const count = cart.lines.reduce((t, line) => t + line.quantity, 0)
 
   const inCart = (productId: string) => cart.lines.reduce((t, l) => (l.productId === productId ? t + l.quantity : t), 0)
-  /** Tira um da última linha deste item, sem precisar ir até o carrinho. */
-  const undo = (productId: string) => {
-    const last = cart.lines.findLast((l) => l.productId === productId)
-    if (!last) return
-    edit(last.quantity > 1
-      ? cart.lines.map((l) => (l === last ? { ...l, quantity: l.quantity - 1 } : l))
-      : cart.lines.filter((l) => l !== last))
-  }
-  const toggleNote = (text: string) => {
-    const parts = cart.note.split(', ').filter(Boolean)
-    const next = parts.includes(text) ? parts.filter((p) => p !== text) : [...parts.filter((p) => p !== OPPOSITE[text]), text]
-    edit(cart.lines, next.join(', ').slice(0, 200))
-  }
-
   return (
     <>
       <Offline />
@@ -215,7 +193,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
                       {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
                     </Button>
                     {inCart(product.id) > 0 && (
-                      <Button type="button" variant="secondary" className="w-auto! shrink-0" disabled={locked} aria-label={`Desfazer ${product.name}`} onClick={() => undo(product.id)}>
+                      <Button type="button" variant="secondary" className="w-auto! shrink-0" disabled={locked} aria-label={`Desfazer ${product.name}`} onClick={() => edit(removeOne(cart.lines, product.id))}>
                         − {inCart(product.id)}
                       </Button>
                     )}
@@ -236,9 +214,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
               {cart.lines.map((line) => {
                 const product = products.get(line.productId)
                 const name = product?.name ?? 'Item indisponível'
-                const quantity = (n: number) => edit(n < 1
-                  ? cart.lines.filter((l) => l.id !== line.id)
-                  : cart.lines.map((l) => (l.id === line.id ? { ...l, quantity: Math.min(20, n) } : l)))
+                const quantity = (n: number) => edit(setQuantity(cart.lines, line.id, n))
                 return (
                   <li key={line.id} className="space-y-2 py-3">
                     <p className="flex justify-between gap-3 font-semibold"><span>{line.quantity}x {name}</span><span>{formatPrice(unit(line) * line.quantity)}</span></p>
@@ -251,6 +227,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
                 )
               })}
             </ul>
+            {/* Só aparecem com bebida no carrinho. */}
             {hasDrink(cart.lines) && (
               <div role="group" aria-label="Bebidas">
                 <p aria-hidden="true" className="mb-2 font-semibold">Bebidas</p>
@@ -259,7 +236,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
                     const on = cart.note.split(', ').includes(text)
                     return (
                       <button
-                        key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => toggleNote(text)}
+                        key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => edit(cart.lines, toggleNote(cart.note, text))}
                         className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
                       >
                         {text}

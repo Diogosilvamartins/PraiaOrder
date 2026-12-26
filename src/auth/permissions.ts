@@ -1,8 +1,8 @@
-export const ROLES = ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar'] as const
+export const ROLES = ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar', 'courier'] as const
 export type MemberRole = (typeof ROLES)[number]
 export type Action = 'team.manage' | 'settings.update' | 'audit.read' | 'menu.manage' | 'spots.manage' | 'floor.work'
   | 'orders.decide' | 'orders.cancel' | 'kitchen.work' | 'bar.work'
-  | 'tabs.handle' | 'tabs.undo' | 'pdv.use'
+  | 'tabs.handle' | 'tabs.undo' | 'pdv.use' | 'orders.view' | 'delivery.work'
 
 // Espelha as políticas do banco (db/migrations). Quem decide de fato é o RLS.
 const ALLOWED: Record<Action, readonly MemberRole[]> = {
@@ -19,6 +19,8 @@ const ALLOWED: Record<Action, readonly MemberRole[]> = {
   'tabs.handle': ['owner', 'manager', 'cashier', 'waiter'],
   'tabs.undo': ['owner', 'manager'],
   'pdv.use': ['owner', 'manager', 'cashier'],
+  'orders.view': ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar'],
+  'delivery.work': ['owner', 'manager', 'cashier', 'waiter', 'courier'],
 }
 
 export const can = (role: MemberRole | null, action: Action): boolean =>
@@ -29,5 +31,5 @@ export const canAssign = (actor: MemberRole | null, target: MemberRole): boolean
   (actor === 'owner' && target !== 'owner') || (actor === 'manager' && target !== 'owner' && target !== 'manager')
 
 export const ROLE_LABELS: Record<MemberRole, string> = {
-  owner: 'Dono', manager: 'Gerente', cashier: 'Caixa', waiter: 'Garçom', kitchen: 'Cozinha', bar: 'Bar',
+  owner: 'Dono', manager: 'Gerente', cashier: 'Caixa', waiter: 'Garçom', kitchen: 'Cozinha', bar: 'Bar', courier: 'Entregador',
 }

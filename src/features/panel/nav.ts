@@ -7,9 +7,10 @@ import { isPlatformAdmin, myEstablishments } from '@/features/team/queries'
 export function placeNav(id: string, role: MemberRole | null, active: boolean): NavItem[] {
   const base = `/e/${id}`
   const items: (NavItem & { show: boolean })[] = [
-    { href: base, label: 'Início', icon: 'home', show: true, short: true },
+    { href: base, label: 'Início', icon: 'home', show: role !== 'courier', short: true },
     { href: `${base}/pdv`, label: 'PDV', icon: 'register', show: active && can(role, 'pdv.use'), short: true },
-    { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active, short: true },
+    { href: `${base}/pedidos`, label: 'Pedidos', icon: 'orders', show: active && can(role, 'orders.view'), short: true },
+    { href: `${base}/entregas`, label: 'Entregas', icon: 'delivery', show: active && can(role, 'delivery.work'), short: true },
     { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && can(role, 'floor.work'), short: true },
     { href: `${base}/comandas`, label: 'Comandas', icon: 'tabs', show: active && can(role, 'tabs.handle'), short: true },
     { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && can(role, 'menu.manage'), short: true },

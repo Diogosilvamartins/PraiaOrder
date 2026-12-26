@@ -7,7 +7,7 @@ const EVERY_MS = 8_000
  * Devolve se a última tentativa falhou. Uma consulta por vez, com prazo, para a internet ruim
  * não empilhar pedidos.
  */
-export function usePoll<T>(url: string, onData: (data: T) => void) {
+export function usePoll<T>(url: string, onData: (data: T) => void, everyMs = EVERY_MS) {
   const [offline, setOffline] = useState(false)
   const latest = useRef(onData)
   useEffect(() => { latest.current = onData })
@@ -34,7 +34,7 @@ export function usePoll<T>(url: string, onData: (data: T) => void) {
       }
     }
     void run()
-    const timer = setInterval(run, EVERY_MS)
+    const timer = setInterval(run, everyMs)
     window.addEventListener('online', run)
     document.addEventListener('visibilitychange', run)
     return () => {
@@ -43,6 +43,6 @@ export function usePoll<T>(url: string, onData: (data: T) => void) {
       window.removeEventListener('online', run)
       document.removeEventListener('visibilitychange', run)
     }
-  }, [url])
+  }, [url, everyMs])
   return offline
 }

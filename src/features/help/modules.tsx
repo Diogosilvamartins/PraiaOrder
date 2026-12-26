@@ -24,7 +24,8 @@ export const HELP_MODULES: HelpModule[] = [
             <Row icon="image" label="Identidade" value="Logo, capa e nome" at={0.3} strong />
             <Row icon="place" label="Fiscal e endereço" at={0.8} />
             <Row icon="settings" label="Operação" at={1.3} />
-            <Row icon="money" label="Pagamentos" at={1.8} />
+            <Row icon="delivery" label="Delivery" at={1.8} />
+            <Row icon="money" label="Pagamentos" at={2.3} />
           </Screen>
         ),
       },
@@ -498,6 +499,55 @@ export const HELP_MODULES: HelpModule[] = [
     ],
   },
   {
+    id: 'entregas', title: 'Delivery e entregas', summary: 'Do pedido pelo link até a porta, com o entregador no mapa.', icon: 'delivery',
+    targets: [{ action: 'delivery.work', path: 'entregas', label: 'Entregas' }],
+    scenes: [
+      {
+        title: 'O pedido chega pelo link',
+        text: 'O cliente abre o link do delivery, escolhe, diz onde está e como paga. O pedido entra em Pedidos com a etiqueta Delivery.',
+        visual: (
+          <Stage>
+            <Phone><Row icon="menu" label="Isca" value="1x" at={0.3} /><Row icon="pin" label="Onde estou" at={0.9} /><Tap at={1.6}>Enviar pedido</Tap></Phone>
+            <Then at={2.4} />
+            <Alert title="Pedido 12" at={2.8}>Delivery</Alert>
+          </Stage>
+        ),
+      },
+      {
+        title: 'Ficou pronto, alguém leva',
+        text: 'O pedido pronto aparece em Entregas. Toque em Eu levo, ou no nome do entregador.',
+        visual: (
+          <Screen title="Prontos para entrega" icon="check">
+            <Row icon="pin" label="Pedido 12" value="Rua do Porto, 12" at={0.3} strong />
+            <Tap at={1.2} icon="delivery">Eu levo</Tap>
+          </Screen>
+        ),
+      },
+      {
+        title: 'O mapa acompanha',
+        text: 'Quem leva permite a localização e deixa a tela de Entregas aberta, com o celular desbloqueado. O cliente e a equipe veem no mapa.',
+        visual: (
+          <Stage>
+            <Phone><Pill at={0.3} tone="good">Localização ligada</Pill><Tap at={0.9} icon="pin" soft>Rota</Tap></Phone>
+            <Then at={1.6} />
+            <Phone><Pill at={2}>A 350 m</Pill><Row icon="delivery" label="A caminho" at={2.5} /></Phone>
+          </Stage>
+        ),
+      },
+      {
+        title: 'Entregou, registre',
+        text: 'Se já está pago, toque em Entregue. Se não, toque em como recebeu: Dinheiro, Cartão ou Pix. Não achou ninguém? Não consegui entregar.',
+        visual: (
+          <Screen title="A caminho" icon="delivery">
+            <Appear at={0.3} className="text-base font-semibold">Entregue. Recebi R$ 48,00 em:</Appear>
+            <div className="flex flex-wrap gap-2"><Tap at={0.9}>Dinheiro</Tap><Pill at={1.1}>Cartão</Pill><Pill at={1.3}>Pix</Pill></div>
+            <Pill at={2.4} tone="good">Entregue</Pill>
+          </Screen>
+        ),
+      },
+    ],
+  },
+  {
     id: 'pdv', title: 'PDV e caixa', summary: 'Troco inicial, venda no balcão e conferência da gaveta.', icon: 'register',
     targets: [{ action: 'pdv.use', path: 'pdv', label: 'PDV' }],
     scenes: [
@@ -587,6 +637,7 @@ export const HELP_MODULES: HelpModule[] = [
             <Row icon="orders" label="Garçom" value="Pedidos" at={0.3} />
             <Row icon="tabs" label="Caixa" value="PDV e comandas" at={0.8} />
             <Row icon="kitchen" label="Cozinha" value="Pedidos da cozinha" at={1.3} />
+            <Row icon="delivery" label="Entregador" value="Só as entregas" at={1.8} />
           </Screen>
         ),
       },

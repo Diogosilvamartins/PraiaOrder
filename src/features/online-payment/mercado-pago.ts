@@ -88,9 +88,9 @@ const checkout = z.object({
   checkout_url: z.url().refine((v) => { const u = new URL(v); return u.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(u.hostname) }),
 })
 
-/** Cartão na página do próprio Mercado Pago: nenhum dado de cartão passa por aqui. À vista, sem boleto nem Pix. */
-export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }) {
-  const back = new URL('/mesa', env().APP_URL).href
+/** Cartão na página do próprio Mercado Pago: nenhum dado de cartão passa por aqui. À vista, sem boleto nem Pix. `page` é para onde a pessoa volta. */
+export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }, page: string) {
+  const back = new URL(page, env().APP_URL).href
   const order = checkout.parse(await call('/v1/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
