@@ -57,6 +57,7 @@ function Spot({ establishmentId, spot, waiting }: { establishmentId: string; spo
   const attend = spot.call && <ActionButton establishmentId={establishmentId} label={`Atender ${name}`} variant="bill" body={{ kind: 'resolve', id: spot.call }}>Atender</ActionButton>
   const seat = spot.group && <ActionButton establishmentId={establishmentId} label={`${spot.group.name} chegou`} body={{ kind: 'queue', id: spot.group.id, step: 'seat' }}>Chegou</ActionButton>
   const bill = <Link href={`/e/${establishmentId}/comandas`} className={buttonClass(spot.status === 'bill' ? 'bill' : 'primary')}>Ver comanda</Link>
+  const order = <Link href={`/e/${establishmentId}/mesas/${spot.id}`} className={buttonClass()}><Icon name="pencil" className="size-5" />Lançar pedido</Link>
   const quick = attend || (spot.tab ? bill : seat || hold(spot.status === 'free' || spot.status === 'reserved' ? 'occupied' : 'free'))
   const fits = spot.status === 'free' ? waiting.filter((e) => e.party <= spot.seats).slice(0, 3) : []
 
@@ -78,6 +79,7 @@ function Spot({ establishmentId, spot, waiting }: { establishmentId: string; spo
       >
         <p className="text-xl font-bold">{label}{spot.since && `, desde ${spot.since}`}. {spot.seats} {spot.seats === 1 ? 'lugar' : 'lugares'}.</p>
         {attend}
+        {order}
         {spot.tab && (
           <div className="card space-y-3">
             <p className="font-bold">Falta receber {formatPrice(spot.tab.due)}</p>

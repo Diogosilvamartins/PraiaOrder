@@ -59,6 +59,9 @@ Não dê aos ambientes de *preview* da Vercel as variáveis do banco de produç�
 
 O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um QR para imprimir. O cliente lê o QR, monta o carrinho e envia. O garçom, a cozinha ou o bar confirma; se ninguém confirmar no prazo, o sistema confirma sozinho.
 
+- Para quem não usa o celular, o garçom abre a mesa em Mesas e toca em Lançar pedido. Ele não recebe, não vende no balcão e não marca como entregue por ali; o banco recusa.
+- O link `/delivery/<código>` com o delivery desligado é só o cardápio digital. O QR dele fica no Início do dono e do gerente.
+
 Ao publicar, aplique antes a migração nova no banco (`pnpm db:migrate`).
 
 ## Delivery

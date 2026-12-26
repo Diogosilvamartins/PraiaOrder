@@ -81,7 +81,8 @@ describe('pedido de delivery', () => {
     expect(error(await p.order(t))).toBe('closed')
     await root`update public.establishments set delivery_enabled = false where id = ${p.id}`
     expect(error(await p.order(t))).toBe('off')
-    expect((await p.view())!.menu).toEqual([])
+    // O link continua mostrando o cardápio, só para consulta.
+    expect((await p.view())!).toMatchObject({ enabled: false, menu: [{ products: [{}] }] })
     const [n] = await root`select count(*)::int as n from public.orders where establishment_id = ${p.id}`
     expect(n.n).toBe(1)
   })

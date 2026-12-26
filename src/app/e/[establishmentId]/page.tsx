@@ -4,16 +4,18 @@ import { can, ROLE_LABELS } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
 import { Icon } from '@/components/icons'
 import { PanelPage } from '@/components/panel'
-import { Notice } from '@/components/ui'
+import { Badge, Notice } from '@/components/ui'
 import { getsWelcome } from '@/features/help/modules'
 import { Welcome } from '@/features/help/welcome'
 import { formatQuantity, UNITS } from '@/features/menu/pricing'
 import { formatPrice } from '@/features/money'
 import { placeNav } from '@/features/panel/nav'
-import { summary } from '@/features/panel/summary'
+import { recentOrders, summary, type RecentOrder } from '@/features/panel/summary'
+import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { Reports, type ReportQuery } from '@/features/reports/reports'
 import { lowStock, type LowItem } from '@/features/stock/manage'
 import { memberContext } from '@/features/team/queries'
+import { MenuLink } from './menu-link'
 
 /** Aviso no Início quando um insumo chega ao mínimo. */
 function LowStock({ items, href }: { items: LowItem[]; href: string }) {
@@ -31,14 +33,35 @@ function LowStock({ items, href }: { items: LowItem[]; href: string }) {
   )
 }
 
+function Recent({ orders, href }: { orders: RecentOrder[]; href: string }) {
+  return (
+    <section aria-labelledby="recent" className="space-y-4">
+      <h2 id="recent" className="text-2xl font-bold">Pedidos recentes</h2>
+      {orders.length === 0 ? <p className="card text-center text-muted">Nenhum pedido ainda.</p> : (
+        <ul className="space-y-3">
+          {orders.map((o) => (
+            <li key={o.id}>
+              <Link href={href} className="card card-link flex flex-wrap items-center gap-x-4 gap-y-2 p-4!">
+                <strong className="grid size-12 shrink-0 place-items-center rounded-control bg-brand-soft text-brand"><span className="sr-only">Pedido </span>{o.number}</strong>
+                <span className="min-w-0 flex-1 basis-40"><strong className="block">{o.spot}</strong><span className="block truncate text-base text-muted">{o.items}</span></span>
+                <span className="flex items-center gap-3"><strong>{formatPrice(o.cents)}</strong><Badge tone={STATUS_TONES[o.status]}>{STATUS_LABELS[o.status]}</Badge></span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
 export default async function Establishment({ params, searchParams }: { params: Promise<{ establishmentId: string }>; searchParams: Promise<ReportQuery> }) {
   const user = await requireUser()
   const place = await memberContext(user.id, (await params).establishmentId)
   const suspended = place.status === 'suspended'
   // Para quem entrega, a tela inicial é a única que importa.
   if (!suspended && place.role === 'courier') redirect(`/e/${place.id}/entregas`)
-  const [data, low] = await Promise.all([
-    suspended ? null : summary(user.id, place.id), !suspended && can(place.role, 'stock.manage') ? lowStock(user.id, place.id) : []])
+  const [data, recent, low] = await Promise.all([
+    suspended ? null : summary(user.id, place.id), suspended ? [] : recentOrders(user.id, place.id), !suspended && can(place.role, 'stock.manage') ? lowStock(user.id, place.id) : []])
   return (
     <PanelPage title={place.name} subtitle={place.role ? `Seu perfil: ${ROLE_LABELS[place.role]}` : undefined}>
       {!suspended && place.role && getsWelcome(place.role) && <Welcome establishmentId={place.id} role={place.role} />}
@@ -68,6 +91,8 @@ export default async function Establishment({ params, searchParams }: { params: 
               </li>
             ))}
           </ul>
+          <Recent orders={recent} href={`/e/${place.id}/pedidos`} />
+          {can(place.role, 'menu.manage') && <MenuLink code={place.queue_code} delivery={place.delivery_enabled} />}
           {can(place.role, 'reports.view') && <Reports userId={user.id} establishmentId={place.id} query={await searchParams} />}
         </>
       )}

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, openTable, root, signIn } from './helpers'
+import { customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
 test('o dono liga horário e ponto da carne, e o cliente sente cada um', async ({ page, browser }) => {
   test.setTimeout(60_000)
@@ -40,8 +40,8 @@ test('o dono liga horário e ponto da carne, e o cliente sente cada um', async (
   await customer.getByRole('button', { name: 'Adicionar Água' }).click()
   await customer.getByText('Mal passada').click()
   await customer.getByRole('button', { name: 'Adicionar Picanha' }).click()
-  await customer.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(customer.getByText('Pedido 1 recebido.')).toBeVisible()
+  await sendOrder(customer)
+  await customerTab(customer, 'Cardápio')
 
   await page.goto(`/e/${place.id}/pedidos`)
   await page.getByRole('button', { name: 'Ver o pedido 1' }).click()

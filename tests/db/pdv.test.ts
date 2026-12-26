@@ -119,7 +119,7 @@ describe('PDV', () => {
     await s.open()
     const id = (await s.cash()).open!.id
     for (const user of [s.waiter, other.owner]) {
-      expect(await pdv(user, s.id)).toEqual({ view: null, cash: null })
+      expect(await pdv(user, s.id)).toMatchObject({ view: user === s.waiter ? { menu: [{}] } : null, cash: null })
       expect(await s.sale({}, user)).toEqual({ error: 'forbidden' })
       expect(await s.act({ kind: 'open', cents: 0 }, user)).toEqual({ result: 'forbidden' })
       expect(await s.act({ kind: 'move', id, move: 'deposit', cents: 1, note: '', key: randomUUID() }, user)).toEqual({ result: 'forbidden' })
@@ -128,6 +128,27 @@ describe('PDV', () => {
     // Direto na tabela, nem quem usa o PDV.
     for (const table of ['cash_sessions', 'cash_movements']) expect(await errorCode(asUser(s.cashier, sql`select * from public.${sql.identifier(table)}`))).toBe('42501')
     expect(await errorCode(getDb().execute(sql`select public.pdv_view(${s.id})`))).toBe('42501')
+  })
+
+  it('garçom lança na conta da mesa, e nada além disso', async () => {
+    const s = await shop(), other = await shop()
+    await s.open()
+    const order = { spotId: s.spot, method: null, cents: 2200 }
+    const key = randomUUID()
+    expect(await s.sale({ ...order, key }, s.waiter)).toEqual({ number: 1, cents: 2200, closed: false })
+    expect(await s.sale({ ...order, key }, s.waiter)).toEqual({ number: 1, cents: 2200, closed: false })
+    const [saved] = await root`select status, approved_by, created_by from public.orders where establishment_id = ${s.id}`
+    expect(saved).toEqual({ status: 'preparing', approved_by: s.waiter, created_by: s.waiter })
+    expect((await listTabs(s.waiter, s.id))[0]).toMatchObject({ status: 'open', total: 2200, paid: 0 })
+    // Receber, marcar como entregue, vender no balcão, mudar o preço ou usar a mesa de outro lugar.
+    expect(await s.sale({ ...order, method: 'cash' }, s.waiter)).toEqual({ error: 'forbidden' })
+    expect(await s.sale({ ...order, handed: true }, s.waiter)).toEqual({ error: 'forbidden' })
+    expect(await s.sale({ ...order, spotId: null }, s.waiter)).toEqual({ error: 'forbidden' })
+    expect(await s.sale({ ...order, cents: 1 }, s.waiter)).toEqual({ error: 'price' })
+    expect(await s.sale({ ...order, spotId: other.spot }, s.waiter)).toEqual({ error: 'gone' })
+    for (const role of ['kitchen', 'bar', 'courier'] as const) expect(await s.sale(order, await member(s.id, role))).toEqual({ error: 'forbidden' })
+    const [n] = await root`select count(*)::int as n from public.orders where establishment_id = ${s.id}`
+    expect(n.n).toBe(1)
   })
 
   it('o PDV não mostra custo', async () => {

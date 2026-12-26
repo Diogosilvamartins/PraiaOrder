@@ -1,11 +1,13 @@
 'use client'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { DRINK_NOTES, toggleNote } from '@/app/mesa/cart'
 import { CategoryName } from '@/components/category-name'
 import { Icon } from '@/components/icons'
 import { useRemembered } from '@/components/remembered'
 import { Toggle } from '@/components/toggle'
-import { Button, Empty, Field, Notice, Select } from '@/components/ui'
+import { Button, buttonClass, Empty, Field, Notice, Select } from '@/components/ui'
 import { CASH_INPUT, formatPrice, inputPrice, parseCash } from '@/features/money'
 import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
 import { billsFor, serviceOn } from '@/features/pdv/math'
@@ -34,16 +36,19 @@ const EMPTY: Draft = { lines: [], note: '', to: 'balcao', other: '', method: nul
 const PLACES: Record<string, string> = { balcao: 'Balcão', viagem: 'Viagem' }
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
-export function Sale({ establishmentId, establishment, view, cashOpen }: {
-  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean
+/** Com `table`, é o pedido lançado direto na mesa: sem escolher o lugar e sem receber. */
+export function Sale({ establishmentId, establishment, view, cashOpen, table }: {
+  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean; table?: string
 }) {
+  const empty = table ? { ...EMPTY, to: table } : EMPTY
   const router = useRouter()
   // Sobrevive a trocar de tela no meio da venda.
-  const [draft, setDraft] = useRemembered<Draft>(`pdv:${establishmentId}`, EMPTY)
+  const [draft, setDraft] = useRemembered<Draft>(`pdv:${establishmentId}:${table ?? ''}`, empty)
   const [received, setReceived] = useState('')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string | null>(null)
   const [sending, setSending] = useState(false)
+  const paying = cashOpen && !table
   const [error, setError] = useState('')
   const [sold, setSold] = useState<Sold | null>(null)
   const [paper, setPaper] = useState<{ kind: 'receipt' | 'ticket' } | null>(null)
@@ -106,7 +111,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
           method: METHODS.find(([m]) => m === sent.method)?.[1] ?? null, received: sent.method === 'cash' ? given : null,
           lines: draft.lines.map((l) => ({ name: products.get(l.productId)?.name ?? '', details: details(l), quantity: l.quantity, cents: unit(l) * l.quantity })),
         })
-        setDraft(EMPTY)
+        setDraft(empty)
         setReceived('')
       }
       router.refresh()
@@ -127,7 +132,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
   const shown = view.menu.filter((c) => !category || c.id === category)
     .flatMap((c) => c.products).filter((p) => plain(p.name).includes(plain(query)))
 
-  if (!view.menu.length) return <Empty title="Nada para vender ainda"><p>Cadastre itens no Cardápio e deixe disponíveis. Eles aparecem aqui na hora.</p></Empty>
+  if (!view.menu.length) return <Empty title="Nada para vender ainda"><p>Os itens disponíveis no Cardápio aparecem aqui na hora.</p></Empty>
 
   return (
     <>
@@ -148,7 +153,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
               return (
                 <li key={p.id}>
                   <button
-                    type="button" disabled={locked} aria-label={`Vender ${p.name}`} onClick={() => add(p.id)}
+                    type="button" disabled={locked} aria-label={`${table ? 'Adicionar' : 'Vender'} ${p.name}`} onClick={() => add(p.id)}
                     className={`relative flex h-full w-full flex-col overflow-hidden rounded-card border bg-white text-left shadow-card transition active:scale-[0.97] disabled:opacity-60 ${inSale ? 'border-2 border-brand' : 'border-line hover:shadow-raised'}`}
                   >
                     <span className="flex aspect-4/3 w-full items-center justify-center bg-canvas">
@@ -167,16 +172,18 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
           </ul>
         </section>
 
-        <section id="venda" aria-label="Venda" className="card scroll-mt-24 space-y-4 shadow-raised lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
-          <h2 className="text-2xl font-bold">Venda</h2>
+        <section id="venda" aria-label={table ? 'Pedido' : 'Venda'} className="card scroll-mt-24 space-y-4 shadow-raised lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto">
+          <h2 className="text-2xl font-bold">{table ? 'Pedido' : 'Venda'}</h2>
           {sold && (
             <div className="space-y-3">
               <Notice good message={sold.method ? `Venda ${sold.number} registrada: ${formatPrice(sold.total)} em ${sold.method.toLowerCase()}.` : `Pedido ${sold.number} lançado na comanda de ${sold.place}.`} />
               {sold.received !== null && sold.received > sold.total && <p className="rounded-control bg-warn-soft p-4 text-2xl font-bold text-warn">Troco: {formatPrice(sold.received - sold.total)}</p>}
-              <div className="grid grid-cols-2 gap-2">
-                <Button type="button" variant="secondary" className="px-2!" onClick={() => setPaper({ kind: 'receipt' })}><Icon name="print" className="size-5" />Recibo</Button>
-                <Button type="button" variant="secondary" className="px-2!" onClick={() => setPaper({ kind: 'ticket' })}><Icon name="print" className="size-5" />Comanda</Button>
-              </div>
+              {table ? <Link href={`/e/${establishmentId}/mesas`} className={buttonClass()}>Voltar às mesas</Link> : (
+                <div className="grid grid-cols-2 gap-2">
+                  <Button type="button" variant="secondary" className="px-2!" onClick={() => setPaper({ kind: 'receipt' })}><Icon name="print" className="size-5" />Recibo</Button>
+                  <Button type="button" variant="secondary" className="px-2!" onClick={() => setPaper({ kind: 'ticket' })}><Icon name="print" className="size-5" />Comanda</Button>
+                </div>
+              )}
             </div>
           )}
           {draft.lines.length === 0 ? <p className="text-muted">Toque nos produtos para começar.</p> : (
@@ -212,19 +219,29 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
                     )
                   })}
                 </ul>
-                <Select label="Para quem" value={draft.to} onChange={(e) => change({ to: e.target.value })}>
-                  <option value="balcao">Balcão</option>
-                  <option value="viagem">Viagem</option>
-                  <option value="outro">Outra identificação</option>
-                  {[...new Set(view.spots.map((s) => s.sector))].map((sector) => (
-                    <optgroup key={sector} label={sector}>
-                      {view.spots.filter((s) => s.sector === sector).map((s) => <option key={s.id} value={s.id}>{s.name}, {STATUS[s.status]}</option>)}
-                    </optgroup>
-                  ))}
-                </Select>
+                {!table && (
+                  <Select label="Para quem" value={draft.to} onChange={(e) => change({ to: e.target.value })}>
+                    <option value="balcao">Balcão</option>
+                    <option value="viagem">Viagem</option>
+                    <option value="outro">Outra identificação</option>
+                    {[...new Set(view.spots.map((s) => s.sector))].map((sector) => (
+                      <optgroup key={sector} label={sector}>
+                        {view.spots.filter((s) => s.sector === sector).map((s) => <option key={s.id} value={s.id}>{s.name}, {STATUS[s.status]}</option>)}
+                      </optgroup>
+                    ))}
+                  </Select>
+                )}
                 {draft.to === 'outro' && <Field label="Identificação" placeholder="Ex.: Ana, de chapéu" maxLength={40} value={draft.other} onChange={(e) => change({ other: e.target.value })} />}
+                {draft.lines.some((l) => products.get(l.productId)?.station === 'bar') && (
+                  <div role="group" aria-label="Bebidas" className="flex flex-wrap gap-2">
+                    {DRINK_NOTES.map((text) => {
+                      const on = draft.note.split(', ').includes(text)
+                      return <button key={text} type="button" className={`${chip(on)} px-3! text-base`} aria-pressed={on} onClick={() => change({ note: toggleNote(draft.note, text) })}>{text}</button>
+                    })}
+                  </div>
+                )}
                 <Field label="Observação (opcional)" maxLength={200} value={draft.note} onChange={(e) => change({ note: e.target.value })} />
-                <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />
+                {!table && <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />}
                 <p className="text-base text-muted">{draft.handed ? 'Não vai para a cozinha nem para o bar.' : 'Vai direto para o preparo, sem esperar confirmação.'}</p>
 
                 <div className="space-y-1 border-t border-line pt-3">
@@ -235,14 +252,14 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
                   <p className="flex items-baseline justify-between font-bold"><span>Total</span><span className="text-3xl">{formatPrice(total)}</span></p>
                 </div>
 
-                {cashOpen && (
+                {paying && (
                   <div role="group" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2">
                     {METHODS.map(([method, name]) => (
                       <Button key={method} type="button" className="px-2!" variant={draft.method === method ? 'primary' : 'secondary'} aria-pressed={draft.method === method} onClick={() => change({ method })}>{name}</Button>
                     ))}
                   </div>
                 )}
-                {cashOpen && draft.method === 'cash' && (
+                {paying && draft.method === 'cash' && (
                   <div className="space-y-2">
                     <Field label="Valor recebido" placeholder={inputPrice(total)} {...CASH_INPUT} value={received} onChange={(e) => setReceived(e.target.value)} />
                     <div role="group" aria-label="Valores prontos" className="flex flex-wrap gap-2">
@@ -251,7 +268,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
                     {given !== null && given > total && <p className="rounded-control bg-warn-soft p-3 text-xl font-bold text-warn">Troco: {formatPrice(given - total)}</p>}
                   </div>
                 )}
-                {cashOpen && (draft.method === 'pix' || draft.method === 'credit' || draft.method === 'debit') && (
+                {paying && (draft.method === 'pix' || draft.method === 'credit' || draft.method === 'debit') && (
                   <p className="text-base text-muted">Confira o {draft.method === 'pix' ? 'Pix no seu banco' : 'pagamento na maquininha'} antes de finalizar. O sistema só registra.</p>
                 )}
               </fieldset>
@@ -260,21 +277,26 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
               {missing && <p role="alert" className="font-semibold text-price">Um item saiu do cardápio. Tire da venda para continuar.</p>}
               {draft.sent && !sending ? (
                 <div className="space-y-2">
-                  <Notice message="Sem resposta. Toque em Tentar de novo: a venda não é registrada duas vezes." />
+                  <Notice message={`Sem resposta. Toque em Tentar de novo: ${table ? 'o pedido não é enviado' : 'a venda não é registrada'} duas vezes.`} />
                   <Button type="button" onClick={() => void finish(draft.sent!.method)}>Tentar de novo</Button>
                   <Button
                     type="button" variant="secondary"
-                    onClick={() => { if (window.confirm('A venda pode ter sido registrada. Confira em Pedidos antes de vender de novo. Limpar mesmo assim?')) setDraft(EMPTY) }}
+                    onClick={() => { if (window.confirm(table ? 'O pedido pode ter chegado. Confira em Pedidos antes de lançar de novo. Limpar mesmo assim?' : 'A venda pode ter sido registrada. Confira em Pedidos antes de vender de novo. Limpar mesmo assim?')) setDraft(empty) }}
                   >Limpar e conferir em Pedidos</Button>
                 </div>
               ) : (
                 <div className="space-y-2 bg-white lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:border-t lg:border-line lg:px-5 lg:py-4">
-                  {cashOpen ? (
+                  {paying ? (
                     <Button type="button" variant="good" disabled={sending || missing || !draft.method} onClick={() => void finish(draft.method)}>
                       {sending ? 'Registrando…' : draft.method ? `Finalizar ${formatPrice(total)}` : 'Escolha a forma de pagamento'}
                     </Button>
-                  ) : <p className="font-semibold text-warn">Caixa fechado: abra o caixa para receber.</p>}
-                  {spot && <Button type="button" variant="secondary" disabled={sending || missing} onClick={() => void finish(null)}>Lançar na comanda</Button>}
+                  ) : !table && <p className="font-semibold text-warn">Caixa fechado: abra o caixa para receber.</p>}
+                  {spot && (
+                    <Button type="button" variant={table ? 'good' : 'secondary'} disabled={sending || missing} onClick={() => void finish(null)}>
+                      {!table ? 'Lançar na comanda' : sending ? 'Enviando…' : 'Enviar pedido'}
+                    </Button>
+                  )}
+                  {table && !spot && <p role="alert" className="font-semibold text-price">{ERRORS.gone}</p>}
                 </div>
               )}
             </>
@@ -283,7 +305,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
       </div>
       {count > 0 && (
         <a href="#venda" className="fixed inset-x-4 bottom-20 z-10 mx-auto flex min-h-14 max-w-md items-center justify-between rounded-full bg-brand-deep px-6 font-bold text-white shadow-pop lg:hidden print:hidden">
-          <span>Ver venda ({count})</span><span>{formatPrice(total)}</span>
+          <span>{table ? 'Ver pedido' : 'Ver venda'} ({count})</span><span>{formatPrice(total)}</span>
         </a>
       )}
       {paper && sold && <Paper kind={paper.kind} sold={sold} establishment={establishment} />}

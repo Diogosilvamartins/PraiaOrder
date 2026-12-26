@@ -23,7 +23,7 @@ export type CustomerView = {
     id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station; image: string | null
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
-  orders: { id: string; number: number; status: string; totalCents: number; cancel: CancelStatus | null; items: { name: string; quantity: number }[] }[]
+  orders: { id: string; number: number; status: string; totalCents: number; time: string; cancel: CancelStatus | null; items: { name: string; quantity: number; cents: number }[] }[]
 }
 
 export const currentHash = async () => {
@@ -49,10 +49,11 @@ export async function customerFeed(): Promise<CustomerFeed | null> {
   return row.feed as CustomerFeed | null
 }
 
-export async function callWaiter(): Promise<'ok' | 'session'> {
+/** Com `on` falso, desfaz o chamado da mesa. */
+export async function callWaiter(on: boolean): Promise<'ok' | 'session'> {
   const hash = await currentHash()
   if (!hash) return 'session'
-  const [row] = await getDb().execute(sql`select private.call_waiter(${hash}) as result`)
+  const [row] = await getDb().execute(on ? sql`select private.call_waiter(${hash}) as result` : sql`select private.cancel_call(${hash}) as result`)
   return row.result as 'ok' | 'session'
 }
 

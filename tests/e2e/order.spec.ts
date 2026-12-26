@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { newPlace, openTable, root, signIn } from './helpers'
+import { newPlace, openCart, openTable, root, sendOrder, signIn } from './helpers'
 
 test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não duplica', async ({ page, browser }) => {
   const errors: string[] = []
@@ -52,7 +52,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await customer.getByLabel('WhatsApp').fill('73 99999-0000')
   await customer.getByRole('button', { name: 'Ver o cardápio' }).click()
   // Em outra mesa, no mesmo aparelho, já vem preenchido.
-  await expect(customer.getByRole('heading', { name: 'Carrinho' })).toBeVisible()
+  await expect(customer.getByRole('searchbox', { name: 'Buscar no cardápio' })).toBeVisible()
   const token = await context.cookies()
   await context.clearCookies()
   await customer.goto(url!)
@@ -65,9 +65,10 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await customer.getByLabel(/Gelo/).check()
   await customer.getByRole('button', { name: 'Adicionar Água de coco' }).click()
   await customer.getByRole('button', { name: 'Mais um Água de coco' }).click()
-  await expect(customer.getByText('Total: R$ 19,00')).toBeVisible()
+  const bar = customer.getByRole('button', { name: '2 itens R$ 19,00' })
+  await expect(bar).toBeVisible()
   await customer.reload()
-  await expect(customer.getByText('Total: R$ 19,00')).toBeVisible()
+  await bar.click()
 
   // O pedido chega ao servidor, mas a resposta se perde no caminho.
   let lost = true
@@ -81,7 +82,7 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   await expect(customer.getByRole('status', { name: 'Situação do envio' })).toContainText('Sem resposta')
   await customer.getByRole('button', { name: 'Tentar de novo' }).click()
   await expect(customer.getByText('Pedido 1 recebido.')).toBeVisible()
-  await expect(customer.getByText('Pedido 1: Aguardando confirmação')).toBeVisible()
+  await expect(customer.getByText('Pedido 1: Aguardando confirmação')).toBeAttached()
   const [count] = await root`select count(*)::int as n from public.orders where establishment_id = ${place.id}`
   expect(count.n).toBe(1)
 
@@ -112,25 +113,27 @@ test('envio preso não trava a nova tentativa, o carrinho fica travado e item em
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '3') returning qr_token`
   await openTable(page, `/q/${spot.qr_token}`)
   await page.getByRole('button', { name: 'Adicionar Suco' }).click()
-  await page.getByRole('button', { name: 'Adicionar Suco' }).click()
-  await expect(page.getByText('2x Suco')).toBeVisible()
+  await page.getByRole('button', { name: 'Mais um Suco' }).click()
+  const cart = await openCart(page)
 
   let hold = true
   await page.route('**/mesa/pedido', (route) => {
     if (!hold) return route.continue()
     hold = false // o primeiro envio nunca recebe resposta
   })
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
+  await cart.getByRole('button', { name: 'Enviar pedido' }).click()
   await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible({ timeout: 25_000 })
-  await expect(page.getByRole('button', { name: 'Mais um Suco' })).toBeDisabled()
+  await expect(cart.getByRole('button', { name: 'Mais um Suco' })).toBeDisabled()
+  await cart.getByRole('button', { name: 'Fechar' }).click()
   await expect(page.getByRole('button', { name: 'Adicionar Mate' })).toBeDisabled()
   await root`update public.products set available = false where establishment_id = ${place.id} and name = 'Suco'`
+  await openCart(page)
   await page.getByRole('button', { name: 'Tentar de novo' }).click()
-  await expect(page.getByText('Um item saiu do cardápio')).toBeVisible()
-  await expect(page.getByText('2x Item indisponível')).toBeVisible()
-  await page.getByRole('button', { name: 'Tirar um Item indisponível' }).click()
-  await page.getByRole('button', { name: 'Tirar um Item indisponível' }).click()
+  await expect(cart.getByText('Um item saiu do cardápio')).toBeVisible()
+  await expect(cart.getByText('Item indisponível')).toBeVisible()
+  await cart.getByRole('button', { name: 'Tirar Item indisponível do carrinho' }).click()
+  await expect(cart.getByText('Seu carrinho está vazio.')).toBeVisible()
+  await cart.getByRole('button', { name: 'Fechar' }).click()
   await page.getByRole('button', { name: 'Adicionar Mate' }).click()
-  await page.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(page.getByText('Pedido 1 recebido.')).toBeVisible()
+  await sendOrder(page)
 })

@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { addStaff, newPlace, openTable, root, signIn } from './helpers'
+import { addStaff, customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
 const shot = async (page: Page, name: string) => {
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png`, fullPage: true })
@@ -24,8 +24,9 @@ async function table(browser: Browser) {
     await openTable(page, `/q/${spot.qr_token}`)
     await root`update public.customer_sessions set customer_name = ${name} where establishment_id = ${place.id} and customer_name = 'Ana Souza'`
     for (const item of items) await page.getByRole('button', { name: `Adicionar ${item}` }).click()
-    await page.getByRole('button', { name: 'Enviar pedido' }).click()
-    await expect(page.getByText(/^R\$ .* no pedido|Pedido \d+/).first()).toBeVisible({ timeout: 20_000 })
+    await shot(page, 'cliente-cardapio')
+    await sendOrder(page)
+    await shot(page, 'cliente-pedidos')
     return page
   }
   return { place, phone, customer, errors }
@@ -36,6 +37,7 @@ test('cada um vê a sua parte, a equipe divide um item e recebe em dinheiro com 
   const { place, phone, customer, errors } = await table(browser)
   const ana = await customer('Ana', ['Isca'])
   const bia = await customer('Bia', ['Coco'])
+  for (const page of [ana, bia]) await customerTab(page, 'Conta')
   const mine = bia.getByRole('region', { name: 'Sua parte' })
   await expect(mine).toContainText('Você pagaR$ 10,00', { timeout: 20_000 })
   await bia.getByRole('button', { name: 'Pagar em dinheiro' }).click()
@@ -79,8 +81,9 @@ test('o cliente cancela na hora antes de confirmar; depois, o garçom autoriza',
   await shot(ana, 'cliente-cancela')
   await ana.getByRole('button', { name: 'Pedi errado' }).click()
   await expect(ana.getByText('Cancelado', { exact: true })).toBeVisible()
+  await customerTab(ana, 'Cardápio')
   await ana.getByRole('button', { name: 'Adicionar Coco' }).click()
-  await ana.getByRole('button', { name: 'Enviar pedido' }).click()
+  await sendOrder(ana)
   await expect(ana.getByRole('button', { name: 'Cancelar o pedido 2' })).toBeVisible({ timeout: 20_000 })
   await root`update public.orders set status = 'preparing' where establishment_id = ${place.id} and number = 2`
   await root`update public.order_items set progress = 'preparing' where establishment_id = ${place.id}`

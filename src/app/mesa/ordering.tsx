@@ -1,12 +1,13 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { CategoryName } from '@/components/category-name'
-import { Button, Notice } from '@/components/ui'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Icon } from '@/components/icons'
+import { Button, Notice, TextArea } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
-import { addLine, DRINK_NOTES, EMPTY, loadCart, removeOne, saveCart, setQuantity, toggleNote, withoutDrinkNotes, type Cart } from './cart'
+import { addLine, EMPTY, loadCart, removeOne, saveCart, withoutDrinkNotes, type Cart, type Line } from './cart'
+import { CartLines, unitCents } from './cart-lines'
+import { CartBar, Catalog, type Product } from './catalog'
 import { Offline } from './online'
 
 const ERRORS = {
@@ -29,8 +30,9 @@ async function post(body: unknown): Promise<PlaceResult> {
   return response.json()
 }
 
-export function Ordering({ spotId, sessionId, menu, closed }: {
-  spotId: string; sessionId: string; menu: CustomerView['menu']; closed: boolean
+/** `idle` ocupa o lugar da barra do carrinho enquanto ele está vazio. */
+export function Ordering({ spotId, sessionId, menu, closed, onPlaced, idle }: {
+  spotId: string; sessionId: string; menu: CustomerView['menu']; closed: boolean; onPlaced: (number: number) => void; idle: ReactNode
 }) {
   const router = useRouter()
   const [cart, setCart] = useState<Cart>(EMPTY)
@@ -38,7 +40,8 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
   const [status, setStatus] = useState<'idle' | 'sending' | 'failed'>('idle')
   const [message, setMessage] = useState<string>()
   const busy = useRef(false)
-  const [added, setAdded] = useState<string>()
+  const [open, setOpen] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
   const products = new Map(menu.flatMap((c) => c.products).map((p) => [p.id, p]))
 
   useEffect(() => {
@@ -87,7 +90,8 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
       if ('number' in result) {
         update(EMPTY)
         setStatus('idle')
-        setMessage(`Pedido ${result.number} recebido.`)
+        setOpen(false)
+        onPlaced(result.number)
         router.refresh()
       } else {
         // Com a sessão encerrada, a chave fica: a próxima leitura do QR avisa que o envio é incerto.
@@ -102,7 +106,7 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
     } finally {
       busy.current = false
     }
-  }, [router, update, sessionId])
+  }, [router, update, sessionId, onPlaced])
 
   useEffect(() => {
     if (status !== 'failed') return
@@ -111,164 +115,59 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
     return () => window.removeEventListener('online', retry)
   }, [status, cart, submit])
 
-  const unit = (line: Cart['lines'][number]) => {
-    const product = products.get(line.productId)
-    return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
-  }
-  const total = cart.lines.reduce((t, line) => t + unit(line) * line.quantity, 0)
+  const total = cart.lines.reduce((t, line) => t + unitCents(products, line) * line.quantity, 0)
   // Enquanto não se sabe se o envio chegou, o carrinho não muda: só repetir o mesmo pedido.
   const locked = status !== 'idle'
 
   useEffect(() => {
-    if (!added) return
-    const timer = setTimeout(() => setAdded(undefined), 1200)
-    return () => clearTimeout(timer)
-  }, [added])
+    if (open) dialog.current?.showModal()
+    else dialog.current?.close()
+  }, [open])
 
-  const add = (productId: string, optionIds: string[], doneness?: string) => {
-    // Resposta ao toque: o botão confirma e o aparelho vibra, onde houver suporte.
-    setAdded(productId)
+  const add = (product: Product, adding: Pick<Line, 'optionIds' | 'doneness'>) => {
+    // Resposta ao toque: o botão mostra a quantidade e o aparelho vibra, onde houver suporte.
     navigator.vibrate?.(30)
-    const lines = addLine(cart.lines, { productId, optionIds, doneness })
+    const lines = addLine(cart.lines, { productId: product.id, ...adding })
     if (!lines) return setMessage('O carrinho está cheio. Envie este pedido e faça outro.')
     edit(lines)
   }
-
   const count = cart.lines.reduce((t, line) => t + line.quantity, 0)
 
-  const inCart = (productId: string) => cart.lines.reduce((t, l) => (l.productId === productId ? t + l.quantity : t), 0)
   return (
     <>
       <Offline />
-      {menu.length > 1 && (
-        <nav aria-label="Categorias" className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-canvas/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
-          {menu.map((category) => (
-            <a key={category.id} href={`#${category.id}`} className="flex min-h-12 shrink-0 items-center rounded-full border border-line bg-white px-5 font-semibold shadow-card"><CategoryName category={category} /></a>
-          ))}
-        </nav>
-      )}
-      {menu.map((category) => (
-        <section key={category.id} aria-labelledby={category.id} className="space-y-4">
-          <h2 id={category.id} className="scroll-mt-24 text-2xl font-bold"><CategoryName category={category} /></h2>
-          <ul className="grid gap-4 md:grid-cols-2">
-            {category.products.map((product) => (
-              <li key={product.id}>
-                <form
-                  className="card flex h-full flex-col gap-3"
-                  onSubmit={(event) => {
-                    event.preventDefault()
-                    const form = new FormData(event.currentTarget)
-                    add(product.id, form.getAll('option').map(String), form.get('doneness')?.toString())
-                    event.currentTarget.reset()
-                  }}
-                >
-                  <div className="flex items-start gap-4">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {product.image && <img src={`/imagem/${product.image}`} alt={`Foto de ${product.name}`} loading="lazy" className="size-24 shrink-0 rounded-control object-cover" />}
-                    <p className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3">
-                      <span className="font-display text-xl font-bold">{product.name}</span>
-                      <span className="text-xl font-bold whitespace-nowrap text-price">{formatPrice(product.priceCents)}</span>
-                    </p>
-                  </div>
-                  {product.description && <p className="text-muted">{product.description}</p>}
-                  {product.options.map((option) => (
-                    <label key={option.id} className="flex min-h-12 items-center gap-3">
-                      <input className="size-7 accent-brand" type="checkbox" name="option" value={option.id} />
-                      {option.name} (+ {formatPrice(option.priceCents)})
-                    </label>
-                  ))}
-                  {product.asksDoneness && (
-                    <fieldset>
-                      <legend className="font-semibold">Ponto da carne</legend>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {DONENESS.map((point) => (
-                          <label key={point} className="flex min-h-12 cursor-pointer items-center rounded-full border border-field bg-white px-4 font-semibold has-checked:border-brand has-checked:bg-brand has-checked:text-white has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-brand-deep">
-                            <input type="radio" name="doneness" value={point} defaultChecked={point === DEFAULT_DONENESS} className="sr-only" />{point}
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
-                  <div className="mt-auto flex gap-2">
-                    <Button disabled={!loaded || locked || closed} aria-label={`Adicionar ${product.name}`}>
-                      {added === product.id ? 'Adicionado ✓' : 'Adicionar'}
-                    </Button>
-                    {inCart(product.id) > 0 && (
-                      <Button type="button" variant="secondary" className="w-auto! shrink-0" disabled={locked} aria-label={`Desfazer ${product.name}`} onClick={() => edit(removeOne(cart.lines, product.id))}>
-                        − {inCart(product.id)}
-                      </Button>
-                    )}
-                  </div>
-                </form>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
-
-      <section aria-labelledby="cart" className="card scroll-mt-24 space-y-4 shadow-raised">
-        <h2 id="cart" className="text-2xl font-bold">Carrinho</h2>
-        <Notice message={message} good={message?.endsWith('recebido.')} />
-        {cart.lines.length === 0 ? <p>Nada no carrinho ainda.</p> : (
-          <>
-            <ul className="divide-y divide-line">
-              {cart.lines.map((line) => {
-                const product = products.get(line.productId)
-                const name = product?.name ?? 'Item indisponível'
-                const quantity = (n: number) => edit(setQuantity(cart.lines, line.id, n))
-                return (
-                  <li key={line.id} className="space-y-2 py-3">
-                    <p className="flex justify-between gap-3 font-semibold"><span>{line.quantity}x {name}</span><span>{formatPrice(unit(line) * line.quantity)}</span></p>
-                    <p>{[line.doneness, ...(product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name) ?? [])].filter(Boolean).join(', ')}</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button type="button" variant="secondary" disabled={locked} aria-label={`Tirar um ${name}`} onClick={() => quantity(line.quantity - 1)}>−</Button>
-                      <Button type="button" variant="secondary" disabled={locked} aria-label={`Mais um ${name}`} onClick={() => quantity(line.quantity + 1)}>+</Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-            {/* Só aparecem com bebida no carrinho. */}
-            {hasDrink(cart.lines) && (
-              <div role="group" aria-label="Bebidas">
-                <p aria-hidden="true" className="mb-2 font-semibold">Bebidas</p>
-                <div className="flex flex-wrap gap-2">
-                  {DRINK_NOTES.map((text) => {
-                    const on = cart.note.split(', ').includes(text)
-                    return (
-                      <button
-                        key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => edit(cart.lines, toggleNote(cart.note, text))}
-                        className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
-                      >
-                        {text}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-            <label className="block font-semibold">
-              Observação
-              <textarea className="mt-1.5 w-full rounded-control border border-field p-3 font-normal" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
-            </label>
-            <p className="text-xl font-bold">Total: {formatPrice(total)}</p>
-            <p role="status" aria-label="Situação do envio" className="font-semibold">
-              {status === 'sending' && 'Enviando…'}
-              {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
-              {status === 'idle' && 'Salvo neste aparelho. Ainda não enviado.'}
-            </p>
-            {/* Repetir um envio sem resposta continua valendo: ele pode ter chegado antes. */}
-            <Button type="button" disabled={status === 'sending' || (status === 'idle' && closed)} onClick={() => void submit(cart)}>
-              {status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
-            </Button>
-          </>
+      {message && !open && <Notice message={message} />}
+      {status === 'failed' && !open && <Notice message="Falta terminar o envio do seu pedido. Abra o carrinho e toque em Tentar de novo." />}
+      <Catalog menu={menu} lines={cart.lines} disabled={!loaded || locked || closed} add={add} remove={(product) => edit(removeOne(cart.lines, product.id))} />
+      {count === 0 ? idle : !open && <CartBar count={count} cents={total} onClick={() => setOpen(true)} />}
+      <dialog
+        ref={dialog} className="sheet" aria-labelledby="cart" onClose={() => setOpen(false)}
+        onClick={(event) => { if (event.target === dialog.current) setOpen(false) }}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-3">
+          <h2 id="cart" className="text-2xl font-bold">Seu pedido</h2>
+          <button type="button" aria-label="Fechar" className="rounded-control p-3 hover:bg-brand-soft" onClick={() => setOpen(false)}><Icon name="close" /></button>
+        </div>
+        {count === 0 ? <p className="py-16 text-center text-muted">Seu carrinho está vazio.</p> : (
+          <div className="pb-safe">
+            <div className="space-y-5 p-5">
+              <CartLines cart={cart} products={products} locked={locked} edit={edit} />
+              <TextArea label="Observação" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
+            </div>
+            <div className="sticky bottom-0 space-y-3 border-t border-line bg-canvas p-5 shadow-raised">
+              <p className="flex items-baseline justify-between font-bold"><span className="text-xl">Total</span><span className="text-2xl text-price">{formatPrice(total)}</span></p>
+              <Notice message={message} />
+              <p role="status" aria-label="Situação do envio" className="font-semibold empty:hidden">
+                {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
+              </p>
+              {/* Repetir um envio sem resposta continua valendo: ele pode ter chegado antes. */}
+              <Button type="button" disabled={status === 'sending' || (status === 'idle' && closed)} onClick={() => void submit(cart)}>
+                {status === 'sending' ? 'Enviando…' : status === 'failed' ? 'Tentar de novo' : 'Enviar pedido'}
+              </Button>
+            </div>
+          </div>
         )}
-      </section>
-      {count > 0 && (
-        <a href="#cart" className="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 mx-auto flex min-h-14 max-w-md items-center justify-between rounded-full bg-brand-deep px-6 font-bold text-white shadow-pop">
-          <span>Ver carrinho ({count})</span><span>{formatPrice(total)}</span>
-        </a>
-      )}
+      </dialog>
     </>
   )
 }

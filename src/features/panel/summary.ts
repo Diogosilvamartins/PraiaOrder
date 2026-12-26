@@ -13,3 +13,13 @@ export async function summary(userId: string, establishmentId: string) {
       (select count(*)::int from public.spots where establishment_id = ${establishmentId} and active) as spots`))
   return row as { orders: number; total_cents: number; products: number; spots: number }
 }
+
+export type RecentOrder = { id: string; number: number; spot: string; status: string; cents: number; items: string }
+
+/** Os últimos pedidos, para o Início. O RLS decide quem vê. */
+export async function recentOrders(userId: string, establishmentId: string): Promise<RecentOrder[]> {
+  return withUser(userId, async (tx) => (await tx.execute(sql`
+    select o.id, o.number, o.spot_name as spot, o.status, o.total_cents as cents,
+      coalesce((select string_agg(i.quantity || 'x ' || i.product_name, ', ' order by i.product_name, i.id) from public.order_items i where i.order_id = o.id), '') as items
+    from public.orders o where o.establishment_id = ${establishmentId} order by o.created_at desc, o.number desc limit 5`)) as unknown as RecentOrder[])
+}
