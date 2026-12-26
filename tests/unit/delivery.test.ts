@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addLine, removeOne, toggleNote, withoutDrinkNotes, type Line } from '@/app/mesa/cart'
+import { addLine, removeOne, type Line } from '@/app/mesa/cart'
 import { agoLabel, distanceLabel, meters, routeUrl } from '@/features/delivery/geo'
 import { addressLine, NO_ADDRESS } from '@/features/delivery/saved-address'
 import { stageOf } from '@/features/delivery/types'
@@ -50,9 +50,5 @@ describe('carrinho', () => {
   it('para em 30 linhas', () => {
     const lines = Array.from({ length: 30 }, (_, i) => i).reduce<Line[]>((all, i) => add(all, `p${i}`), [])
     expect(addLine(lines, { productId: 'outro', optionIds: [] })).toBeNull()
-  })
-  it('observação de bebida: opostos se trocam, e o texto da pessoa fica', () => {
-    expect(toggleNote('Sem gelo, sem pressa', 'Gelo')).toBe('sem pressa, Gelo')
-    expect(withoutDrinkNotes('Limão, sem pressa')).toBe('sem pressa')
   })
 })

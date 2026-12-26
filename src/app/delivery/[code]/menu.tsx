@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { CartBar, Catalog, type Product } from '@/app/mesa/catalog'
 import { unitCents } from '@/app/mesa/cart-lines'
-import { addLine, EMPTY, loadCart, removeOne, saveCart, withoutDrinkNotes, type Cart, type Line } from '@/app/mesa/cart'
+import { addLine, EMPTY, loadCart, removeOne, saveCart, type Cart, type Line } from '@/app/mesa/cart'
 import { Offline } from '@/app/mesa/online'
 import { AboutCard } from '@/components/about-card'
 import { Contact } from '@/components/contact'
@@ -35,8 +35,7 @@ export function Menu({ code, view }: { code: string; view: DeliveryView }) {
   const update = useCallback((next: Cart) => { setCart(next); saveCart(cartKey, next) }, [cartKey])
   /** Mudar o carrinho vira um pedido novo, com chave nova. Com um envio sem resposta, ele fica travado. */
   const edit = (lines: Line[], note = cart.note) => {
-    const drinks = lines.some((l) => products.get(l.productId)?.station === 'bar')
-    update({ lines, note: drinks ? note : withoutDrinkNotes(note), sendKey: null, sentBy: null })
+    update({ lines, note, sendKey: null, sentBy: null })
   }
   const locked = cart.sendKey !== null
 

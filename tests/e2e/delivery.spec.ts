@@ -61,7 +61,12 @@ test('do link à porta: o dono liga, o cliente pede de onde está e acompanha o 
   await customer.getByRole('button', { name: /2 itens/ }).last().click()
   const cart = customer.getByRole('dialog', { name: 'Seu pedido' })
   await cart.getByRole('button', { name: 'Mal passada' }).click()
-  await cart.getByRole('button', { name: 'Gelo', exact: true }).click()
+  // A observação vem logo antes de como pagar.
+  const top = async (target: Locator) => (await target.boundingBox())!.y
+  const note = cart.getByRole('textbox', { name: 'Observação' })
+  expect(await top(cart.getByLabel('WhatsApp'))).toBeLessThan(await top(note))
+  expect(await top(note)).toBeLessThan(await top(cart.getByText('Como pagar', { exact: true })))
+  await note.fill('Sem gelo')
   await cart.getByRole('button', { name: 'Onde estou' }).click()
   await expect(cart.getByRole('region', { name: 'Onde entregar' })).toBeVisible()
   await expect(cart.getByText(/Fica a \d+ m do estabelecimento/)).toBeVisible()
@@ -87,8 +92,8 @@ test('do link à porta: o dono liga, o cliente pede de onde está e acompanha o 
   await expect(customer.getByText('Pedido 1', { exact: true })).toBeVisible()
   await expect(customer.getByText('1 de 5 etapas')).toBeVisible()
   await shot(customer, 'enviado')
-  const [count] = await root`select count(*)::int as n from public.orders where establishment_id = ${place.id}`
-  expect(count.n).toBe(1)
+  const sent = await root`select note from public.orders where establishment_id = ${place.id}`
+  expect(sent.map((o) => o.note)).toEqual(['Sem gelo'])
   const cookie = (await customerDevice.cookies()).find((c) => c.name === 'praia_delivery')!
   expect([cookie.httpOnly, cookie.sameSite, cookie.path]).toEqual([true, 'Lax', new URL(link!).pathname])
 
