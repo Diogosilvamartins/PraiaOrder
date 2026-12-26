@@ -411,7 +411,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Escolhe e envia',
-        text: 'Ele adiciona os itens, pode deixar uma observação e toca em Enviar pedido.',
+        text: 'Ele procura pelo nome ou pela categoria, adiciona os itens e abre a barra do carrinho para enviar. A aba Pedidos mostra a situação.',
         visual: (
           <Stage>
             <Phone>
@@ -420,6 +420,17 @@ export const HELP_MODULES: HelpModule[] = [
               <Tap at={1.5}>Enviar pedido</Tap>
             </Phone>
           </Stage>
+        ),
+      },
+      {
+        title: 'Quem não usa o celular',
+        text: 'Em Mesas, toque na mesa e em Lançar pedido. Escolha os itens e envie: vai direto para o preparo, na conta da mesa.',
+        visual: (
+          <Screen title="Mesa 1" icon="spots">
+            <Tap at={0.3}>Lançar pedido</Tap>
+            <Row icon="menu" label="Isca" value="1x" at={1.1} />
+            <Tap at={1.8}>Enviar pedido</Tap>
+          </Screen>
         ),
       },
       {

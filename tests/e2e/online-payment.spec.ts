@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { newPlace, openTable, root, signIn } from './helpers'
+import { customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
 test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no cartão', async ({ browser, page: owner }) => {
   test.setTimeout(120_000)
@@ -42,7 +42,8 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     customer.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
     await openTable(customer, `/q/${spot.qr_token}`)
     await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
-    await customer.getByRole('button', { name: 'Enviar pedido' }).click()
+    await sendOrder(customer)
+    await customerTab(customer, 'Conta')
     const bill = customer.getByRole('region', { name: 'Sua conta' })
     await bill.getByRole('button', { name: 'Metade' }).click({ timeout: 20_000 })
     mp.state.refuseOrders = true

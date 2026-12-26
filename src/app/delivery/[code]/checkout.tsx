@@ -1,7 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useId, useRef, useState } from 'react'
-import { DRINK_NOTES, EMPTY, setQuantity, toggleNote, type Cart, type Line } from '@/app/mesa/cart'
+import { EMPTY, type Cart, type Line } from '@/app/mesa/cart'
+import { CartLines } from '@/app/mesa/cart-lines'
+import type { Product } from '@/app/mesa/catalog'
 import { Icon } from '@/components/icons'
 import { locate } from '@/components/locate'
 import { PlaceMap } from '@/components/map'
@@ -12,7 +14,6 @@ import { distanceLabel, meters } from '@/features/delivery/geo'
 import { addressLine, loadAddress, saveAddress, type SavedAddress } from '@/features/delivery/saved-address'
 import type { DeliveryPay, DeliveryView, PlaceDeliveryResult } from '@/features/delivery/types'
 import { formatPrice, parsePrice, PRICE_INPUT } from '@/features/money'
-import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
 import { formatZip, parseZip } from '@/features/profile/document'
 
 const ERRORS: Record<Extract<PlaceDeliveryResult, { error: string }>['error'], string> = {
@@ -35,9 +36,9 @@ const PAYS: { value: DeliveryPay; label: string; hint: string }[] = [
 const choice = (on: boolean) =>
   `flex min-h-14 flex-col items-center justify-center rounded-control border px-2 py-2 text-center leading-tight font-bold transition active:scale-[0.98] disabled:opacity-60 ${on ? 'border-brand bg-brand text-white shadow-card' : 'border-field bg-white'}`
 
-export function Checkout({ code, view, cart, update, edit, unit, products, subtotal, closed, close }: {
+export function Checkout({ code, view, cart, update, edit, products, subtotal, closed, close }: {
   code: string; view: DeliveryView; cart: Cart; update: (cart: Cart) => void; edit: (lines: Line[], note?: string) => void
-  unit: (line: Line) => number; products: Map<string, DeliveryView['menu'][number]['products'][number]>; subtotal: number; closed: boolean; close: () => void
+  products: Map<string, Product>; subtotal: number; closed: boolean; close: () => void
 }) {
   const router = useRouter()
   const dialog = useRef<HTMLDialogElement>(null)
@@ -63,7 +64,6 @@ export function Checkout({ code, view, cart, update, edit, unit, products, subto
   const { mode, point } = address
   const away = point && view.point ? meters(view.point, point) : null
   const far = away !== null && view.radius !== null && away > view.radius
-  const hasDrink = cart.lines.some((l) => products.get(l.productId)?.station === 'bar')
 
   const here = async () => {
     set({ mode: 'here' })
@@ -125,7 +125,6 @@ export function Checkout({ code, view, cart, update, edit, unit, products, subto
     }
   }
 
-  const round = 'grid size-11 shrink-0 place-items-center rounded-full text-xl font-bold disabled:opacity-60'
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby={heading} onClose={close} onClick={(event) => { if (event.target === dialog.current) dialog.current.close() }}>
       <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-canvas px-5 py-3">
@@ -135,43 +134,7 @@ export function Checkout({ code, view, cart, update, edit, unit, products, subto
       {cart.lines.length === 0 && status !== 'done' ? <p className="py-16 text-center text-muted">Seu carrinho está vazio.</p> : (
         <form className="pb-safe" onSubmit={(event) => { event.preventDefault(); void submit(new FormData(event.currentTarget)) }}>
           <div className="space-y-6 p-5">
-            <ul aria-label="Itens" className="space-y-3">
-              {cart.lines.map((line) => {
-                const product = products.get(line.productId)
-                const name = product?.name ?? 'Item indisponível'
-                const extras = product?.options.filter((o) => line.optionIds.includes(o.id)).map((o) => o.name) ?? []
-                return (
-                  <li key={line.id} className="card space-y-3 p-4!">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="min-w-0"><strong className="block break-words">{name}</strong><span className="text-muted">{[...extras, `${formatPrice(unit(line))} cada`].join(', ')}</span></p>
-                      <strong className="whitespace-nowrap">{formatPrice(unit(line) * line.quantity)}</strong>
-                    </div>
-                    {product?.asksDoneness && (
-                      <div role="group" aria-label={`Ponto da carne, ${name}`} className="flex flex-wrap gap-2">
-                        {DONENESS.map((value) => {
-                          const on = (line.doneness ?? DEFAULT_DONENESS) === value
-                          return <button key={value} type="button" disabled={locked} aria-pressed={on} onClick={() => edit(cart.lines.map((l) => (l.id === line.id ? { ...l, doneness: value } : l)))} className={`min-h-11 rounded-full border px-4 text-base font-semibold ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}>{value}</button>
-                        })}
-                      </div>
-                    )}
-                    <div className="flex items-center gap-3">
-                      <button type="button" disabled={locked} aria-label={`Menos um ${name}`} onClick={() => edit(setQuantity(cart.lines, line.id, line.quantity - 1))} className={`${round} border border-field bg-white`}>−</button>
-                      <strong className="min-w-6 text-center">{line.quantity}</strong>
-                      <button type="button" disabled={locked || !product} aria-label={`Mais um ${name} no carrinho`} onClick={() => edit(setQuantity(cart.lines, line.id, line.quantity + 1))} className={`${round} bg-brand text-white`}>+</button>
-                      <button type="button" disabled={locked} aria-label={`Tirar ${name} do carrinho`} onClick={() => edit(setQuantity(cart.lines, line.id, 0))} className={`${round} ml-auto text-price`}><Icon name="trash" /></button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ul>
-            {hasDrink && (
-              <div role="group" aria-label="Bebidas" className="flex flex-wrap gap-2">
-                {DRINK_NOTES.map((text) => {
-                  const on = cart.note.split(', ').includes(text)
-                  return <button key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => edit(cart.lines, toggleNote(cart.note, text))} className={`min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}>{text}</button>
-                })}
-              </div>
-            )}
+            <CartLines cart={cart} products={products} locked={locked} edit={edit} />
 
             <fieldset disabled={fixed} className="space-y-4">
               <legend className="mb-3 font-display text-xl font-bold">Onde entregar</legend>

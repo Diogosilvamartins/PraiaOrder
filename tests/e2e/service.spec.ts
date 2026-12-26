@@ -1,5 +1,5 @@
 import { expect, test, type Browser } from '@playwright/test'
-import { addStaff, newPlace, openTable, root, signIn } from './helpers'
+import { addStaff, newPlace, openCart, openTable, root, sendOrder, signIn } from './helpers'
 
 async function setup(browser: Browser) {
   const place = await newPlace()
@@ -32,25 +32,31 @@ test('pedido e chamada chegam sozinhos ao garçom, passam pela cozinha e pelo ba
   await waiter.getByRole('heading', { level: 1 }).click()
   await expect(waiter.getByText('Som ligado')).toBeVisible()
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
-  await customer.getByRole('button', { name: 'Desfazer Isca' }).click()
-  await expect(customer.getByText('Nada no carrinho ainda.')).toBeVisible()
+  await customer.getByRole('button', { name: 'Tirar um Isca' }).click()
+  await expect(customer.getByRole('button', { name: /^\d+ ite/ })).toHaveCount(0)
 
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
+  const cart = await openCart(customer)
   const drinks = customer.getByRole('group', { name: 'Bebidas' })
   await expect(drinks.getByRole('button')).toHaveText(['Sem gelo', 'Sem açúcar', 'Gelo', 'Limão'])
   await drinks.getByRole('button', { name: 'Gelo', exact: true }).click()
   // Tirar a última bebida leva junto a observação dela.
-  await customer.getByRole('button', { name: 'Desfazer Mate' }).click()
+  await cart.getByRole('button', { name: 'Menos um Mate' }).click()
   await expect(drinks).toHaveCount(0)
   await expect(customer.getByRole('textbox', { name: 'Observação' })).toHaveValue('')
+  await cart.getByRole('button', { name: 'Fechar' }).click()
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
+  await openCart(customer)
   await drinks.getByRole('button', { name: 'Gelo', exact: true }).click()
   await drinks.getByRole('button', { name: 'Sem gelo' }).click()
   await expect(customer.getByRole('textbox', { name: 'Observação' })).toHaveValue('Sem gelo')
-  await customer.getByRole('button', { name: 'Enviar pedido' }).click()
+  await cart.getByRole('button', { name: 'Enviar pedido' }).click()
   await customer.getByRole('button', { name: 'Chamar garçom' }).click()
-  await expect(customer.getByRole('button', { name: 'Garçom chamado' })).toBeDisabled()
+  // Chamou sem querer: desfaz e chama de novo.
+  await customer.getByRole('button', { name: 'Cancelar', exact: true }).click()
+  await customer.getByRole('button', { name: 'Chamar garçom' }).click()
+  await expect(customer.getByText('Garçom a caminho')).toBeVisible()
 
   // Sem ninguém recarregar: a consulta periódica traz o pedido e a chamada.
   await expect(waiter.getByText('Mesa 3 (Areia) está chamando')).toBeVisible({ timeout: 20_000 })
@@ -68,6 +74,7 @@ test('pedido e chamada chegam sozinhos ao garçom, passam pela cozinha e pelo ba
   await bar.getByRole('button', { name: 'Pronto: pedido 1, Bar' }).click()
   await waiter.getByRole('button', { name: 'Entregue: pedido 1, Bar' }).click({ timeout: 20_000 })
   await ticket.getByRole('button', { name: 'Pronto: pedido 1, Cozinha' }).click()
+  await expect(customer.getByText('Pedido 1 está pronto!')).toBeVisible({ timeout: 20_000 })
   await waiter.getByRole('button', { name: 'Entregue: pedido 1, Cozinha' }).click({ timeout: 20_000 })
   await waiter.getByTestId('done-1').getByRole('button').click()
   const cook = waiter.getByRole('dialog', { name: 'Pedido 1' }).getByRole('region', { name: 'Cozinha' })
@@ -82,8 +89,7 @@ test('pedido e chamada chegam sozinhos ao garçom, passam pela cozinha e pelo ba
 test('sem resposta o botão deixa tentar de novo, e quem não é da equipe não decide nada', async ({ browser, request }) => {
   const { place, customer, screen } = await setup(browser)
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
-  await customer.getByRole('button', { name: 'Enviar pedido' }).click()
-  await expect(customer.getByText('Pedido 1 recebido.')).toBeVisible()
+  await sendOrder(customer)
   const waiter = await screen('waiter')
   await waiter.route('**/acao', (route) => route.abort('internetdisconnected'))
   await waiter.getByRole('button', { name: 'Preparar: pedido 1' }).click()

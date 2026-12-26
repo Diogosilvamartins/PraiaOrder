@@ -12,6 +12,11 @@ export async function pdv(userId: string, establishmentId: string): Promise<{ vi
   return row as { view: PdvView; cash: CashState }
 }
 
+/** O cardápio e as mesas, para lançar um pedido direto na mesa. */
+export async function saleView(userId: string, establishmentId: string): Promise<PdvView> {
+  return withUser(userId, async (tx) => (await tx.execute(sql`select public.pdv_view(${establishmentId}) as r`))[0].r as PdvView)
+}
+
 const cash = z.number().int().min(0).max(10_000_000)
 const input = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('open'), cents: cash }),

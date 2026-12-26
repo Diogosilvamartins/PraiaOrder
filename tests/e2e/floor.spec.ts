@@ -118,9 +118,9 @@ test('o dono preenche o perfil e o cliente vê logo, descrição e tempo de prep
   await root`insert into public.products (establishment_id, category_id, name, price_cents) select ${place.id}, id, 'Água', 500 from public.categories where establishment_id = ${place.id}`
   await openTable(customer, `/q/${place.qr['1']}`)
   await expect(customer.getByText('Peixe na brasa')).toBeVisible()
-  await expect(customer.getByText('Tempo médio de preparo: 25 minutos.')).toBeVisible()
+  await expect(customer.getByText('Preparo de uns 25 minutos')).toBeVisible()
   await expect(customer.getByText('Praia do Sul, km 3')).toBeVisible()
-  expect(await customer.locator('header img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512)
+  expect(await customer.getByRole('region', { name: 'Sobre o estabelecimento' }).locator('img').last().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(512)
   await expect(customer.getByText('11.222.333')).toHaveCount(0)
   expect(errors).toEqual([])
 })

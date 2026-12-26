@@ -9,10 +9,10 @@ import { hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { profile } from '@/features/profile/profile'
 import { openingHours } from '@/features/settings/update'
+import { MenuLink } from '../menu-link'
 import { pageContext } from '../page-context'
 import { disconnect, saveDelivery, saveOperation, saveProfile } from './actions'
 import { DeliveryOptions } from './delivery'
-import { DeliveryLink } from './delivery-link'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
@@ -90,7 +90,7 @@ export default async function Settings({ params, searchParams }: {
           </DirtyForm>
           {place.delivery_enabled && (
             <>
-              <DeliveryLink code={place.queue_code} />
+              <MenuLink code={place.queue_code} delivery />
               <p className="card">Para o entregador ver as entregas no celular dele, crie um login em <Link className="font-bold text-brand underline" href={`/e/${place.id}/usuarios`}>Usuários</Link> com a função Entregador.</p>
             </>
           )}

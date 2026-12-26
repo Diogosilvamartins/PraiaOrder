@@ -162,4 +162,12 @@ describe('chamada do garçom', () => {
     expect(await resolve(a.waiter)).toBe('stale')
     expect(await call(sql`select private.call_waiter(${randomUUID()}) as r`)).toBe('session')
   })
+  it('o cliente desfaz a chamada da própria mesa, e só dela', async () => {
+    for (const hash of [a.hash, b.hash]) await call(sql`select private.call_waiter(${hash}) as r`)
+    expect(await call(sql`select private.cancel_call(${a.hash}) as r`)).toBe('ok')
+    const left = await root`select establishment_id from public.waiter_calls where establishment_id in (${a.id}, ${b.id}) and resolved_at is null`
+    expect(left.map((c) => c.establishment_id)).toEqual([b.id])
+    expect(await call(sql`select private.cancel_call(${randomUUID()}) as r`)).toBe('session')
+    expect(await errorCode(asUser(a.waiter, sql`select private.cancel_call(${b.hash})`))).toBe('42501')
+  })
 })

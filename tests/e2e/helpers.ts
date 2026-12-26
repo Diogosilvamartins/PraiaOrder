@@ -36,8 +36,25 @@ export async function openTable(page: Page, url: string) {
   await page.getByLabel('Nome').fill('Ana Souza')
   await page.getByLabel('WhatsApp').fill('(73) 99999-0000')
   await page.getByRole('button', { name: 'Ver o cardápio' }).click()
-  await expect(page.getByRole('heading', { name: 'Carrinho' })).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Buscar no cardápio' })).toBeVisible()
 }
+
+/** Abre a gaveta do carrinho pela barra de baixo. */
+export async function openCart(page: Page) {
+  await page.getByRole('button', { name: /^\d+ (item|itens) R\$/ }).click()
+  const cart = page.getByRole('dialog', { name: 'Seu pedido' })
+  await expect(cart).toBeVisible()
+  return cart
+}
+
+export async function sendOrder(page: Page) {
+  await (await openCart(page)).getByRole('button', { name: 'Enviar pedido' }).click()
+  await expect(page.getByText(/^Pedido \d+ recebido\.$/)).toBeVisible()
+}
+
+/** Troca de tela no celular do cliente. */
+export const customerTab = (page: Page, name: 'Cardápio' | 'Pedidos' | 'Conta') =>
+  page.getByRole('navigation', { name: 'Telas' }).getByRole('button', { name }).click()
 
 /** Entra com a ajuda automática desligada, para ela não cobrir a tela. O teste da ajuda cuida dela. */
 export async function signIn(page: Page, username: string, password = PASSWORD, welcome = false) {
