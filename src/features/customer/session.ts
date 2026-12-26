@@ -99,14 +99,11 @@ export async function requestBill(): Promise<'ok' | 'session'> {
   return row.result as 'ok' | 'session'
 }
 
-const orderInput = z.object({
-  key: z.uuid(),
-  note: z.string().max(200),
-  items: z.array(z.object({
-    productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20),
-    doneness: z.enum(DONENESS).nullish(),
-  })).min(1).max(30),
-})
+export const itemsInput = z.array(z.object({
+  productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20),
+  doneness: z.enum(DONENESS).nullish(),
+})).min(1).max(30)
+const orderInput = z.object({ key: z.uuid(), note: z.string().max(200), items: itemsInput })
 
 export type PlaceResult = { number: number } | { error: 'session' | 'invalid' | 'unavailable_item' | 'too_many' | 'closed' | 'doneness' | 'identify' }
 

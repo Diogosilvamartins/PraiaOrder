@@ -1,4 +1,5 @@
 import type { MemberRole } from '@/auth/permissions'
+import type { DeliveryPay, DeliveryStatus } from '@/features/delivery/types'
 
 export type Station = 'kitchen' | 'bar'
 export type Step = 'pending' | 'preparing' | 'ready' | 'delivered'
@@ -10,6 +11,8 @@ export type BoardItem = {
 export type BoardOrder = {
   id: string; number: number; spot: string; status: string; note: string; totalCents: number; time: string
   autoAt: string | null; customer: string | null; whatsapp: string | null; waiter: string | null; items: BoardItem[]
+  /** Só nos pedidos de delivery. `address` vem para quem fala com o cliente. */
+  delivery: { status: DeliveryStatus; pay: DeliveryPay; paid: boolean; feeCents: number; courier: string | null; address: string | null } | null
 }
 /** Um cartão do quadro. Aguardando é o pedido inteiro; depois, cozinha e bar andam separados. */
 export type Ticket = { key: string; order: BoardOrder; station: Station | null; step: Step; items: BoardItem[] }
@@ -37,6 +40,8 @@ export function canStep(role: MemberRole | null, { order, station, step }: Ticke
   const boss = role === 'owner' || role === 'manager'
   const floor = boss || role === 'waiter'
   const crew = boss || role === station
+  // Pronto, o pedido de delivery segue na tela Entregas.
+  if (order.delivery && (step === 'ready' || step === 'delivered') && (forward || order.delivery.status !== 'waiting')) return false
   switch (step) {
     case 'pending': return forward && (floor || stationsOf(order).some((s) => s === role))
     case 'preparing': return crew || (floor && !forward)

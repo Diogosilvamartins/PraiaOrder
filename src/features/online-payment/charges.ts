@@ -10,13 +10,13 @@ const input = z.object({ kind: z.enum(['pix', 'card']), parts: z.number().int().
 export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed'
 type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean; url?: string | null }
 
-/** O valor é do banco. `url` é a página do cartão. */
-export async function startPayment(hash: string, body: unknown): Promise<{ result: PayResult; url?: string }> {
+/** O valor é do banco. `url` é a página do cartão. Com `order`, cobra aquele pedido de delivery; sem, a comanda da mesa. */
+export async function startPayment(hash: string, body: unknown, order?: { id: string; page: string }): Promise<{ result: PayResult; url?: string }> {
   if (!onlineEnabled()) return { result: 'off' }
   const parsed = input.safeParse(body)
   if (!parsed.success) return { result: 'invalid' }
   const { kind, parts } = parsed.data
-  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${parts}, ${kind}) as r`)
+  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${parts}, ${kind}, ${order?.id ?? null}) as r`)
   const started = row.r as Started
   if (started.error !== undefined) return { result: started.error }
   if (started.ready) return { result: 'ok', url: started.url ?? undefined }
@@ -24,9 +24,10 @@ export async function startPayment(hash: string, body: unknown): Promise<{ resul
     const token = await accessToken(started.establishment)
     if (!token) throw new Error('conta desconectada')
     const charge = { id: started.id, cents: started.cents }
-    const order = kind === 'pix' ? { url: null, ...await createPixOrder(token, charge) } : { code: null, ...await createCardOrder(token, charge) }
-    await getDb().execute(sql`select private.charge_created(${started.id}, ${order.orderId}, ${order.code}, ${order.url})`)
-    return { result: 'ok', url: order.url ?? undefined }
+    const made = kind === 'pix' ? { url: null, ...await createPixOrder(token, charge) }
+      : { code: null, ...await createCardOrder(token, charge, order?.page ?? '/mesa') }
+    await getDb().execute(sql`select private.charge_created(${started.id}, ${made.orderId}, ${made.code}, ${made.url})`)
+    return { result: 'ok', url: made.url ?? undefined }
   } catch (error) {
     // Nada foi mostrado ao cliente: essa cobrança não tem como ser paga.
     await getDb().execute(sql`select private.charge_ended(${started.id})`)

@@ -1,7 +1,8 @@
 'use client'
+import Link from 'next/link'
 import { can, type MemberRole } from '@/auth/permissions'
 import { Icon } from '@/components/icons'
-import { Button } from '@/components/ui'
+import { Button, buttonClass } from '@/components/ui'
 import { useAct } from '@/components/use-act'
 import { canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
 
@@ -15,15 +16,18 @@ export function StepButtons({ ticket, establishmentId, role }: { ticket: Ticket;
   const forward = canStep(role, ticket, true)
   const back = canStep(role, ticket, false)
   const reject = step === 'pending' && can(role, 'orders.decide')
-  if (!forward && !back && !reject) return null
+  // Pronto, quem anda o pedido de delivery é a tela Entregas.
+  const away = !!order.delivery && step === 'ready' && can(role, 'delivery.work')
+  if (!forward && !back && !reject && !away) return null
   const move = (ahead: boolean) => void send({ kind: 'step', id: order.id, station: station ?? order.items[0].station, from: step, forward: ahead })
   const name = `pedido ${order.number}${station ? `, ${STATION_LABELS[station]}` : ''}`
   return (
     <div className="space-y-1">
       <div className="flex gap-2">
+        {away && <Link href={`/e/${establishmentId}/entregas`} className={buttonClass()} aria-label={`Entregar o pedido ${order.number}`}><Icon name="delivery" />Entregas</Link>}
         {back && (
-          <Button type="button" variant="secondary" className={forward ? 'w-16! shrink-0' : ''} disabled={busy} aria-label={`Voltar o ${name} para ${BACK[step]}`} onClick={() => move(false)}>
-            <Icon name="back" />{!forward && `Voltar para ${BACK[step]}`}
+          <Button type="button" variant="secondary" className={forward || away ? 'w-16! shrink-0' : ''} disabled={busy} aria-label={`Voltar o ${name} para ${BACK[step]}`} onClick={() => move(false)}>
+            <Icon name="back" />{!forward && !away && `Voltar para ${BACK[step]}`}
           </Button>
         )}
         {reject && (

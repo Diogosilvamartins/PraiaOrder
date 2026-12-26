@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { ROLE_LABELS } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
 import { Icon } from '@/components/icons'
@@ -15,6 +16,8 @@ export default async function Establishment({ params }: { params: Promise<{ esta
   const user = await requireUser()
   const place = await memberContext(user.id, (await params).establishmentId)
   const suspended = place.status === 'suspended'
+  // Para quem entrega, a tela inicial é a única que importa.
+  if (!suspended && place.role === 'courier') redirect(`/e/${place.id}/entregas`)
   const data = suspended ? null : await summary(user.id, place.id)
   return (
     <PanelPage title={place.name} subtitle={place.role ? `Seu perfil: ${ROLE_LABELS[place.role]}` : undefined}>

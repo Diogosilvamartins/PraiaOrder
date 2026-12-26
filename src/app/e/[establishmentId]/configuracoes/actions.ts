@@ -2,7 +2,7 @@
 import { requireUser } from '@/auth/session'
 import { removeAccount } from '@/features/online-payment/account'
 import { saveImage, updateProfile } from '@/features/profile/profile'
-import { updateSettings } from '@/features/settings/update'
+import { updateDelivery, updateSettings } from '@/features/settings/update'
 import { WEEKDAYS } from '@/features/settings/hours'
 import { formAction } from '../page-context'
 
@@ -16,6 +16,13 @@ export async function saveOperation(form: FormData) {
     establishmentId: input.establishmentId, enabled: input.enabled === 'on', minutes: input.minutes, servicePercent: input.servicePercent,
     acceptingOrders: input.acceptingOrders === 'on', prepMinutes: input.prepMinutes, hoursEnabled: input.hoursEnabled === 'on',
     hours: WEEKDAYS.flatMap((_, weekday) => (`opens-${weekday}` in input ? [{ weekday, opens: input[`opens-${weekday}`], closes: input[`closes-${weekday}`] }] : [])),
+  }))
+}
+
+export async function saveDelivery(form: FormData) {
+  await formAction(form, 'configuracoes?aba=delivery', (userId, input) => updateDelivery(userId, {
+    establishmentId: input.establishmentId, enabled: input.enabled === 'on', fee: input.fee, point: input.point,
+    radius: input.limited === 'on' ? input.radius : null,
   }))
 }
 

@@ -7,6 +7,7 @@ import { STATION_LABELS, ticketsOf, type BoardOrder, type Station, type Step, ty
 import { line } from '@/features/orders/line'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { OrderDetail } from './detail'
+import { DeliveryBadge } from './delivery-badge'
 import { StepButtons } from './step-buttons'
 
 const COLUMNS: { step: Step; title: string; empty: string }[] = [
@@ -98,6 +99,7 @@ function Card({ ticket, establishmentId, role, showStation, open }: {
           {showStation && station && <Badge>{STATION_LABELS[station]}</Badge>}
         </span>
         <span className="block text-muted">{order.spot}, {order.time}</span>
+        {order.delivery && <DeliveryBadge delivery={order.delivery} />}
         {order.customer && <span className="block font-semibold break-words">{order.customer}</span>}
         {items.map((item) => <span key={item.id} className="block text-xl font-bold">{line(item)}</span>)}
         {order.note && <span className="block rounded-control bg-warn-soft p-3 font-semibold text-warn">Observação: {order.note}</span>}

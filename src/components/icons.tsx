@@ -1,4 +1,4 @@
-const PATHS = {
+export const PATHS = {
   home: 'M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z',
   orders: 'M9 4H6v17h12V4h-3M9 3h6v3H9zM9 11h6M9 15h6',
   tabs: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
@@ -33,6 +33,12 @@ const PATHS = {
   register: 'M3 11h18v9H3zM5 11l2-7h10l2 7M9 7h6M10 15h4M3 20h18',
   print: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
+  delivery: 'M5 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 19a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM8 16h5l3-6h-4M14 5h3l2 8M3 9h6v3H3z',
+  pin: 'M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12zM12 11.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
+  cart: 'M3 4h2l2.5 11h10L20 7H6M9 20h.01M17 20h.01',
+  box: 'M4 8l8-4 8 4v9l-8 4-8-4zM4 8l8 4 8-4M12 12v9',
+  locate: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM12 2v3M12 19v3M2 12h3M19 12h3M12 11.5v1',
+  whatsapp: 'M4 20l1.3-4A8 8 0 1 1 8 18.7zM9 9c0 3 3 6 6 6l1-2-2-1-1 1c-1-.5-2-1.5-2.5-2.5l1-1-1-2z',
   waves: 'M2 7c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 12c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 17c3-3 4 3 7 0s4 3 7 0 4 2 6 0',
 }
 export type IconName = keyof typeof PATHS

@@ -8,13 +8,16 @@ import { formatPrice } from '@/features/money'
 const PARTS = [[1, 'Tudo'], [2, 'Metade'], [3, 'Um terço']] as const
 const ERRORS: Record<string, string> = {
   invalid: 'Recarregue a página e tente de novo.',
-  waiting: 'Outra pessoa daqui está pagando agora. Espere um pouco ou chame o garçom.',
-  too_many: 'Muitas tentativas seguidas. Chame o garçom.',
-  off: 'O pagamento pelo celular está desligado. Chame o garçom.',
+  waiting: 'Outra pessoa daqui está pagando agora. Espere um pouco ou',
+  too_many: 'Muitas tentativas seguidas. Se precisar,',
+  off: 'O pagamento pelo celular está desligado. Por favor,',
 }
+const NEEDS_HELP = ['waiting', 'too_many', 'off']
 
 /** Pix por QR Code ou copia e cola aqui mesmo, ou cartão na página do Mercado Pago. A confirmação chega sozinha pela consulta periódica da página. */
-export function Pay({ due, charge }: { due: number; charge: CustomerTab['charge'] }) {
+export function Pay({ due, charge, url: endpoint = '/mesa/pagar', split = true, help = 'chame o garçom' }: {
+  due: number; charge: CustomerTab['charge']; url?: string; /** Na mesa dá para pagar só uma parte. */ split?: boolean; /** Com quem falar quando não dá certo. */ help?: string
+}) {
   const router = useRouter()
   const [parts, setParts] = useState(1)
   const [again, setAgain] = useState(false)
@@ -27,16 +30,16 @@ export function Pay({ due, charge }: { due: number; charge: CustomerTab['charge'
     setError('')
     navigator.vibrate?.(30)
     try {
-      const response = await fetch('/mesa/pagar', {
+      const response = await fetch(endpoint, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, parts }), signal: AbortSignal.timeout(20_000),
       })
       if (!response.ok) throw new Error(`http ${response.status}`)
       const { result, url } = (await response.json()) as { result: string; url?: string }
       if (result === 'ok' && url) return window.location.assign(url)
-      if (result === 'failed') setError('Não deu para gerar o pagamento. Toque de novo ou chame o garçom.')
+      if (result === 'failed') setError(`Não deu para gerar o pagamento. Toque de novo ou ${help}.`)
       else if (result === 'refused') {
-        setError(kind === 'pix' ? 'O Mercado Pago recusou o Pix. Pague com cartão ou chame o garçom.' : 'O Mercado Pago recusou o cartão. Pague com Pix ou chame o garçom.')
-      } else if (ERRORS[result]) setError(ERRORS[result])
+        setError(kind === 'pix' ? `O Mercado Pago recusou o Pix. Pague com cartão ou ${help}.` : `O Mercado Pago recusou o cartão. Pague com Pix ou ${help}.`)
+      } else if (ERRORS[result]) setError(NEEDS_HELP.includes(result) ? `${ERRORS[result]} ${help}.` : ERRORS[result])
       else { setAgain(false); setParts(1) }
       setCopied(false)
       router.refresh()
@@ -82,11 +85,11 @@ export function Pay({ due, charge }: { due: number; charge: CustomerTab['charge'
   }
   return (
     <div className="space-y-3">
-      <div role="group" aria-label="Quanto pagar" className="grid grid-cols-3 gap-2">
+      {split && <div role="group" aria-label="Quanto pagar" className="grid grid-cols-3 gap-2">
         {PARTS.map(([value, label]) => (
           <Button key={value} type="button" className="px-1!" variant={parts === value ? 'primary' : 'secondary'} aria-pressed={parts === value} onClick={() => setParts(value)}>{label}</Button>
         ))}
-      </div>
+      </div>}
       <p className="font-semibold">Pagar {formatPrice(Math.ceil(due / parts))} com:</p>
       <div className="grid grid-cols-2 gap-2">
         <Button type="button" onClick={() => void start('pix')} disabled={sending !== null}>{sending === 'pix' ? 'Gerando…' : 'Pix'}</Button>
