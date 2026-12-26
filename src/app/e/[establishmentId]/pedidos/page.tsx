@@ -1,7 +1,6 @@
 import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { PanelPage } from '@/components/panel'
-import { RefreshButton } from '@/components/refresh-button'
 import { formatPrice } from '@/features/money'
 import { CANCEL_REASONS } from '@/features/orders/cancel'
 import { line } from '@/features/orders/line'
@@ -17,7 +16,7 @@ export default async function Orders({ params }: { params: Promise<{ establishme
   const [orders, calls] = await Promise.all([orderBoard(user.id, place.id), openCalls(user.id, place.id)])
   const asked = orders.filter((o) => o.cancel)
   return (
-    <PanelPage title="Pedidos" subtitle="Toque em um pedido para ver os detalhes" actions={<RefreshButton>Atualizar</RefreshButton>}>
+    <PanelPage title="Pedidos" subtitle="Toque em um pedido para ver os detalhes">
       {calls.length > 0 && (
         <section aria-label="Chamadas do garçom">
           <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

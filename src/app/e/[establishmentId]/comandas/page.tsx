@@ -3,7 +3,6 @@ import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { CopyButton } from '@/components/copy-button'
 import { PanelPage } from '@/components/panel'
-import { RefreshButton } from '@/components/refresh-button'
 import { Sheet } from '@/components/sheet'
 import { Badge, Empty } from '@/components/ui'
 import { formatPrice } from '@/features/money'
@@ -45,7 +44,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
   )
 
   return (
-    <PanelPage title="Comandas" subtitle="Uma por mesa, até a conta ser paga" actions={<RefreshButton>Atualizar</RefreshButton>}>
+    <PanelPage title="Comandas" subtitle="Uma por mesa, até a conta ser paga">
       {key && open.length > 0 && (
         <p className="card flex flex-wrap items-center justify-between gap-3">
           <span className="min-w-0 break-all">Chave Pix para receber: <strong>{key}</strong></span>

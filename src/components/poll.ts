@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-const EVERY_MS = 8_000
+const EVERY_MS = 3_000
 
 /**
  * Consulta `url` de tempos em tempos e ao voltar para a tela. Cada resposta vai para `onData`.
