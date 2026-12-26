@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { CancelOrder } from '@/app/mesa/cancel'
 import { Pay } from '@/app/mesa/pay'
 import { Contact } from '@/components/contact'
 import { Icon, type IconName } from '@/components/icons'
@@ -131,6 +132,7 @@ export function Tracking({ code, order, feed, updated }: { code: string; order: 
               </ol>
               <div role="presentation" className="mt-5 h-2 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-brand transition-[width] duration-700" style={{ width: `${((stage + 1) / STAGES.length) * 100}%` }} /></div>
               <p className="mt-1 text-right text-base text-muted">{stage + 1} de {STAGES.length} etapas</p>
+              {order.delivery === 'waiting' && <CancelOrder orderId={order.id} number={order.number} status={order.status} request={order.cancel} url={`/delivery/${code}/${order.id}/cancelar`} />}
             </>
           )}
         </Card>

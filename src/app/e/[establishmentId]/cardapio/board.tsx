@@ -1,6 +1,7 @@
 'use client'
 import { usePathname } from 'next/navigation'
 import { useEffect, type ReactNode } from 'react'
+import { CategoryName } from '@/components/category-name'
 import { Icon } from '@/components/icons'
 import { useRemembered } from '@/components/remembered'
 import { Empty } from '@/components/ui'
@@ -9,7 +10,7 @@ import { Empty } from '@/components/ui'
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 export function Board({ categories, items, initial }: {
-  categories: { id: string; name: string }[]
+  categories: { id: string; name: string; emoji: string; active: boolean }[]
   items: { id: string; categoryId: string; text: string; card: ReactNode }[]
   initial: { q: string; category: string | null }
 }) {
@@ -48,7 +49,7 @@ export function Board({ categories, items, initial }: {
         <div className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap">
           <button type="button" className={chip(!current)} aria-pressed={!current} onClick={() => setCategory(null)}>Todos</button>
           {categories.map((c) => (
-            <button key={c.id} type="button" className={`${chip(current === c.id)} shrink-0`} aria-pressed={current === c.id} onClick={() => setCategory(c.id)}>{c.name}</button>
+            <button key={c.id} type="button" className={`${chip(current === c.id)} shrink-0`} aria-pressed={current === c.id} onClick={() => setCategory(c.id)}><CategoryName category={c} />{!c.active && ' (desligada)'}</button>
           ))}
         </div>
       </div>

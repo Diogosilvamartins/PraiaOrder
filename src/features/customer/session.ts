@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
+import type { CancelStatus } from '@/features/orders/cancel'
 import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
 import { qrImage } from '@/features/qr-image'
@@ -18,11 +19,11 @@ export const hashToken = (token: string) => createHash('sha256').update(token).d
 export type CustomerView = {
   sessionId: string; spotId: string; establishment: string; spot: string; identified: boolean
   open: boolean; opens: NextOpening | null; about: About
-  menu: { id: string; name: string; products: {
+  menu: { id: string; name: string; emoji: string; products: {
     id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station; image: string | null
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
-  orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]
+  orders: { id: string; number: number; status: string; totalCents: number; cancel: CancelStatus | null; items: { name: string; quantity: number }[] }[]
 }
 
 export const currentHash = async () => {
@@ -63,6 +64,9 @@ export async function customerView(): Promise<CustomerView | null> {
 }
 
 export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
+  /** Quantas pessoas têm item na conta, e a parte desta. `cashFor` 0 é dinheiro sem troco. */
+  people: number; cashFor: number | null; mine: { subtotal: number; service: number; paid: number; due: number } | null
+  items: { name: string; quantity: number; cents: number; whole: number }[]
   pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card'; url: string })) | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
@@ -92,11 +96,27 @@ export async function identify(input: unknown): Promise<'ok' | 'invalid' | 'sess
   return row.result as 'ok' | 'session'
 }
 
-export async function requestBill(): Promise<'ok' | 'session'> {
+const billInput = z.object({ cashFor: z.number().int().min(0).max(100_000_000).nullable() })
+
+/** `cashFor` diz que vai pagar em dinheiro, e com quanto; nulo só pede a conta. */
+export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'bad'> {
   const hash = await currentHash()
   if (!hash) return 'session'
-  const [row] = await getDb().execute(sql`select private.request_bill(${hash}) as result`)
-  return row.result as 'ok' | 'session'
+  const parsed = billInput.safeParse(input)
+  if (!parsed.success) return 'bad'
+  const [row] = await getDb().execute(sql`select private.request_bill(${hash}, ${parsed.data.cashFor}) as result`)
+  return row.result as 'ok' | 'session' | 'bad'
+}
+
+const cancelInput = z.object({ orderId: z.uuid(), reason: z.enum(['mistake', 'late', 'gave_up']) })
+
+/** 'cancelled' já saiu da conta; 'ok' espera a equipe. Serve para a mesa e para o delivery. */
+export async function askCancel(hash: string | null, input: unknown): Promise<'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'> {
+  if (!hash) return 'session'
+  const parsed = cancelInput.safeParse(input)
+  if (!parsed.success) return 'bad'
+  const [row] = await getDb().execute(sql`select private.ask_cancel(${hash}, ${parsed.data.orderId}, ${parsed.data.reason}) as result`)
+  return row.result as 'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'
 }
 
 export const itemsInput = z.array(z.object({

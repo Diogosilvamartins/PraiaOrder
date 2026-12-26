@@ -67,8 +67,8 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 40_000 })
     await owner.goto(`/e/${place.id}/comandas`)
     await owner.getByText('Ver itens e recebimentos').click()
-    await expect(owner.getByText('Pix R$ 20,00, pelo celular do cliente')).toBeVisible()
-    await expect(owner.getByText('Cartão R$ 20,00, pelo celular do cliente')).toBeVisible()
+    await expect(owner.getByText('Pix R$ 20,00 de Ana Souza, pelo celular do cliente')).toBeVisible()
+    await expect(owner.getByText('Cartão R$ 20,00 de Ana Souza, pelo celular do cliente')).toBeVisible()
     expect(errors).toEqual([])
   } finally {
     await mp.close()

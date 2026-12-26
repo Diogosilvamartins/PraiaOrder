@@ -10,6 +10,7 @@ import { pageContext } from '../page-context'
 import { StaffForm } from '../staff-form'
 import { change } from './actions'
 import { Board } from './board'
+import { Categories } from './categories'
 import { ProductForm } from './product-form'
 import { Switch } from './switch'
 
@@ -23,7 +24,7 @@ export default async function Menu({ params, searchParams }: {
   const { m, q, categoria } = await searchParams
   const form = { action: change, establishmentId: place.id }
 
-  const editor = { establishmentId: place.id, categories: categories.map(({ id, name }) => ({ id, name })), ingredients: supplies }
+  const editor = { establishmentId: place.id, categories: categories.map(({ id, name, station }) => ({ id, name, station })), ingredients: supplies }
 
   const card = (product: Product) => {
     const margin = marginOf(product.price_cents, totalCost(product.costs, supplies), product.cmv ?? DEFAULT_CMV)
@@ -61,7 +62,7 @@ export default async function Menu({ params, searchParams }: {
       </div>
       <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
         <StaffForm {...form} intent="toggle-product" id={product.id}>
-          <Switch name={product.name} on={product.available} />
+          <Switch label={`${product.name} disponível`} on={product.available} words={['Disponível', 'Em falta']} />
         </StaffForm>
         <div className="-mr-2 flex shrink-0 items-center">
           <Sheet trigger={<Icon name="pencil" />} look={ICON} label={`Editar ${product.name}`} title={product.name}>
@@ -81,18 +82,7 @@ export default async function Menu({ params, searchParams }: {
       title="Cardápio" subtitle="Gerencie os itens do cardápio"
       actions={<>
         <Sheet trigger="Categorias" title="Categorias" keepOpen>
-          <StaffForm {...form} intent="add-category" className="card space-y-3">
-            <Field label="Nova categoria" name="name" maxLength={60} required />
-            <Button>Criar categoria</Button>
-          </StaffForm>
-          {categories.map((category) => (
-            <div key={category.id} className="card space-y-3">
-              <p className="font-bold">{category.name} <span className="font-normal text-muted">({category.products.length})</span></p>
-              <StaffForm {...form} intent="delete-category" id={category.id} confirm={`Apagar ${category.name} e os itens dela?`}>
-                <Button variant="danger">Apagar {category.name}</Button>
-              </StaffForm>
-            </div>
-          ))}
+          <Categories establishmentId={place.id} categories={categories} />
         </Sheet>
         <div><LinkButton href={`/e/${place.id}/estoque`} variant="secondary">Insumos</LinkButton></div>
         {categories.length > 0 && (
@@ -104,7 +94,7 @@ export default async function Menu({ params, searchParams }: {
     >
       <Notice message={m ? MESSAGES[m] : undefined} good={m === 'ok'} />
       <Board
-        categories={categories.map(({ id, name }) => ({ id, name }))}
+        categories={categories.map(({ id, name, emoji, active }) => ({ id, name, emoji, active }))}
         items={categories.flatMap((c) => c.products.map((p) => ({ id: p.id, categoryId: c.id, text: `${p.name} ${p.description}`, card: card(p) })))}
         initial={{ q: q ?? '', category: categoria ?? null }}
       />

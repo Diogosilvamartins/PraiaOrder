@@ -1,5 +1,6 @@
 import type { MemberRole } from '@/auth/permissions'
 import type { DeliveryPay, DeliveryStatus } from '@/features/delivery/types'
+import type { CancelReason } from './cancel'
 
 export type Station = 'kitchen' | 'bar'
 export type Step = 'pending' | 'preparing' | 'ready' | 'delivered'
@@ -10,6 +11,7 @@ export type BoardItem = {
 }
 export type BoardOrder = {
   id: string; number: number; spot: string; status: string; note: string; totalCents: number; time: string
+  /** O cliente pediu para cancelar, e a equipe ainda não respondeu. */ cancel: CancelReason | null
   autoAt: string | null; customer: string | null; whatsapp: string | null; waiter: string | null; items: BoardItem[]
   /** Só nos pedidos de delivery. `address` vem para quem fala com o cliente. */
   delivery: { status: DeliveryStatus; pay: DeliveryPay; paid: boolean; feeCents: number; courier: string | null; address: string | null } | null

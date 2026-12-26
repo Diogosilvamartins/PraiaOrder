@@ -2,6 +2,9 @@ import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { PanelPage } from '@/components/panel'
 import { RefreshButton } from '@/components/refresh-button'
+import { formatPrice } from '@/features/money'
+import { CANCEL_REASONS } from '@/features/orders/cancel'
+import { line } from '@/features/orders/line'
 import { orderBoard } from '@/features/orders/list'
 import { openCalls, staffFeed } from '@/features/service/staff'
 import { pageContext } from '../page-context'
@@ -12,6 +15,7 @@ export default async function Orders({ params }: { params: Promise<{ establishme
   // Primeiro o prazo de aprovação, depois a leitura.
   await staffFeed(user.id, place.id)
   const [orders, calls] = await Promise.all([orderBoard(user.id, place.id), openCalls(user.id, place.id)])
+  const asked = orders.filter((o) => o.cancel)
   return (
     <PanelPage title="Pedidos" subtitle="Toque em um pedido para ver os detalhes" actions={<RefreshButton>Atualizar</RefreshButton>}>
       {calls.length > 0 && (
@@ -22,6 +26,23 @@ export default async function Orders({ params }: { params: Promise<{ establishme
                 <p className="font-display text-xl font-bold">{call.spot_name} está chamando</p>
                 <p className="text-muted">Desde {call.time}</p>
                 {can(place.role, 'orders.decide') && <ActionButton establishmentId={place.id} body={{ kind: 'resolve', id: call.id }}>Atendido</ActionButton>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {asked.length > 0 && can(place.role, 'orders.decide') && (
+        <section aria-label="Cancelamentos pedidos">
+          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {asked.map((order) => (
+              <li key={order.id} className="card space-y-3 border-2 border-price!">
+                <p className="font-display text-xl font-bold">Cancelar o pedido {order.number}?</p>
+                <p>{order.spot}{order.customer && `, ${order.customer}`}: <strong>{CANCEL_REASONS[order.cancel!].toLowerCase()}</strong></p>
+                <p className="text-muted">{order.items.map(line).join(', ')}. {formatPrice(order.totalCents)}</p>
+                <div className="grid grid-cols-2 gap-2">
+                  <ActionButton establishmentId={place.id} variant="secondary" label={`Manter o pedido ${order.number}`} body={{ kind: 'decide-cancel', id: order.id, approve: false }}>Manter</ActionButton>
+                  <ActionButton establishmentId={place.id} variant="danger" label={`Autorizar o cancelamento do pedido ${order.number}`} body={{ kind: 'decide-cancel', id: order.id, approve: true }}>Autorizar</ActionButton>
+                </div>
               </li>
             ))}
           </ul>

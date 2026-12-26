@@ -91,7 +91,7 @@ export const HELP_MODULES: HelpModule[] = [
     scenes: [
       {
         title: 'Primeiro, as categorias',
-        text: 'Em Cardápio, toque em Categorias e crie grupos como Bebidas e Petiscos.',
+        text: 'Em Cardápio, toque em Categorias e crie grupos como Bebidas e Petiscos, com um emoji. As setas mudam a ordem, e o interruptor esconde a categoria inteira.',
         visual: (
           <Screen title="Categorias" icon="menu">
             <Row icon="menu" label="Nova categoria" value={<Typing at={0.8}>Bebidas</Typing>} at={0.3} strong />
@@ -551,12 +551,24 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Receba em dois toques',
-        text: 'Escolha Tudo, Metade, Um terço ou Outro valor, e toque em como a pessoa pagou.',
+        text: 'Escolha Tudo, Metade, Por pessoas ou Outro valor, e toque em como a pessoa pagou. Em dinheiro, toque na nota que ela deu e o troco aparece.',
         visual: (
           <Screen title="Receber" icon="money">
-            <div className="flex flex-wrap gap-2"><Tap at={0.3} soft>Metade</Tap><Pill at={0.6}>Tudo</Pill><Pill at={0.8}>Um terço</Pill></div>
+            <div className="flex flex-wrap gap-2"><Tap at={0.3} soft>Metade</Tap><Pill at={0.6}>Tudo</Pill><Pill at={0.8}>Por pessoas</Pill></div>
             <Appear at={1.4} className="text-base font-semibold">Receber R$ 50,00 em:</Appear>
             <div className="flex flex-wrap gap-2"><Tap at={1.8}>Dinheiro</Tap><Pill at={2}>Cartão</Pill><Pill at={2.2}>Pix</Pill></div>
+            <Row icon="money" label="Deu R$ 100,00" value="Troco R$ 50,00" at={2.8} strong />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Cada um paga a sua parte',
+        text: 'Com mais de uma pessoa na mesa, a conta já vem separada por quem pediu. Em Dividir por pessoa você divide tudo por igual ou item por item, até o primeiro pagamento.',
+        visual: (
+          <Screen title="Dividir Mesa 1" icon="tabs">
+            <Row icon="team" label="Ana" value="R$ 40,00" at={0.3} />
+            <Row icon="team" label="Bia" value="R$ 60,00" at={0.7} />
+            <Tap at={1.5}>Dividir por igual entre 2</Tap>
           </Screen>
         ),
       },

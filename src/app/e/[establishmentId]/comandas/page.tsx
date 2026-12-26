@@ -4,12 +4,14 @@ import { ActionButton } from '@/components/action-button'
 import { CopyButton } from '@/components/copy-button'
 import { PanelPage } from '@/components/panel'
 import { RefreshButton } from '@/components/refresh-button'
+import { Sheet } from '@/components/sheet'
 import { Badge, Empty } from '@/components/ui'
 import { formatPrice } from '@/features/money'
 import { pixKey } from '@/features/profile/profile'
 import { listTabs, type Tab } from '@/features/service/staff'
 import { pageContext } from '../page-context'
 import { Pay } from './pay'
+import { Split } from './split'
 
 const METHOD = { cash: 'Dinheiro', card: 'Cartão', pix: 'Pix' }
 
@@ -32,7 +34,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
       <ul className="space-y-2 pt-2">
         {tab.payments.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
-            <span>{METHOD[p.method]} {formatPrice(p.cents)}{p.online ? ', pelo celular do cliente' : p.by ? `, com ${p.by}` : ''}</span>
+            <span>{METHOD[p.method]} {formatPrice(p.cents)}{p.payer ? ` de ${p.payer}` : ''}{p.received && p.received > p.cents ? `, troco ${formatPrice(p.received - p.cents)}` : ''}{p.online ? ', pelo celular do cliente' : p.by ? `, com ${p.by}` : ''}</span>
             {undo && !p.online && tab.status === 'open' && (
               <ActionButton establishmentId={place.id} body={{ kind: 'void', id: p.id }} variant="danger" confirm={`Desfazer o recebimento de ${formatPrice(p.cents)}?`}>Desfazer</ActionButton>
             )}
@@ -62,13 +64,23 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
               </p>
               <p className="text-muted">Desde {tab.opened}. Pedidos {formatPrice(tab.subtotal)}{tab.service > 0 ? `, serviço ${formatPrice(tab.service)}` : ''}{tab.paid > 0 ? `, já pago ${formatPrice(tab.paid)}` : ''}.</p>
               <p className="text-3xl font-bold">{tab.paid > tab.total ? `Devolver ${formatPrice(tab.paid - tab.total)}` : `Falta ${formatPrice(tab.total - tab.paid)}`}</p>
+              {tab.people.filter((p) => p.cashFor !== null).map((p) => (
+                <p key={p.id} className="rounded-control bg-warn-soft p-3 font-semibold text-warn">
+                  {p.name} vai pagar em dinheiro{p.cashFor! > 0 ? `. Leve troco para ${formatPrice(p.cashFor!)}` : ', sem troco'}.
+                </p>
+              ))}
               {tab.total > tab.paid
-                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} />
+                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} />
                 : <ActionButton establishmentId={place.id} body={{ kind: 'close', id: tab.id }}>Fechar comanda</ActionButton>}
               {(tab.service > 0 || tab.waived) && (
                 <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'service', id: tab.id, waived: !tab.waived }}>
                   {tab.waived ? 'Cobrar taxa de serviço' : 'Tirar taxa de serviço'}
                 </ActionButton>
+              )}
+              {tab.people.length > 1 && (
+                <Sheet trigger="Dividir por pessoa" full keepOpen title={`Dividir ${tab.spot}`} label={`Dividir por pessoa ${tab.spot}`}>
+                  <Split key={tab.items.length} establishmentId={place.id} tab={tab} />
+                </Sheet>
               )}
               {details(tab)}
             </li>

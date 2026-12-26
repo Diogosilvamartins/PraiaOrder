@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { CategoryName } from '@/components/category-name'
 import { Button, Notice } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
@@ -142,13 +143,13 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
       {menu.length > 1 && (
         <nav aria-label="Categorias" className="sticky top-0 z-10 -mx-4 flex gap-2 overflow-x-auto bg-canvas/95 px-4 py-3 backdrop-blur md:-mx-6 md:px-6">
           {menu.map((category) => (
-            <a key={category.id} href={`#${category.id}`} className="flex min-h-12 shrink-0 items-center rounded-full border border-line bg-white px-5 font-semibold shadow-card">{category.name}</a>
+            <a key={category.id} href={`#${category.id}`} className="flex min-h-12 shrink-0 items-center rounded-full border border-line bg-white px-5 font-semibold shadow-card"><CategoryName category={category} /></a>
           ))}
         </nav>
       )}
       {menu.map((category) => (
         <section key={category.id} aria-labelledby={category.id} className="space-y-4">
-          <h2 id={category.id} className="scroll-mt-24 text-2xl font-bold">{category.name}</h2>
+          <h2 id={category.id} className="scroll-mt-24 text-2xl font-bold"><CategoryName category={category} /></h2>
           <ul className="grid gap-4 md:grid-cols-2">
             {category.products.map((product) => (
               <li key={product.id}>

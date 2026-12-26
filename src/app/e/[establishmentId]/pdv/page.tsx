@@ -26,7 +26,7 @@ export default async function Pdv({ params }: { params: Promise<{ establishmentI
                 <span className="font-bold">{tab.spot} {tab.billRequested && <Badge tone="warn">Pediu a conta</Badge>}</span>
                 <strong className="text-xl">{formatPrice(tab.total - tab.paid)}</strong>
               </summary>
-              <div className="pt-3"><Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} /></div>
+              <div className="pt-3"><Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} /></div>
             </details>
           ))}
         </Sheet>

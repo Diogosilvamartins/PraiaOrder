@@ -4,6 +4,7 @@ import type { MemberRole } from '@/auth/permissions'
 import { useRemembered } from '@/components/remembered'
 import { Badge } from '@/components/ui'
 import { STATION_LABELS, ticketsOf, type BoardOrder, type Station, type Step, type Ticket } from '@/features/orders/board'
+import { CANCEL_REASONS } from '@/features/orders/cancel'
 import { line } from '@/features/orders/line'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { OrderDetail } from './detail'
@@ -102,6 +103,7 @@ function Card({ ticket, establishmentId, role, showStation, open }: {
         {order.delivery && <DeliveryBadge delivery={order.delivery} />}
         {order.customer && <span className="block font-semibold break-words">{order.customer}</span>}
         {items.map((item) => <span key={item.id} className="block text-xl font-bold">{line(item)}</span>)}
+        {order.cancel && <span className="block rounded-control border border-price p-3 font-bold text-price">O cliente quer cancelar: {CANCEL_REASONS[order.cancel].toLowerCase()}</span>}
         {order.note && <span className="block rounded-control bg-warn-soft p-3 font-semibold text-warn">Observação: {order.note}</span>}
         {order.autoAt && <span className="block text-base text-muted">Aprova sozinho às {order.autoAt}.</span>}
       </button>

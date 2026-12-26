@@ -1,6 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
+import { CategoryName } from '@/components/category-name'
 import { Icon } from '@/components/icons'
 import { useRemembered } from '@/components/remembered'
 import { Toggle } from '@/components/toggle'
@@ -138,7 +139,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen }: {
           </label>
           <div className="flex gap-2 overflow-x-auto pb-1 md:flex-wrap">
             <button type="button" className={chip(!category)} aria-pressed={!category} onClick={() => setCategory(null)}>Todos</button>
-            {view.menu.map((c) => <button key={c.id} type="button" className={chip(category === c.id)} aria-pressed={category === c.id} onClick={() => setCategory(c.id)}>{c.name}</button>)}
+            {view.menu.map((c) => <button key={c.id} type="button" className={chip(category === c.id)} aria-pressed={category === c.id} onClick={() => setCategory(c.id)}><CategoryName category={c} /></button>)}
           </div>
           {shown.length === 0 && <p className="text-muted">Nenhum produto com esse nome.</p>}
           <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
