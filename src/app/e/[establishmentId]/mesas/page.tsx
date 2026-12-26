@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { can } from '@/auth/permissions'
+import { can, sees } from '@/auth/permissions'
 import { PanelPage } from '@/components/panel'
 import { Empty } from '@/components/ui'
 import { floorMap, floorWaiters, waitlist } from '@/features/floor/floor'
@@ -23,7 +23,7 @@ export default async function Floor({ params }: { params: Promise<{ establishmen
         </Link>
       )}
       {sectors.some((s) => s.spots.length > 0)
-        ? <FloorMap establishmentId={place.id} sectors={sectors} waiting={waiting} waiters={waiters} me={place.role === 'waiter' ? user.id : null} />
+        ? <FloorMap establishmentId={place.id} sectors={sectors} waiting={waiting} waiters={waiters} me={place.role === 'waiter' ? user.id : null} bills={sees(place, 'tabs.handle')} />
         : (
           <Empty title="Nenhuma mesa ainda">
             {can(place.role, 'spots.manage')

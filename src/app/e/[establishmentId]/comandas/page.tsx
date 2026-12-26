@@ -1,4 +1,3 @@
-import { notFound } from 'next/navigation'
 import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { CopyButton } from '@/components/copy-button'
@@ -15,8 +14,7 @@ import { Split } from './split'
 const METHOD = { cash: 'Dinheiro', card: 'Cartão', pix: 'Pix' }
 
 export default async function Tabs({ params }: { params: Promise<{ establishmentId: string }> }) {
-  const { user, place } = await pageContext(params)
-  if (!can(place.role, 'tabs.handle')) notFound()
+  const { user, place } = await pageContext(params, 'tabs.handle')
   const [tabs, key] = await Promise.all([listTabs(user.id, place.id), pixKey(user.id, place.id)])
   const open = tabs.filter((t) => t.status === 'open')
   const closed = tabs.filter((t) => t.status === 'closed')

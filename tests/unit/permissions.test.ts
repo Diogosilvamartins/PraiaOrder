@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { can, canAssign, ROLES } from '@/auth/permissions'
+import { can, canAssign, ROLES, sees } from '@/auth/permissions'
 
 describe('permissões', () => {
   it('sem vínculo não pode nada', () => {
@@ -38,5 +38,19 @@ describe('permissões', () => {
     expect(ROLES.filter((r) => canAssign('manager', r))).toEqual(['cashier', 'waiter', 'kitchen', 'bar', 'courier'])
     expect(ROLES.filter((r) => canAssign('waiter', r))).toEqual([])
     expect(canAssign(null, 'bar')).toBe(false)
+  })
+})
+
+describe('áreas escondidas', () => {
+  const hidden_areas = { waiter: ['mesas'], manager: ['estoque'], owner: ['pdv'] }
+  it('tira a área só da função escolhida e nunca do dono', () => {
+    expect(sees({ role: 'waiter', hidden_areas }, 'floor.work')).toBe(false)
+    expect(sees({ role: 'cashier', hidden_areas }, 'floor.work')).toBe(true)
+    expect(sees({ role: 'manager', hidden_areas }, 'spots.manage')).toBe(true)
+    expect(sees({ role: 'manager', hidden_areas }, 'stock.manage')).toBe(false)
+    expect(sees({ role: 'owner', hidden_areas }, 'pdv.use')).toBe(true)
+  })
+  it('não dá o que o perfil não tem', () => {
+    expect(sees({ role: 'kitchen', hidden_areas: {} }, 'pdv.use')).toBe(false)
   })
 })

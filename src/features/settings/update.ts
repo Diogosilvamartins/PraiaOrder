@@ -1,8 +1,10 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { AREAS, can, ROLES, type Area } from '@/auth/permissions'
 import { withUser } from '@/db/with-user'
 import { parsePrice } from '@/features/money'
+import { PALETTES, type PaletteName } from '@/features/palette'
 import { staffWrite } from '@/features/staff-write'
 import type { DayHours } from './hours'
 
@@ -66,6 +68,24 @@ export async function updateDelivery(actorId: string, input: Record<keyof z.inpu
       delivery_radius_m = ${radius === null ? null : Math.round(radius * 1000)}::integer,
       lat = ${point?.[0] ?? null}::double precision, lng = ${point?.[1] ?? null}::double precision
     where id = ${establishmentId}`)
+}
+
+const paletteSchema = z.object({ establishmentId: z.uuid(), palette: z.enum(Object.keys(PALETTES) as [PaletteName, ...PaletteName[]]) })
+
+export async function updatePalette(actorId: string, input: Record<keyof z.input<typeof paletteSchema>, unknown>) {
+  const parsed = paletteSchema.safeParse(input)
+  if (!parsed.success) return 'bad' as const
+  return staffWrite(actorId, sql`update public.establishments set palette = ${parsed.data.palette} where id = ${parsed.data.establishmentId}`)
+}
+
+/** `shown` traz `função:área` do que ficou ligado; o que o perfil permite e não veio fica escondido. O banco só aceita do dono. */
+export async function updateAreas(actorId: string, establishmentId: unknown, shown: ReadonlySet<string>) {
+  const id = z.uuid().safeParse(establishmentId)
+  if (!id.success) return 'bad' as const
+  const hidden = Object.fromEntries(ROLES.filter((role) => role !== 'owner').map((role) => [role,
+    (Object.keys(AREAS) as Area[]).filter((area) => can(role, AREAS[area].action) && !shown.has(`${role}:${area}`))])
+    .filter(([, areas]) => areas.length))
+  return staffWrite(actorId, sql`update public.establishments set hidden_areas = ${JSON.stringify(hidden)}::jsonb where id = ${id.data}`)
 }
 
 export async function openingHours(userId: string, establishmentId: string): Promise<DayHours[]> {

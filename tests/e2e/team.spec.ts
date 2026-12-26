@@ -27,7 +27,7 @@ test('o dono cria um login, o funcionário entra e não abre Usuários', async (
   await expect(other).toHaveURL(/\/entrar/)
 })
 
-test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; em Configurações só Operação e Delivery', async ({ page }) => {
+test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; em Configurações só Operação, Delivery e Cores', async ({ page }) => {
   const place = await newPlace()
   const [manager, waiter] = [await addStaff(place.id, 'manager'), await addStaff(place.id, 'waiter')]
   await signIn(page, manager.username)
@@ -41,7 +41,7 @@ test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; em C
   await expect(page.getByTestId(`member-${waiter.username}`)).toContainText('Caixa')
   await page.goto(`/e/${place.id}/configuracoes?aba=pagamentos`)
   const tabs = page.getByRole('navigation', { name: 'Partes do perfil' })
-  await expect(tabs.getByRole('link')).toHaveText(['Operação', 'Delivery'])
+  await expect(tabs.getByRole('link')).toHaveText(['Operação', 'Delivery', 'Cores'])
   await expect(page.getByLabel('Chave Pix')).toHaveCount(0)
   await page.getByLabel('Prazo em minutos').fill('8')
   await page.getByRole('button', { name: 'Salvar' }).click()
@@ -132,4 +132,34 @@ test('o admin cria um estabelecimento com o login do dono e o suspende', async (
   await other.getByRole('link', { name: new RegExp(name) }).click()
   await expect(other.getByRole('status')).toContainText('suspenso')
   await expect(other.getByRole('link', { name: 'Usuários' })).toHaveCount(0)
+})
+
+test('o dono esconde Mesas do garçom e escolhe a cor de toda a equipe', async ({ page, browser }) => {
+  const place = await newPlace()
+  const waiter = await addStaff(place.id, 'waiter')
+  const other = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
+  await signIn(other, waiter.username)
+  await other.goto(`/e/${place.id}`)
+  const menu = other.getByRole('navigation', { name: 'Menu do painel' })
+  await expect(menu.getByRole('link', { name: 'Mesas' })).toBeVisible()
+
+  await signIn(page, place.user.username)
+  await page.goto(`/e/${place.id}/configuracoes?aba=acessos`)
+  await page.getByRole('group', { name: 'Garçom' }).getByRole('switch', { name: 'Mesas' }).click({ force: true })
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  await expect(page.getByRole('group', { name: 'Garçom' }).getByRole('switch', { name: 'Mesas' })).not.toBeChecked()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/acessos.png` })
+  await page.getByRole('navigation', { name: 'Partes do perfil' }).getByRole('link', { name: 'Cores' }).click()
+  await page.getByRole('button', { name: 'Verde' }).click()
+  await expect(page.getByRole('button', { name: 'Verde' })).toHaveAttribute('aria-pressed', 'true')
+  // Na própria tela de quem escolheu, sem recarregar.
+  await expect.poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(238, 241, 236)')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/cores.png` })
+
+  await other.reload()
+  await expect(menu.getByRole('link', { name: 'Mesas' })).toHaveCount(0)
+  await expect(menu.getByRole('link', { name: 'Comandas' })).toBeVisible()
+  expect(await other.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe('rgb(238, 241, 236)')
+  expect((await other.goto(`/e/${place.id}/mesas`))!.status()).toBe(404)
 })

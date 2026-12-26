@@ -1,8 +1,9 @@
 'use server'
+import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/auth/session'
 import { removeAccount } from '@/features/online-payment/account'
 import { saveImage, updateProfile } from '@/features/profile/profile'
-import { updateDelivery, updateSettings } from '@/features/settings/update'
+import { updateAreas, updateDelivery, updatePalette, updateSettings } from '@/features/settings/update'
 import { WEEKDAYS } from '@/features/settings/hours'
 import { formAction } from '../page-context'
 
@@ -24,6 +25,20 @@ export async function saveDelivery(form: FormData) {
     establishmentId: input.establishmentId, enabled: input.enabled === 'on', fee: input.fee, point: input.point,
     radius: input.limited === 'on' ? input.radius : null,
   }))
+}
+
+/** Um toque na cor já salva. */
+export async function savePalette(form: FormData) {
+  await formAction(form, 'configuracoes?aba=aparencia', async (userId, input) => {
+    const result = await updatePalette(userId, { establishmentId: input.establishmentId, palette: input.palette })
+    // A cor mora no layout, que a volta para a mesma tela não redesenha sozinha.
+    if (result === 'ok') revalidatePath(`/e/${input.establishmentId}`, 'layout')
+    return result
+  })
+}
+
+export async function saveAreas(form: FormData) {
+  await formAction(form, 'configuracoes?aba=acessos', (userId, input) => updateAreas(userId, input.establishmentId, new Set(Object.keys(input))))
 }
 
 export async function disconnect(form: FormData) {

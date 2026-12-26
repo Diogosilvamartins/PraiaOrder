@@ -4,8 +4,3 @@ export const PALETTES = {
   ambar: { label: 'Âmbar', swatch: '#754614', dot: 'bg-[#754614]' },
 } as const
 export type PaletteName = keyof typeof PALETTES
-
-/** A escolha é do aparelho, num cookie, para o servidor já desenhar na cor certa. */
-export const PALETTE_COOKIE = 'praia_paleta'
-export const paletteOf = (value: string | undefined): PaletteName =>
-  value !== undefined && Object.hasOwn(PALETTES, value) ? (value as PaletteName) : 'cinza'

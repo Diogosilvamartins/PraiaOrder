@@ -15,7 +15,8 @@ const HOLD = { occupied: { label: 'Ocupar', look: 'primary' }, reserved: { label
 type Next = keyof typeof HOLD
 
 /** Cada mesa mostra a situação e o botão do próximo passo mais provável. O resto fica a um toque, na gaveta da mesa. */
-export function FloorMap({ establishmentId, sectors, waiting, waiters, me }: {
+export function FloorMap({ establishmentId, sectors, waiting, waiters, me, bills }: {
+  /** Se a pessoa vê a tela Comandas. */ bills: boolean
   establishmentId: string; sectors: FloorSector[]; waiting: Entry[]; waiters: { id: string; name: string }[]; /** Só para o garçom. */ me: string | null
 }) {
   const [filter, setFilter] = useRemembered<Filter>(`mesas:${establishmentId}`, 'all')
@@ -44,7 +45,7 @@ export function FloorMap({ establishmentId, sectors, waiting, waiters, me }: {
             <h2 className="text-2xl font-bold">{sector.name}</h2>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
               {shown.map((spot) => (
-                <Spot key={spot.id} establishmentId={establishmentId} spot={spot} waiting={waiting} waiter={<SpotWaiter establishmentId={establishmentId} spot={spot} waiters={waiters} me={me} />} />
+                <Spot key={spot.id} bills={bills} establishmentId={establishmentId} spot={spot} waiting={waiting} waiter={<SpotWaiter establishmentId={establishmentId} spot={spot} waiters={waiters} me={me} />} />
               ))}
             </ul>
           </section>
@@ -54,7 +55,7 @@ export function FloorMap({ establishmentId, sectors, waiting, waiters, me }: {
   )
 }
 
-function Spot({ establishmentId, spot, waiting, waiter }: { establishmentId: string; spot: FloorSpot; waiting: Entry[]; waiter: ReactNode }) {
+function Spot({ establishmentId, spot, waiting, waiter, bills }: { bills: boolean; establishmentId: string; spot: FloorSpot; waiting: Entry[]; waiter: ReactNode }) {
   const { label, icon, look } = SPOT_STATUS[spot.status]
   const name = `Mesa ${spot.label}`
   const hold = (next: Next) => (
@@ -64,7 +65,7 @@ function Spot({ establishmentId, spot, waiting, waiter }: { establishmentId: str
   const seat = spot.group && <ActionButton establishmentId={establishmentId} label={`${spot.group.name} chegou`} body={{ kind: 'queue', id: spot.group.id, step: 'seat' }}>Chegou</ActionButton>
   const bill = <Link href={`/e/${establishmentId}/comandas`} className={buttonClass(spot.status === 'bill' ? 'bill' : 'primary')}>Ver comanda</Link>
   const order = <Link href={`/e/${establishmentId}/mesas/${spot.id}`} className={buttonClass()}><Icon name="pencil" className="size-5" />Lançar pedido</Link>
-  const quick = attend || (spot.tab ? bill : seat || hold(spot.status === 'free' || spot.status === 'reserved' ? 'occupied' : 'free'))
+  const quick = attend || (spot.tab && bills ? bill : seat || hold(spot.status === 'free' || spot.status === 'reserved' ? 'occupied' : 'free'))
   const fits = spot.status === 'free' ? waiting.filter((e) => e.party <= spot.seats).slice(0, 3) : []
 
   return (
@@ -98,7 +99,7 @@ function Spot({ establishmentId, spot, waiting, waiter }: { establishmentId: str
                 </li>
               ))}
             </ul>
-            {bill}
+            {bills && bill}
           </div>
         )}
         {spot.group && (

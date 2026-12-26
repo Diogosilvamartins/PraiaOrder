@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { can, type Action, type MemberRole } from '@/auth/permissions'
+import { can, sees, type Action, type MemberRole, type Viewer } from '@/auth/permissions'
 import { Icon, type IconName } from '@/components/icons'
 import { Alert, Appear, Phone, Pill, Row, Screen, Stage, Tap, Then, Typing } from './pieces'
 
@@ -58,6 +58,17 @@ export const HELP_MODULES: HelpModule[] = [
           <Screen title="Pagamento pelo celular" icon="money">
             <Tap at={0.3}>Conectar Mercado Pago</Tap>
             <Pill at={2} tone="good">Mercado Pago conectado</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Quem vê o quê',
+        text: 'Em Acessos, desligue o que cada função não deve ver no menu. Em Cores, um toque muda a cor das telas de toda a equipe.',
+        visual: (
+          <Screen title="Configurações" icon="settings">
+            <Row icon="spots" label="Garçom: Mesas" value="Ligado" at={0.3} strong />
+            <Row icon="register" label="Caixa: PDV" value="Ligado" at={0.9} />
+            <Row icon="settings" label="Cores" value="Verde" at={1.5} />
           </Screen>
         ),
       },
@@ -774,9 +785,9 @@ export const HELP_MODULES: HelpModule[] = [
 ]
 
 /** Módulos que o perfil pode praticar, com a tela de cada um. */
-export function helpFor(role: MemberRole | null) {
+export function helpFor(viewer: Viewer) {
   return HELP_MODULES.flatMap((module) => {
-    const target = module.targets.find((t) => can(role, t.action))
+    const target = module.targets.find((t) => sees(viewer, t.action))
     return target ? [{ module, target }] : []
   })
 }

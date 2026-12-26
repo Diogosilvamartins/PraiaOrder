@@ -8,8 +8,8 @@ test('a ajuda abre sozinha para o dono, toca as cenas e pode ser desligada', asy
   await signIn(page, place.user.username, PASSWORD, true)
   // O login do dono já cai no Início, onde a ajuda abre.
   const welcome = page.getByRole('dialog', { name: 'Bem-vindo! Veja como funciona' })
-  await expect(welcome.getByText('Cena 1 de 6')).toBeVisible()
-  await expect(welcome.getByText('Cena 2 de 6')).toBeVisible({ timeout: 9000 })
+  await expect(welcome.getByText('Cena 1 de 7')).toBeVisible()
+  await expect(welcome.getByText('Cena 2 de 7')).toBeVisible({ timeout: 9000 })
   await welcome.getByRole('button', { name: 'Pausar' }).click()
   await welcome.getByRole('button', { name: 'Próxima cena' }).click()
   await expect(welcome.getByRole('heading', { name: 'Taxa de serviço' })).toBeVisible()

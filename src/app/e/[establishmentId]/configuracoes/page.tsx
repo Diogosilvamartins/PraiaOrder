@@ -4,25 +4,27 @@ import { DirtyForm } from '@/components/dirty-form'
 import { PanelPage } from '@/components/panel'
 import { SubNav } from '@/components/sub-nav'
 import { Button, Field, LinkButton, Notice, TextArea } from '@/components/ui'
-import { can } from '@/auth/permissions'
+import { can, sees } from '@/auth/permissions'
 import { MESSAGES } from '@/features/messages'
 import { hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { profile } from '@/features/profile/profile'
+import { PALETTES, type PaletteName } from '@/features/palette'
 import { openingHours } from '@/features/settings/update'
 import { MenuLink } from '../menu-link'
 import { pageContext } from '../page-context'
-import { disconnect, saveDelivery, saveOperation, saveProfile } from './actions'
+import { disconnect, saveAreas, saveDelivery, saveOperation, savePalette, saveProfile } from './actions'
+import { Areas } from './areas'
 import { DeliveryOptions } from './delivery'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
 import { AcceptingOrders, AutoApprove, CallsToWaiter, PrepTime, ServiceFee } from './options'
 
-const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos' }
+const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos', acessos: 'Acessos', aparencia: 'Cores' }
 type Tab = keyof typeof TABS
 /** As abas que o gerente também abre. */
-const SHARED: Tab[] = ['operacao', 'delivery']
+const SHARED: Tab[] = ['operacao', 'delivery', 'aparencia']
 
 export default async function Settings({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string; aba?: string }>
@@ -36,10 +38,10 @@ export default async function Settings({ params, searchParams }: {
   const data = owner ? await profile(user.id, place.id) : null
   const base = `/e/${place.id}/configuracoes`
   const hidden = <><input type="hidden" name="establishmentId" value={place.id} /><input type="hidden" name="section" value={tab} /></>
-  const wrong = { identidade: 'Confira o nome.', endereco: 'Confira o CPF ou CNPJ, o WhatsApp e o CEP.', operacao: 'Confira os prazos, a taxa e os horários.', delivery: 'Confira a taxa e a distância.', pagamentos: 'Confira a chave Pix.' }
+  const wrong = { identidade: 'Confira o nome.', endereco: 'Confira o CPF ou CNPJ, o WhatsApp e o CEP.', operacao: 'Confira os prazos, a taxa e os horários.', delivery: 'Confira a taxa e a distância.', pagamentos: 'Confira a chave Pix.', acessos: 'Confira os acessos.', aparencia: 'Escolha uma das cores.' }
 
   return (
-    <PanelPage title="Configurações" subtitle={owner ? 'Perfil do estabelecimento' : 'Operação e delivery'} narrow>
+    <PanelPage title="Configurações" subtitle={owner ? 'Perfil do estabelecimento' : 'Operação, delivery e cores'} narrow>
       <SubNav label="Partes do perfil" items={tabs.map((key) => ({ href: `${base}?aba=${key}`, label: TABS[key], current: key === tab }))} />
       <Notice message={m === 'bad' ? wrong[tab] : m ? MESSAGES[m] : undefined} good={m === 'ok' || m === 'mp_ok'} />
 
@@ -98,10 +100,37 @@ export default async function Settings({ params, searchParams }: {
           {place.delivery_enabled && (
             <>
               <MenuLink code={place.queue_code} delivery />
-              <p className="card">Para o entregador ver as entregas no celular dele, crie um login em <Link className="font-bold text-brand underline" href={`/e/${place.id}/usuarios`}>Usuários</Link> com a função Entregador.</p>
+              {sees(place, 'team.manage') && <p className="card">Para o entregador ver as entregas no celular dele, crie um login em <Link className="font-bold text-brand underline" href={`/e/${place.id}/usuarios`}>Usuários</Link> com a função Entregador.</p>}
             </>
           )}
         </>
+      )}
+
+      {tab === 'acessos' && (
+        <DirtyForm action={saveAreas} className="space-y-4">
+          {hidden}
+          <p>Desligue o que cada função não deve ver no menu. Você continua vendo tudo.</p>
+          <Areas hidden={place.hidden_areas} />
+          <Button>Salvar</Button>
+        </DirtyForm>
+      )}
+
+      {tab === 'aparencia' && (
+        <form action={savePalette} className="card space-y-4">
+          {hidden}
+          <p>Vale para as telas de toda a equipe, em qualquer aparelho. O cliente vê sempre o cinza.</p>
+          <div role="group" aria-label="Cores da tela" className="flex flex-wrap gap-3">
+            {(Object.keys(PALETTES) as PaletteName[]).map((name) => (
+              <button
+                key={name} name="palette" value={name} aria-pressed={place.palette === name}
+                className={`flex min-h-16 flex-1 basis-32 items-center justify-center gap-3 rounded-control border-2 bg-white px-4 font-bold text-ink ${place.palette === name ? 'border-ink' : 'border-line'}`}
+              >
+                <span aria-hidden="true" className={`size-6 rounded-full ${PALETTES[name].dot}`} />
+                {PALETTES[name].label}
+              </button>
+            ))}
+          </div>
+        </form>
       )}
 
       {tab === 'pagamentos' && data && (

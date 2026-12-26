@@ -1,12 +1,12 @@
 'use client'
 import { useEffect, useId, useRef, useState } from 'react'
-import type { MemberRole } from '@/auth/permissions'
+import type { HiddenAreas, MemberRole } from '@/auth/permissions'
 import { Icon } from '@/components/icons'
 import { HelpCenter } from './center'
 import { takeWelcome } from './preference'
 
 /** Abre a ajuda sozinha no Início, uma vez por visita, até a pessoa desligar. */
-export function Welcome({ establishmentId, role }: { establishmentId: string; role: MemberRole }) {
+export function Welcome({ establishmentId, role, hidden }: { establishmentId: string; role: MemberRole; hidden: HiddenAreas }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [open, setOpen] = useState(false)
   const heading = useId()
@@ -31,7 +31,7 @@ export function Welcome({ establishmentId, role }: { establishmentId: string; ro
         </div>
         <div className="space-y-4 p-5">
           <p>Apresentações de menos de um minuto. Elas ficam sempre em Ajuda e treinamento, no menu.</p>
-          <HelpCenter establishmentId={establishmentId} role={role} welcome />
+          <HelpCenter establishmentId={establishmentId} viewer={{ role, hidden_areas: hidden }} welcome />
         </div>
       </div>
     </dialog>
