@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons'
 import { Button, Notice, TextArea } from '@/components/ui'
 import type { CustomerView, PlaceResult } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
-import { addLine, EMPTY, loadCart, removeOne, saveCart, withoutDrinkNotes, type Cart, type Line } from './cart'
+import { addLine, EMPTY, loadCart, removeOne, saveCart, type Cart, type Line } from './cart'
 import { CartLines, unitCents } from './cart-lines'
 import { CartBar, Catalog, type Product } from './catalog'
 import { Offline } from './online'
@@ -67,12 +67,8 @@ export function Ordering({ spotId, sessionId, menu, closed, onPlaced, idle }: {
     saveCart(spotId, next)
   }, [spotId])
 
-  const hasDrink = (lines: Cart['lines']) => lines.some((l) => products.get(l.productId)?.station === 'bar')
-
-  const noteFor = (lines: Cart['lines']) => (hasDrink(lines) ? cart.note : withoutDrinkNotes(cart.note))
-
   /** Só é chamada sem envio pendente; a mudança vira um pedido novo, com chave nova. */
-  const edit = (lines: Cart['lines'], note = noteFor(lines)) => {
+  const edit = (lines: Cart['lines'], note = cart.note) => {
     setStatus('idle')
     setMessage(undefined)
     update({ lines, note, sendKey: null, sentBy: null })

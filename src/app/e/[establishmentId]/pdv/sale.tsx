@@ -2,7 +2,6 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
-import { DRINK_NOTES, toggleNote } from '@/app/mesa/cart'
 import { CategoryName } from '@/components/category-name'
 import { Icon } from '@/components/icons'
 import { useRemembered } from '@/components/remembered'
@@ -232,14 +231,6 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table }: 
                   </Select>
                 )}
                 {draft.to === 'outro' && <Field label="Identificação" placeholder="Ex.: Ana, de chapéu" maxLength={40} value={draft.other} onChange={(e) => change({ other: e.target.value })} />}
-                {draft.lines.some((l) => products.get(l.productId)?.station === 'bar') && (
-                  <div role="group" aria-label="Bebidas" className="flex flex-wrap gap-2">
-                    {DRINK_NOTES.map((text) => {
-                      const on = draft.note.split(', ').includes(text)
-                      return <button key={text} type="button" className={`${chip(on)} px-3! text-base`} aria-pressed={on} onClick={() => change({ note: toggleNote(draft.note, text) })}>{text}</button>
-                    })}
-                  </div>
-                )}
                 <Field label="Observação (opcional)" maxLength={200} value={draft.note} onChange={(e) => change({ note: e.target.value })} />
                 {!table && <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />}
                 <p className="text-base text-muted">{draft.handed ? 'Não vai para a cozinha nem para o bar.' : 'Vai direto para o preparo, sem esperar confirmação.'}</p>

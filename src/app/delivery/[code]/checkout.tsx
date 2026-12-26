@@ -175,6 +175,8 @@ export function Checkout({ code, view, cart, update, edit, products, subtotal, c
               <Field label="WhatsApp" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" placeholder="(73) 99999-0000" defaultValue={identity.whatsapp} maxLength={30} required />
             </fieldset>
 
+            <TextArea label="Observação" name="note" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
+
             <fieldset disabled={fixed} className="space-y-4">
               <legend className="mb-3 font-display text-xl font-bold">Como pagar</legend>
               <div className="grid auto-cols-fr grid-flow-col gap-2">
@@ -185,7 +187,6 @@ export function Checkout({ code, view, cart, update, edit, products, subtotal, c
               {pay === 'cash' && <Field label="Troco para quanto? (se precisar)" name="change" placeholder="100,00" value={change} onChange={(e) => setChange(e.target.value)} {...PRICE_INPUT} />}
               {pay === 'online' && <p className="text-muted">O Pix ou o cartão aparece na próxima tela. O preparo começa quando o pagamento cair.</p>}
             </fieldset>
-            <TextArea label="Observação" name="note" maxLength={200} value={cart.note} disabled={locked} onChange={(e) => edit(cart.lines, e.target.value)} />
           </div>
           <div className="sticky bottom-0 space-y-3 border-t border-line bg-canvas p-5 shadow-raised">
             <dl className="space-y-1">

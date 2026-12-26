@@ -2,7 +2,7 @@
 import { Icon } from '@/components/icons'
 import { formatPrice } from '@/features/money'
 import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
-import { DRINK_NOTES, setQuantity, toggleNote, type Cart, type Line } from './cart'
+import { setQuantity, type Cart, type Line } from './cart'
 import type { Product } from './catalog'
 
 /** Preço de uma unidade, com os adicionais escolhidos. */
@@ -11,9 +11,9 @@ export function unitCents(products: Map<string, Product>, line: Line) {
   return product ? product.priceCents + product.options.filter((o) => line.optionIds.includes(o.id)).reduce((t, o) => t + o.priceCents, 0) : 0
 }
 
-/** Itens do carrinho, com quantidade e ponto da carne. As observações de bebida só aparecem com bebida nele. */
+/** Itens do carrinho, com quantidade e ponto da carne. */
 export function CartLines({ cart, products, locked, edit }: {
-  cart: Cart; products: Map<string, Product>; locked: boolean; edit: (lines: Line[], note?: string) => void
+  cart: Cart; products: Map<string, Product>; locked: boolean; edit: (lines: Line[]) => void
 }) {
   const round = 'grid size-12 shrink-0 place-items-center rounded-full text-xl font-bold disabled:opacity-60'
   const chip = (on: boolean) => `min-h-12 rounded-full border px-4 font-semibold disabled:opacity-60 ${on ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`
@@ -49,14 +49,6 @@ export function CartLines({ cart, products, locked, edit }: {
           )
         })}
       </ul>
-      {cart.lines.some((l) => products.get(l.productId)?.station === 'bar') && (
-        <div role="group" aria-label="Bebidas" className="flex flex-wrap gap-2">
-          {DRINK_NOTES.map((text) => {
-            const on = cart.note.split(', ').includes(text)
-            return <button key={text} type="button" aria-pressed={on} disabled={locked} onClick={() => edit(cart.lines, toggleNote(cart.note, text))} className={chip(on)}>{text}</button>
-          })}
-        </div>
-      )}
     </>
   )
 }

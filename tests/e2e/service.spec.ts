@@ -38,19 +38,9 @@ test('pedido e chamada chegam sozinhos ao garçom, passam pela cozinha e pelo ba
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
   await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
   const cart = await openCart(customer)
-  const drinks = customer.getByRole('group', { name: 'Bebidas' })
-  await expect(drinks.getByRole('button')).toHaveText(['Sem gelo', 'Sem açúcar', 'Gelo', 'Limão'])
-  await drinks.getByRole('button', { name: 'Gelo', exact: true }).click()
-  // Tirar a última bebida leva junto a observação dela.
-  await cart.getByRole('button', { name: 'Menos um Mate' }).click()
-  await expect(drinks).toHaveCount(0)
-  await expect(customer.getByRole('textbox', { name: 'Observação' })).toHaveValue('')
-  await cart.getByRole('button', { name: 'Fechar' }).click()
-  await customer.getByRole('button', { name: 'Adicionar Mate' }).click()
-  await openCart(customer)
-  await drinks.getByRole('button', { name: 'Gelo', exact: true }).click()
-  await drinks.getByRole('button', { name: 'Sem gelo' }).click()
-  await expect(customer.getByRole('textbox', { name: 'Observação' })).toHaveValue('Sem gelo')
+  // Bebida não tem observação pronta; quem quiser escreve.
+  await expect(customer.getByRole('button', { name: /gelo|açúcar|limão/i })).toHaveCount(0)
+  await customer.getByRole('textbox', { name: 'Observação' }).fill('Sem gelo')
   await cart.getByRole('button', { name: 'Enviar pedido' }).click()
   await customer.getByRole('button', { name: 'Chamar garçom' }).click()
   // Chamou sem querer: desfaz e chama de novo.

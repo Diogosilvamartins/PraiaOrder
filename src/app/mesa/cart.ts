@@ -40,15 +40,3 @@ export function removeOne(lines: Line[], productId: string): Line[] {
   const last = lines.findLast((l) => l.productId === productId)
   return last ? setQuantity(lines, last.id, last.quantity - 1) : lines
 }
-
-/** Na bebida, observações prontas. Na comida, a única escolha pronta é o ponto da carne. */
-export const DRINK_NOTES = ['Sem gelo', 'Sem açúcar', 'Gelo', 'Limão']
-/** Marcar uma desmarca a outra. */
-const OPPOSITE: Record<string, string> = { 'Sem gelo': 'Gelo', Gelo: 'Sem gelo' }
-
-export function toggleNote(note: string, text: string): string {
-  const parts = note.split(', ').filter(Boolean)
-  return (parts.includes(text) ? parts.filter((p) => p !== text) : [...parts.filter((p) => p !== OPPOSITE[text]), text]).join(', ').slice(0, 200)
-}
-/** Tirou a última bebida, sai também o "Sem gelo". O que a pessoa escreveu fica. */
-export const withoutDrinkNotes = (note: string) => note.split(', ').filter((part) => !DRINK_NOTES.includes(part)).join(', ')
