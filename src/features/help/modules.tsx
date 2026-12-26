@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { can, sees, type Action, type MemberRole, type Viewer } from '@/auth/permissions'
 import { Icon, type IconName } from '@/components/icons'
+import { SwitchTrack } from '@/components/switch-track'
 import { Alert, Appear, Phone, Pill, Row, Screen, Stage, Tap, Then, Typing } from './pieces'
 
 type Scene = { title: string; text: string; visual: ReactNode }
@@ -34,7 +35,7 @@ export const HELP_MODULES: HelpModule[] = [
         text: 'Fica em Operação. Se o garçom não responder no prazo, o pedido é aprovado sozinho. Você escolhe os minutos ou desliga.',
         visual: (
           <Screen title="Configurações" icon="settings">
-            <Row icon="check" label="Aprovar automaticamente" value="Ligado" at={0.3} strong />
+            <Row icon="check" label="Aprovar automaticamente" value={<SwitchTrack on />} at={0.3} strong />
             <Row icon="clock" label="Prazo em minutos" value={<Typing at={1.2}>5</Typing>} at={0.9} />
             <Tap at={2.4}>Salvar</Tap>
           </Screen>
@@ -66,8 +67,8 @@ export const HELP_MODULES: HelpModule[] = [
         text: 'Em Acessos, desligue o que cada função não deve ver no menu. Em Cores, um toque muda a cor das telas de toda a equipe.',
         visual: (
           <Screen title="Configurações" icon="settings">
-            <Row icon="spots" label="Garçom: Mesas" value="Ligado" at={0.3} strong />
-            <Row icon="register" label="Caixa: PDV" value="Ligado" at={0.9} />
+            <Row icon="spots" label="Garçom: Mesas" value={<SwitchTrack on />} at={0.3} strong />
+            <Row icon="register" label="Caixa: PDV" value={<SwitchTrack on />} at={0.9} />
             <Row icon="settings" label="Cores" value="Verde" at={1.5} />
           </Screen>
         ),
@@ -79,7 +80,7 @@ export const HELP_MODULES: HelpModule[] = [
           <Screen title="Configurações" icon="settings">
             <Row icon="clock" label="Segunda" value="09:00 às 18:00" at={0.3} />
             <Tap at={0.9} soft>Usar o horário de segunda todos os dias</Tap>
-            <Row icon="pause" label="Recebendo pedidos" value="Desligado" at={2.2} />
+            <Row icon="pause" label="Recebendo pedidos" value={<SwitchTrack on={false} />} at={2.2} />
           </Screen>
         ),
       },
