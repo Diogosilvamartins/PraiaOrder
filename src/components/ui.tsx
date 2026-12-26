@@ -9,6 +9,10 @@ const LOOKS = {
   primary: 'bg-brand text-white shadow-card hover:bg-brand-deep',
   secondary: 'border border-field bg-white text-ink hover:bg-brand-soft',
   danger: 'border border-price bg-white text-price hover:bg-warn-soft',
+  // As cores das situações da mesa: o botão tem a cor da situação para onde ele leva.
+  good: 'bg-good text-white shadow-card hover:brightness-90',
+  warn: 'bg-warn text-white shadow-card hover:brightness-90',
+  bill: 'bg-price text-white shadow-card hover:brightness-90',
 }
 export type Variant = keyof typeof LOOKS
 export const buttonClass = (variant: Variant = 'primary') =>
@@ -73,7 +77,7 @@ export function Page({ title, children }: { title: string; children: ReactNode }
   return <main className="mx-auto max-w-md space-y-5 p-4"><h1 className="font-display text-3xl font-bold">{title}</h1>{children}</main>
 }
 
-const TONES = { neutral: 'bg-brand-soft text-brand-deep', good: 'bg-good-soft text-good', warn: 'bg-warn-soft text-warn' }
+const TONES = { neutral: 'bg-brand-soft text-brand-deep', good: 'bg-good-soft text-good', warn: 'bg-warn-soft text-warn', bad: 'border border-price text-price' }
 export function Badge({ tone = 'neutral', children }: { tone?: keyof typeof TONES; children: ReactNode }) {
   return <span className={`inline-flex items-center rounded-full px-3 py-1 text-base font-bold whitespace-nowrap ${TONES[tone]}`}>{children}</span>
 }

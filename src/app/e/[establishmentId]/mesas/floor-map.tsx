@@ -9,8 +9,8 @@ import { people, SPOT_STATUS, type Entry, type FloorSector, type FloorSpot, type
 import { formatPrice } from '@/features/money'
 
 type Filter = SpotStatus | 'all'
-const HOLD_LABEL = { occupied: 'Ocupar', reserved: 'Reservar', free: 'Liberar' } as const
-type Next = keyof typeof HOLD_LABEL
+const HOLD = { occupied: { label: 'Ocupar', look: 'primary' }, reserved: { label: 'Reservar', look: 'warn' }, free: { label: 'Liberar', look: 'good' } } as const
+type Next = keyof typeof HOLD
 
 /** Cada mesa mostra a situação e o botão do próximo passo mais provável. O resto fica a um toque, na gaveta da mesa. */
 export function FloorMap({ establishmentId, sectors, waiting }: { establishmentId: string; sectors: FloorSector[]; waiting: Entry[] }) {
@@ -20,9 +20,9 @@ export function FloorMap({ establishmentId, sectors, waiting }: { establishmentI
   const chip = (value: Filter, label: string, n: number) => (
     <button
       key={value} type="button" aria-pressed={filter === value} onClick={() => setFilter(value)}
-      className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border px-4 font-bold ${filter === value ? 'border-brand bg-brand text-white' : 'border-field bg-white'}`}
+      className={`inline-flex min-h-12 shrink-0 items-center gap-2 rounded-full border-2 px-4 font-bold ${value === 'all' ? (filter === 'all' ? 'border-ink bg-ink text-white' : 'border-ink bg-white') : SPOT_STATUS[value][filter === value ? 'solid' : 'soft']}`}
     >
-      {label} <span className="font-normal">{n}</span>
+      {value !== 'all' && <Icon name={SPOT_STATUS[value].icon} className="size-5" />}{label} <span className="font-normal">{n}</span>
     </button>
   )
 
@@ -51,14 +51,13 @@ export function FloorMap({ establishmentId, sectors, waiting }: { establishmentI
 function Spot({ establishmentId, spot, waiting }: { establishmentId: string; spot: FloorSpot; waiting: Entry[] }) {
   const { label, icon, look } = SPOT_STATUS[spot.status]
   const name = `Mesa ${spot.label}`
-  const hold = (next: Next, variant?: 'primary' | 'secondary') => (
-    <ActionButton key={next} establishmentId={establishmentId} variant={variant} label={`${HOLD_LABEL[next]} ${name}`} body={{ kind: 'hold', id: spot.id, seen: spot.hold, next }}>{HOLD_LABEL[next]}</ActionButton>
+  const hold = (next: Next) => (
+    <ActionButton key={next} establishmentId={establishmentId} variant={HOLD[next].look} label={`${HOLD[next].label} ${name}`} body={{ kind: 'hold', id: spot.id, seen: spot.hold, next }}>{HOLD[next].label}</ActionButton>
   )
-  const attend = spot.call && <ActionButton establishmentId={establishmentId} label={`Atender ${name}`} body={{ kind: 'resolve', id: spot.call }}>Atender</ActionButton>
+  const attend = spot.call && <ActionButton establishmentId={establishmentId} label={`Atender ${name}`} variant="bill" body={{ kind: 'resolve', id: spot.call }}>Atender</ActionButton>
   const seat = spot.group && <ActionButton establishmentId={establishmentId} label={`${spot.group.name} chegou`} body={{ kind: 'queue', id: spot.group.id, step: 'seat' }}>Chegou</ActionButton>
-  const bill = (variant: 'primary' | 'secondary') => <Link href={`/e/${establishmentId}/comandas`} className={buttonClass(variant)}>Ver comanda</Link>
-  const quick = attend || (spot.tab ? bill(spot.status === 'bill' ? 'primary' : 'secondary')
-    : seat || (spot.status === 'free' ? hold('occupied', 'secondary') : spot.status === 'reserved' ? hold('occupied') : hold('free', spot.status === 'paid' ? 'primary' : 'secondary')))
+  const bill = <Link href={`/e/${establishmentId}/comandas`} className={buttonClass(spot.status === 'bill' ? 'bill' : 'primary')}>Ver comanda</Link>
+  const quick = attend || (spot.tab ? bill : seat || hold(spot.status === 'free' || spot.status === 'reserved' ? 'occupied' : 'free'))
   const fits = spot.status === 'free' ? waiting.filter((e) => e.party <= spot.seats).slice(0, 3) : []
 
   return (
@@ -90,7 +89,7 @@ function Spot({ establishmentId, spot, waiting }: { establishmentId: string; spo
                 </li>
               ))}
             </ul>
-            {bill('primary')}
+            {bill}
           </div>
         )}
         {spot.group && (
@@ -103,7 +102,7 @@ function Spot({ establishmentId, spot, waiting }: { establishmentId: string; spo
         {fits.map((e) => (
           <ActionButton key={e.id} establishmentId={establishmentId} body={{ kind: 'queue', id: e.id, step: 'call', spotId: spot.id }}>{`Chamar ${e.name}, ${people(e.party)}`}</ActionButton>
         ))}
-        {!spot.tab && !spot.group && (Object.keys(HOLD_LABEL) as Next[]).filter((next) => next !== spot.hold).map((next) => hold(next, 'secondary'))}
+        {!spot.tab && !spot.group && (Object.keys(HOLD) as Next[]).filter((next) => next !== spot.hold).map(hold)}
       </Sheet>
       {quick}
     </li>

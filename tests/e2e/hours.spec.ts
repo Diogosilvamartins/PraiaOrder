@@ -14,7 +14,7 @@ test('o dono liga horário e ponto da carne, e o cliente sente cada um', async (
 
   await page.goto(`/e/${place.id}/cardapio`)
   const beef = page.getByTestId('product-Picanha')
-  await beef.getByText('Editar e adicionais').click()
+  await beef.getByRole('button', { name: 'Editar Picanha' }).click()
   await beef.getByText('Perguntar o ponto da carne').click()
   await beef.getByRole('button', { name: 'Salvar produto' }).click()
   await expect(beef.getByText('Pergunta o ponto')).toBeAttached()

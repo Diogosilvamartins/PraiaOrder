@@ -1,0 +1,18 @@
+import type { CustomerView } from '@/features/customer/session'
+
+export type PayMethod = 'cash' | 'pix' | 'credit' | 'debit'
+export type PdvSpot = { id: string; name: string; sector: string; status: 'open' | 'free' | 'occupied' | 'reserved' | 'paid'; waived: boolean }
+export type PdvView = { servicePercent: number; menu: CustomerView['menu']; spots: PdvSpot[] }
+
+export type CashOpen = {
+  id: string; opened: string; by: string | null; opening: number
+  cash: number; pix: number; credit: number; debit: number; card: number
+  deposits: number; withdrawals: number; expected: number
+  movements: { id: string; kind: 'withdrawal' | 'deposit'; cents: number; note: string; time: string; by: string | null }[]
+}
+export type CashClosed = { id: string; opened: string; closed: string; by: string | null; expected: number; counted: number; note: string }
+export type CashState = { open: CashOpen | null; closed: CashClosed[] }
+
+export type SaleResult = { number: number; cents: number; closed: boolean }
+  | { error: 'forbidden' | 'invalid' | 'cash_closed' | 'gone' | 'unavailable_item' | 'doneness' | 'price' }
+export type CashResult = { result: 'ok' | 'stale' | 'forbidden' | 'bad' }

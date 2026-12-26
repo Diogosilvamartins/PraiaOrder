@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
-import { pixKey, profile, readImage, saveImage, updateProfile } from '@/features/profile/profile'
+import { readImage } from '@/features/image'
+import { pixKey, profile, saveImage, updateProfile } from '@/features/profile/profile'
 import { getDb } from '@/db/client'
 import { asUser, errorCode, member, newEstablishment, root } from './helpers'
 

@@ -1,0 +1,137 @@
+import { randomUUID } from 'node:crypto'
+import { sql } from 'drizzle-orm'
+import { describe, expect, it } from 'vitest'
+import { getDb } from '@/db/client'
+import { pdv, pdvAct } from '@/features/pdv/pdv'
+import type { CashResult, SaleResult } from '@/features/pdv/types'
+import { listTabs } from '@/features/service/staff'
+import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+
+async function shop(percent = 10) {
+  const id = await newEstablishment()
+  await root`update public.establishments set service_percent = ${percent} where id = ${id}`
+  const [category] = await root`insert into public.categories (establishment_id, name) values (${id}, 'x') returning id`
+  const [coco] = await root`insert into public.products (establishment_id, category_id, name, price_cents, station) values (${id}, ${category.id}, 'Coco', 1000, 'bar') returning id`
+  const [meat] = await root`insert into public.products (establishment_id, category_id, name, price_cents, asks_doneness) values (${id}, ${category.id}, 'Picanha', 5005, true) returning id`
+  const [cheese] = await root`insert into public.product_options (establishment_id, product_id, name, price_cents) values (${id}, ${meat.id}, 'Queijo', 500) returning id`
+  const [sector] = await root`insert into public.sectors (establishment_id, name) values (${id}, 'Areia') returning id`
+  const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${id}, ${sector.id}, 'table', '1') returning id`
+  const [owner, cashier, waiter] = await Promise.all((['owner', 'cashier', 'waiter'] as const).map((r) => member(id, r)))
+  const act = (body: object, user = cashier) => pdvAct(user, id, body)
+  const sale = (over: object = {}, user = cashier) => act({
+    kind: 'sale', key: randomUUID(), note: '', spotId: null, place: 'Balcão', method: 'cash', cents: 2000, handed: false,
+    items: [{ productId: coco.id, quantity: 2, optionIds: [] }], ...over,
+  }, user) as Promise<SaleResult>
+  const cash = async (user = cashier) => (await pdv(user, id)).cash
+  const open = (cents = 10_000) => act({ kind: 'open', cents }) as Promise<CashResult>
+  return { id, coco: coco.id as string, meat: meat.id as string, cheese: cheese.id as string, spot: spot.id as string, owner, cashier, waiter, act, sale, cash, open }
+}
+
+describe('PDV', () => {
+  it('vende no balcão sem taxa, manda para o preparo e soma no caixa', async () => {
+    const s = await shop()
+    expect(await s.sale()).toEqual({ error: 'cash_closed' })
+    expect(await s.open()).toEqual({ result: 'ok' })
+    expect(await s.open()).toEqual({ result: 'stale' })
+    expect(await s.sale()).toEqual({ number: 1, cents: 2000, closed: true })
+    expect(await s.sale({ method: 'debit' })).toMatchObject({ number: 2, closed: true })
+    expect((await s.cash()).open).toMatchObject({ opening: 10_000, cash: 2000, debit: 2000, credit: 0, card: 0, expected: 12_000 })
+    const orders = await root`select o.status, i.progress, o.spot_name, o.approved_by from public.orders o join public.order_items i on i.order_id = o.id where o.establishment_id = ${s.id}`
+    expect(orders).toHaveLength(2)
+    expect(orders[0]).toMatchObject({ status: 'preparing', progress: 'preparing', spot_name: 'Balcão', approved_by: s.cashier })
+  })
+
+  it('repetir o mesmo envio não vende duas vezes, nem ao mesmo tempo', async () => {
+    const s = await shop()
+    await s.open()
+    const key = randomUUID()
+    const answers = await Promise.all([s.sale({ key }), s.sale({ key }), s.sale({ key })])
+    expect(answers).toEqual(Array(3).fill({ number: 1, cents: 2000, closed: true }))
+    expect((await s.cash()).open!.cash).toBe(2000)
+    // A mesma chave em outro estabelecimento é outra venda.
+    const other = await shop()
+    await other.open()
+    expect(await other.sale({ key })).toMatchObject({ number: 1 })
+  })
+
+  it('na mesa cobra a taxa, e pode lançar na comanda com o caixa fechado', async () => {
+    const s = await shop()
+    expect(await s.sale({ spotId: s.spot, method: null, cents: 2200 })).toMatchObject({ number: 1, closed: false })
+    const [tab] = await listTabs(s.cashier, s.id)
+    expect(tab).toMatchObject({ spot: 'Mesa 1 (Areia)', status: 'open', total: 2200, paid: 0 })
+    await s.open()
+    // Paga só a venda nova: a comanda continua com o que já havia.
+    expect(await s.sale({ spotId: s.spot, method: 'pix', cents: 2200 })).toMatchObject({ number: 2, closed: false })
+    expect((await listTabs(s.cashier, s.id))[0]).toMatchObject({ id: tab.id, total: 4400, paid: 2200 })
+    expect((await pdv(s.cashier, s.id)).view.spots).toMatchObject([{ status: 'open', waived: false }])
+    // Receber pela comanda também entra no caixa aberto.
+    await asUser(s.waiter, sql`select public.add_payment(${tab.id}, 'cash', 2200, ${randomUUID()})`)
+    expect((await s.cash()).open).toMatchObject({ pix: 2200, cash: 2200, expected: 12_200 })
+  })
+
+  it('confere preço, ponto, adicionais e disponibilidade, sem gravar pela metade', async () => {
+    const s = await shop()
+    await s.open()
+    const meat = (over: object = {}) => ({ items: [{ productId: s.meat, quantity: 1, optionIds: [s.cheese], doneness: 'Ao ponto', ...over }], cents: 5505 })
+    expect(await s.sale({ cents: 1 })).toEqual({ error: 'price' })
+    expect(await s.sale(meat({ doneness: undefined }))).toEqual({ error: 'doneness' })
+    expect(await s.sale(meat({ optionIds: [randomUUID()] }))).toEqual({ error: 'unavailable_item' })
+    expect(await s.sale({ spotId: randomUUID() })).toEqual({ error: 'gone' })
+    expect(await s.sale({ method: null })).toEqual({ error: 'invalid' })
+    expect(await s.sale({ place: ' ' })).toEqual({ error: 'invalid' })
+    expect(await s.sale({ items: [] })).toEqual({ error: 'invalid' })
+    const other = await shop()
+    expect(await s.sale({ items: [{ productId: other.coco, quantity: 2, optionIds: [] }] })).toEqual({ error: 'unavailable_item' })
+    expect(await s.sale({ spotId: other.spot, cents: 2200 })).toEqual({ error: 'gone' })
+    await root`update public.products set available = false where id = ${s.coco}`
+    expect(await s.sale()).toEqual({ error: 'unavailable_item' })
+    const [{ n }] = await root`select (select count(*) from public.orders where establishment_id = ${s.id})::int + (select count(*) from public.tabs where establishment_id = ${s.id})::int as n`
+    expect(n).toBe(0)
+    // A venda válida depois das recusadas é a de número 1.
+    expect(await s.sale({ ...meat(), handed: true })).toMatchObject({ number: 1, cents: 5505 })
+    const [item] = await root`select i.progress, i.doneness, i.delivered_by, o.status from public.order_items i join public.orders o on o.id = i.order_id where i.establishment_id = ${s.id}`
+    expect(item).toMatchObject({ progress: 'delivered', status: 'delivered', doneness: 'Ao ponto', delivered_by: s.cashier })
+  })
+
+  it('sangria, suprimento e fechamento batem com a gaveta', async () => {
+    const s = await shop()
+    await s.open()
+    await s.sale()
+    const id = (await s.cash()).open!.id
+    const move = (move: string, cents: number, key: string = randomUUID(), user = s.cashier) => s.act({ kind: 'move', id, move, cents, note: 'gelo', key }, user)
+    const key = randomUUID()
+    expect(await move('withdrawal', 3000, key)).toEqual({ result: 'ok' })
+    expect(await move('withdrawal', 3000, key)).toEqual({ result: 'ok' })
+    expect(await move('deposit', 500)).toEqual({ result: 'ok' })
+    expect(await move('withdrawal', 9501)).toEqual({ result: 'bad' })
+    expect((await s.cash()).open).toMatchObject({ withdrawals: 3000, deposits: 500, expected: 9500 })
+    expect((await s.cash()).open!.movements).toHaveLength(2)
+    expect(await s.act({ kind: 'close', id, counted: 9400, note: '' })).toEqual({ result: 'ok' })
+    expect(await s.act({ kind: 'close', id, counted: 9500, note: '' })).toEqual({ result: 'stale' })
+    expect(await move('deposit', 500)).toEqual({ result: 'stale' })
+    expect(await s.cash()).toMatchObject({ open: null, closed: [{ expected: 9500, counted: 9400 }] })
+    expect(await s.sale()).toEqual({ error: 'cash_closed' })
+    expect(await s.open(0)).toEqual({ result: 'ok' })
+  })
+
+  it('garçom e gente de fora não vendem nem veem o caixa', async () => {
+    const s = await shop(), other = await shop()
+    await s.open()
+    const id = (await s.cash()).open!.id
+    for (const user of [s.waiter, other.owner]) {
+      expect(await pdv(user, s.id)).toEqual({ view: null, cash: null })
+      expect(await s.sale({}, user)).toEqual({ error: 'forbidden' })
+      expect(await s.act({ kind: 'open', cents: 0 }, user)).toEqual({ result: 'forbidden' })
+      expect(await s.act({ kind: 'move', id, move: 'deposit', cents: 1, note: '', key: randomUUID() }, user)).toEqual({ result: 'forbidden' })
+      expect(await s.act({ kind: 'close', id, counted: 0, note: '' }, user)).toEqual({ result: 'forbidden' })
+    }
+    // Direto na tabela, nem quem usa o PDV.
+    for (const table of ['cash_sessions', 'cash_movements']) expect(await errorCode(asUser(s.cashier, sql`select * from public.${sql.identifier(table)}`))).toBe('42501')
+    expect(await errorCode(getDb().execute(sql`select public.pdv_view(${s.id})`))).toBe('42501')
+  })
+
+  it('o PDV não mostra custo', async () => {
+    const s = await shop()
+    expect(JSON.stringify((await pdv(s.cashier, s.id)).view)).not.toMatch(/cost|cmv/i)
+  })
+})

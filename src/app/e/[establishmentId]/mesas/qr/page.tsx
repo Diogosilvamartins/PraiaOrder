@@ -25,6 +25,8 @@ export default async function Spots({ params, searchParams }: {
     const url = new URL(`/q/${token}`, env().APP_URL).href
     return { url, image: await qrImage(url) }
   }
+  // Já vem preenchido com o próximo número; quem quer outro só troca.
+  const next = Math.max(0, ...list.flatMap((s) => s.spots).map((s) => (/^\d{1,6}$/.test(s.label) ? Number(s.label) : 0))) + 1
   const withQr = await Promise.all(list.map(async (sector) => ({
     ...sector, spots: await Promise.all(sector.spots.map(async (spot) => ({ ...spot, qr: await qr(spot.qr_token) }))),
   })))
@@ -50,14 +52,10 @@ export default async function Spots({ params, searchParams }: {
           <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
             <h2 className="text-2xl font-bold">{sector.name}</h2>
             <div className="flex flex-wrap gap-3">
-              <StaffForm {...form} intent="add-next">
-                <input type="hidden" name="sectorId" value={sector.id} />
-                <Button variant="secondary" aria-label={`Mais uma mesa em ${sector.name}`}>+ Mesa</Button>
-              </StaffForm>
-              <Sheet trigger="Outro número" title={`Nova mesa em ${sector.name}`}>
+              <Sheet trigger="Adicionar Mesa" title={`Nova mesa em ${sector.name}`} variant="good" keepOpen>
                 <StaffForm {...form} intent="add-spot" className="card space-y-3">
                   <input type="hidden" name="sectorId" value={sector.id} />
-                  <Field label="Número" name="label" maxLength={20} required />
+                  <Field key={next} label="Número" name="label" defaultValue={next} maxLength={20} required />
                   <Field label="Lugares" name="seats" {...SEATS} defaultValue={4} />
                   <Button>Criar mesa</Button>
                 </StaffForm>

@@ -16,6 +16,8 @@
   --color-good-soft: #e2f3ea;
   --color-warn: #7a4a00;
   --color-warn-soft: #fdf0cf;
+  --color-paid: #57378a;
+  --color-paid-soft: #ece5f7;
   --radius-control: 0.875rem;
   --radius-card: 1.25rem;
   --shadow-card: 0 1px 2px rgb(22 32 46 / 0.05), 0 8px 24px -14px rgb(22 32 46 / 0.18);
@@ -107,4 +109,11 @@ dialog.sheet {
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::backdrop { animation: none !important; transition: none !important; }
+}
+
+/* Recibo e comanda da cozinha, para impressora de 80 mm. */
+@page papel { margin: 3mm; }
+.paper {
+  page: papel; width: 72mm; color: #000; font-size: 12px; line-height: 1.35;
+  & hr { margin: 0.5rem 0; border-top: 1px dashed #000; }
 }

@@ -19,7 +19,7 @@ export type CustomerView = {
   sessionId: string; spotId: string; establishment: string; spot: string; identified: boolean
   open: boolean; opens: NextOpening | null; about: About
   menu: { id: string; name: string; products: {
-    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station
+    id: string; name: string; description: string; priceCents: number; asksDoneness: boolean; station: Station; image: string | null
     options: { id: string; name: string; priceCents: number }[]
   }[] }[]
   orders: { id: string; number: number; status: string; totalCents: number; items: { name: string; quantity: number }[] }[]

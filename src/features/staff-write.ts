@@ -6,11 +6,10 @@ export type WriteResult = 'ok' | 'bad' | 'duplicate' | 'forbidden' | 'failed'
 
 const BY_CODE: Record<string, WriteResult> = { '42501': 'forbidden', '23503': 'forbidden', '23505': 'duplicate', '23514': 'bad' }
 
-/** Uma escrita da equipe. Quem decide se pode é o RLS: sem permissão, nenhuma linha muda. */
-export async function staffWrite(userId: string, statement: SQL): Promise<WriteResult> {
+/** Traduz a recusa do banco em uma resposta para a tela. */
+export async function writeResult(write: () => Promise<WriteResult>): Promise<WriteResult> {
   try {
-    const result = await withUser(userId, (tx) => tx.execute(statement))
-    return result.count > 0 ? 'ok' : 'forbidden'
+    return await write()
   } catch (error) {
     const e = error as { code?: string; cause?: { code?: string } }
     const known = BY_CODE[e.cause?.code ?? e.code ?? '']
@@ -19,3 +18,7 @@ export async function staffWrite(userId: string, statement: SQL): Promise<WriteR
     return 'failed'
   }
 }
+
+/** Uma escrita da equipe. Quem decide se pode é o RLS: sem permissão, nenhuma linha muda. */
+export const staffWrite = (userId: string, statement: SQL): Promise<WriteResult> =>
+  writeResult(async () => ((await withUser(userId, (tx) => tx.execute(statement))).count > 0 ? 'ok' : 'forbidden'))
