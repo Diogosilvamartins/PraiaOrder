@@ -74,6 +74,26 @@ describe('papéis', () => {
     expect(await errorCode(asUser(owner, sql`select public.create_establishment('Outra', ${owner})`))).toBe(DENIED)
   })
 
+  it('só a plataforma marca e vê a mensalidade, e desfazer volta à data anterior', async () => {
+    const boss = await platformAdmin()
+    const est = await newEstablishment()
+    const owner = await member(est, 'owner')
+    const mark = (user: string, change: number) => asUser(user, sql`select public.mark_fee(${est}, ${change}) as r`)
+    const until = async () => (await asUser(boss, sql`select paid_until::text as d from public.billing where establishment_id = ${est}`))[0]?.d
+    expect(await errorCode(mark(owner, 1))).toBe(DENIED)
+    expect((await mark(boss, -1))[0].r).toBe('bad')
+    await mark(boss, 1)
+    const first = await until()
+    await mark(boss, 1)
+    expect(await until()).not.toBe(first)
+    await mark(boss, -1)
+    expect(await until()).toBe(first)
+    expect(await asUser(owner, sql`select * from public.billing`)).toEqual([])
+    expect(await errorCode(asUser(owner, sql`update public.billing set months = 100`))).toBe(DENIED)
+    await mark(boss, -1)
+    expect(await until()).toBeUndefined()
+  })
+
   it('suspenso: a equipe não vê nada e o dono só vê o aviso', async () => {
     const boss = await platformAdmin()
     const owner = await newUser()

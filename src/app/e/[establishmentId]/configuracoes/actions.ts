@@ -14,7 +14,7 @@ export async function saveProfile(form: FormData) {
 
 export async function saveOperation(form: FormData) {
   await formAction(form, 'configuracoes?aba=operacao', (userId, input) => updateSettings(userId, {
-    establishmentId: input.establishmentId, enabled: input.enabled === 'on', minutes: input.minutes, servicePercent: input.servicePercent,
+    establishmentId: input.establishmentId, enabled: input.enabled === 'on', minutes: input.minutes, servicePercent: input.servicePercent, commissionPercent: input.commissionPercent,
     acceptingOrders: input.acceptingOrders === 'on', callsToWaiter: input.callsToWaiter === 'on', prepMinutes: input.prepMinutes, hoursEnabled: input.hoursEnabled === 'on',
     hours: WEEKDAYS.flatMap((_, weekday) => (`opens-${weekday}` in input ? [{ weekday, opens: input[`opens-${weekday}`], closes: input[`closes-${weekday}`] }] : [])),
   }))

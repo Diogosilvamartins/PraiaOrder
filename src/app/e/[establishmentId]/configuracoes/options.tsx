@@ -29,6 +29,24 @@ export function ServiceFee({ percent }: { percent: number }) {
   )
 }
 
+/** Sobre o que o garçom atendeu, em comandas pagas. Desligada é 0%. */
+export function Commission({ percent }: { percent: number }) {
+  const [on, setOn] = useState(percent > 0)
+  return (
+    <>
+      <Toggle label="Comissão do garçom" on={on} onChange={setOn} />
+      {on
+        ? (
+          <>
+            <Field label="Porcentagem da comissão" name="commissionPercent" type="number" inputMode="decimal" min={0.1} max={100} step={0.1} defaultValue={percent || undefined} required />
+            <p className="text-base text-muted">Calculada sobre o que cada garçom atendeu, em comandas já pagas. É separada da taxa de serviço. O sistema só calcula, quem paga o garçom é você.</p>
+          </>
+        )
+        : <input type="hidden" name="commissionPercent" value={0} />}
+    </>
+  )
+}
+
 /** Fecha os pedidos na hora, sem mexer nos horários. */
 export function AcceptingOrders({ on: saved }: { on: boolean }) {
   const [on, setOn] = useState(saved)

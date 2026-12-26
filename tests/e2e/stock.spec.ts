@@ -125,12 +125,27 @@ test('relatórios no Início: vendas, lucratividade e garçons, por período', a
   await expect(reports.getByText('Nenhuma venda neste período.')).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
+  // O dono liga a comissão; o garçom vê a própria no Início.
+  await page.goto(`/e/${place.id}/configuracoes?aba=operacao`)
+  await page.getByText('Comissão do garçom').click()
+  await page.getByLabel('Porcentagem da comissão').fill('5')
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  await page.goto(`/e/${place.id}?relatorio=garcons`)
+  await expect(reports.getByTestId(`waiter-${waiter.username}`)).toContainText('Comissão R$')
+  await shot(reports, 'garcons-comissao')
+
   // O garçom não vê relatório nem estoque.
   await page.context().clearCookies()
   await signIn(page, waiter.username)
   await page.goto(`/e/${place.id}`)
   await expect(page.getByRole('heading', { name: 'Atalhos' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Relatórios' })).toHaveCount(0)
+  const mine = page.getByRole('region', { name: 'Minha comissão' })
+  await mine.getByRole('link', { name: '7 dias' }).click()
+  await expect(mine).toContainText('7 atendimentos')
+  await expect(mine).toContainText('5% sobre')
+  await shot(page.locator('main'), 'minha-comissao')
   expect((await page.goto(`/e/${place.id}/estoque`))!.status()).toBe(404)
   expect(errors.filter((e) => !e.includes('404'))).toEqual([])
 })

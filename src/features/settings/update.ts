@@ -14,6 +14,8 @@ const schema = z.object({
   enabled: z.boolean(),
   minutes: z.coerce.number().int().min(1).max(60),
   servicePercent: z.coerce.number().int().min(0).max(100).optional(),
+  /** Só o formulário do dono traz; aceita uma casa decimal, com vírgula ou ponto. */
+  commissionPercent: z.preprocess((v) => (typeof v === 'string' ? v.replace(',', '.') : v), z.coerce.number().min(0).max(100).multipleOf(0.1).optional()),
   acceptingOrders: z.boolean(),
   callsToWaiter: z.boolean(),
   prepMinutes: z.coerce.number().int().min(0).max(600),
@@ -21,7 +23,7 @@ const schema = z.object({
   hours: z.array(z.object({ weekday: z.number().int().min(0).max(6), opens: time, closes: time })).max(7),
 }).refine((v) => !v.hoursEnabled || v.hours.length > 0)
 
-export type SettingsInput = Record<keyof z.input<typeof schema>, unknown>
+export type SettingsInput = Record<Exclude<keyof z.input<typeof schema>, 'commissionPercent'>, unknown> & { commissionPercent?: unknown }
 
 export async function updateSettings(actorId: string, input: SettingsInput) {
   const parsed = schema.safeParse(input)
@@ -32,6 +34,7 @@ export async function updateSettings(actorId: string, input: SettingsInput) {
     const result = await tx.execute(sql`
       update public.establishments set auto_approve_enabled = ${v.enabled}, auto_approve_minutes = ${v.minutes},
         service_percent = coalesce(${v.servicePercent ?? null}::integer, service_percent),
+        commission_percent = coalesce(${v.commissionPercent ?? null}::numeric, commission_percent),
         accepting_orders = ${v.acceptingOrders}, prep_minutes = ${v.prepMinutes},
         hours_enabled = ${v.hoursEnabled}, calls_to_waiter = ${v.callsToWaiter}
       where id = ${v.establishmentId}`)
