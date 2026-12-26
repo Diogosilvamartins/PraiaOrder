@@ -42,6 +42,8 @@ test('o dono cria um evento, e ele aparece na página pública e no cardápio da
 
   await page.getByRole('switch', { name: 'Samba ao vivo aparecendo' }).click()
   await expect(page.getByTestId('event-Samba ao vivo')).toContainText('Escondido')
+  // O interruptor muda na hora do toque; só volta a aceitar toque depois de gravado.
+  await expect(page.getByRole('switch', { name: 'Samba ao vivo aparecendo' })).toBeEnabled()
   await customer.goto(`/loja/${place.slug}`)
   await expect(customer.getByText('Samba ao vivo')).toHaveCount(0)
   expect((await customer.goto('/loja/nao-existe'))!.status()).toBe(404)
