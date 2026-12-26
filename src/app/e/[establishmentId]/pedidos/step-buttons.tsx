@@ -10,14 +10,14 @@ const FORWARD: Partial<Record<Step, string>> = { pending: 'Preparar', preparing:
 const BACK: Partial<Record<Step, string>> = { preparing: 'Aguardando confirmação', ready: 'Preparando', delivered: 'Pronto' }
 
 /** Um toque anda uma etapa; a seta volta. Em Aguardando, no lugar da seta fica o recusar. */
-export function StepButtons({ ticket, establishmentId, role }: { ticket: Ticket; establishmentId: string; role: MemberRole | null }) {
+export function StepButtons({ ticket, establishmentId, role, deliveries }: { ticket: Ticket; establishmentId: string; role: MemberRole | null; deliveries: boolean }) {
   const { send, sending, busy, error } = useAct(establishmentId)
   const { order, station, step } = ticket
   const forward = canStep(role, ticket, true)
   const back = canStep(role, ticket, false)
   const reject = step === 'pending' && can(role, 'orders.decide')
   // Pronto, quem anda o pedido de delivery é a tela Entregas.
-  const away = !!order.delivery && step === 'ready' && can(role, 'delivery.work')
+  const away = !!order.delivery && step === 'ready' && deliveries
   if (!forward && !back && !reject && !away) return null
   const move = (ahead: boolean) => void send({ kind: 'step', id: order.id, station: station ?? order.items[0].station, from: step, forward: ahead })
   const name = `pedido ${order.number}${station ? `, ${STATION_LABELS[station]}` : ''}`

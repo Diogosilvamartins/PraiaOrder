@@ -3,7 +3,6 @@ import Link, { useLinkStatus } from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 import { Icon, type IconName } from './icons'
-import { PalettePicker } from './palette-picker'
 
 /** Subpáginas, como Mesas > Lista de espera, também marcam o item. O Início (`/e/<id>`) só na própria página. */
 const isCurrent = (path: string, href: string) => path === href || (href.split('/').length > 3 && path.startsWith(`${href}/`))
@@ -58,8 +57,7 @@ export function Sidebar({ subtitle, items, logout }: { subtitle: string; items: 
               <Icon name={item.icon} />{item.label}<Loading />
             </Link>
           ))}
-          <div className="mt-auto pt-4"><PalettePicker /></div>
-          <form action={logout}>
+          <form action={logout} className="mt-auto pt-4">
             <button className={`${row} text-brand-soft hover:bg-white/10`}><Icon name="logout" />Sair</button>
           </form>
         </nav>

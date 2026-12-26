@@ -31,6 +31,30 @@ const ALLOWED: Record<Action, readonly MemberRole[]> = {
 export const can = (role: MemberRole | null, action: Action): boolean =>
   role !== null && ALLOWED[action].includes(role)
 
+/** As áreas do menu que o dono pode esconder de uma função. Início, Configurações e Ajuda ficam sempre. */
+export const AREAS = {
+  pdv: { label: 'PDV', action: 'pdv.use' },
+  pedidos: { label: 'Pedidos', action: 'orders.view' },
+  entregas: { label: 'Entregas', action: 'delivery.work' },
+  mesas: { label: 'Mesas', action: 'floor.work' },
+  comandas: { label: 'Comandas', action: 'tabs.handle' },
+  cardapio: { label: 'Cardápio', action: 'menu.manage' },
+  estoque: { label: 'Estoque', action: 'stock.manage' },
+  usuarios: { label: 'Usuários', action: 'team.manage' },
+} as const satisfies Record<string, { label: string; action: Action }>
+export type Area = keyof typeof AREAS
+export type HiddenAreas = Partial<Record<MemberRole, string[]>>
+export type Viewer = { role: MemberRole | null; hidden_areas: HiddenAreas }
+
+const areaOf = (action: Action) => action === 'spots.manage' ? 'mesas' : (Object.keys(AREAS) as Area[]).find((area) => AREAS[area].action === action)
+
+/** O perfil permite e o dono não escondeu a área. É só o que a tela mostra: quem protege os dados é o RLS, por função. */
+export const sees = ({ role, hidden_areas }: Viewer, action: Action): boolean => {
+  if (!can(role, action)) return false
+  const area = areaOf(action)
+  return role === 'owner' || !area || !hidden_areas[role!]?.includes(area)
+}
+
 /** O dono cuida de todos menos de outro dono, que é do admin da plataforma. O gerente, só de quem está abaixo dele. */
 export const canAssign = (actor: MemberRole | null, target: MemberRole): boolean =>
   (actor === 'owner' && target !== 'owner') || (actor === 'manager' && target !== 'owner' && target !== 'manager')

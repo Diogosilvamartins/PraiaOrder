@@ -6,6 +6,7 @@ import { ingredients, menu, type Product } from '@/features/menu/manage'
 import { DEFAULT_CMV, formatPercent, marginOf, totalCost } from '@/features/menu/pricing'
 import { MESSAGES } from '@/features/messages'
 import { formatPrice, PRICE_INPUT } from '@/features/money'
+import { sees } from '@/auth/permissions'
 import { pageContext } from '../page-context'
 import { StaffForm } from '../staff-form'
 import { change } from './actions'
@@ -84,7 +85,7 @@ export default async function Menu({ params, searchParams }: {
         <Sheet trigger="Categorias" title="Categorias" keepOpen>
           <Categories establishmentId={place.id} categories={categories} />
         </Sheet>
-        <div><LinkButton href={`/e/${place.id}/estoque`} variant="secondary">Insumos</LinkButton></div>
+        {sees(place, 'stock.manage') && <div><LinkButton href={`/e/${place.id}/estoque`} variant="secondary">Insumos</LinkButton></div>}
         <div><LinkButton href={`/e/${place.id}/eventos`} variant="secondary">Eventos</LinkButton></div>
         {categories.length > 0 && (
           <Sheet trigger="Novo item" title="Novo item" variant="primary">

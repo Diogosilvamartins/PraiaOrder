@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readImage } from '@/features/image'
 import { pixKey, profile, saveImage, updateProfile } from '@/features/profile/profile'
-import { openingHours, updateDelivery, updateSettings } from '@/features/settings/update'
+import { openingHours, updateDelivery, updateSettings, updateAreas, updatePalette } from '@/features/settings/update'
 import { getDb } from '@/db/client'
 import { asUser, errorCode, member, newEstablishment, root } from './helpers'
 
@@ -74,6 +74,24 @@ describe('o que o gerente muda', () => {
     expect(await errorCode(asUser(manager, sql`update public.establishments set name = 'Outro' where id = ${est}`))).toBe('42501')
     expect(await errorCode(asUser(manager, sql`update public.establishments set name = 'Outro', accepting_orders = false where id = ${est}`))).toBe('42501')
     expect(await errorCode(asUser(owner, sql`update public.establishments set name = 'Sol e Mar' where id = ${est}`))).toBe('ok')
+  })
+})
+
+describe('cor da equipe e áreas do menu', () => {
+  const stored = async () => (await root`select palette, hidden_areas from public.establishments where id = ${est}`)[0]
+  it('o dono esconde áreas por função; o que o perfil não tem nem é guardado', async () => {
+    const shown = new Set(['manager:pdv', 'manager:pedidos', 'manager:entregas', 'manager:mesas', 'manager:comandas', 'manager:cardapio', 'manager:estoque', 'manager:usuarios',
+      'cashier:pdv', 'cashier:pedidos', 'cashier:entregas', 'cashier:comandas', 'waiter:pedidos', 'waiter:entregas', 'waiter:mesas', 'waiter:comandas', 'kitchen:pedidos', 'bar:pedidos', 'courier:entregas', 'kitchen:pdv'])
+    expect(await updateAreas(owner, est, shown)).toBe('ok')
+    expect((await stored()).hidden_areas).toEqual({ cashier: ['mesas'] })
+  })
+  it('só o dono muda as áreas; a cor o gerente também', async () => {
+    for (const user of [manager, waiter, stranger]) expect(await updateAreas(user, est, new Set())).toBe('forbidden')
+    expect((await stored()).hidden_areas).toEqual({ cashier: ['mesas'] })
+    expect(await updatePalette(manager, { establishmentId: est, palette: 'verde' })).toBe('ok')
+    expect(await updatePalette(waiter, { establishmentId: est, palette: 'ambar' })).toBe('forbidden')
+    expect(await updatePalette(owner, { establishmentId: est, palette: 'azul' })).toBe('bad')
+    expect((await stored()).palette).toBe('verde')
   })
 })
 

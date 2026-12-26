@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { can, ROLE_LABELS } from '@/auth/permissions'
+import { can, ROLE_LABELS, sees } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
 import { Icon } from '@/components/icons'
 import { PanelPage } from '@/components/panel'
@@ -59,12 +59,12 @@ export default async function Establishment({ params, searchParams }: { params: 
   const place = await memberContext(user.id, (await params).establishmentId)
   const suspended = place.status === 'suspended'
   // Para quem entrega, a tela inicial é a única que importa.
-  if (!suspended && place.role === 'courier') redirect(`/e/${place.id}/entregas`)
+  if (!suspended && place.role === 'courier' && sees(place, 'delivery.work')) redirect(`/e/${place.id}/entregas`)
   const [data, recent, low] = await Promise.all([
-    suspended ? null : summary(user.id, place.id), suspended ? [] : recentOrders(user.id, place.id), !suspended && can(place.role, 'stock.manage') ? lowStock(user.id, place.id) : []])
+    suspended ? null : summary(user.id, place.id), suspended ? [] : recentOrders(user.id, place.id), !suspended && sees(place, 'stock.manage') ? lowStock(user.id, place.id) : []])
   return (
     <PanelPage title={place.name} subtitle={place.role ? `Seu perfil: ${ROLE_LABELS[place.role]}` : undefined}>
-      {!suspended && place.role && getsWelcome(place.role) && <Welcome establishmentId={place.id} role={place.role} />}
+      {!suspended && place.role && getsWelcome(place.role) && <Welcome establishmentId={place.id} role={place.role} hidden={place.hidden_areas} />}
       {suspended && <Notice message="Este estabelecimento está suspenso. Fale com a plataforma." />}
       {data && (
         <>
@@ -82,7 +82,7 @@ export default async function Establishment({ params, searchParams }: { params: 
           </dl>
           <h2 className="text-2xl font-bold">Atalhos</h2>
           <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {placeNav(place.id, place.role, true).slice(1).map((item) => (
+            {placeNav(place, true).slice(1).map((item) => (
               <li key={item.href}>
                 <Link href={item.href} className="card card-link flex min-h-20 items-center gap-4 font-bold">
                   <span className="rounded-control bg-brand p-3 text-white"><Icon name={item.icon} /></span>
@@ -91,8 +91,8 @@ export default async function Establishment({ params, searchParams }: { params: 
               </li>
             ))}
           </ul>
-          <Recent orders={recent} href={`/e/${place.id}/pedidos`} />
-          {can(place.role, 'menu.manage') && (
+          {sees(place, 'orders.view') && <Recent orders={recent} href={`/e/${place.id}/pedidos`} />}
+          {sees(place, 'menu.manage') && (
             <div className="grid gap-5 lg:grid-cols-2">
               <MenuLink code={place.queue_code} delivery={place.delivery_enabled} />
               <StoreLink slug={place.slug} />

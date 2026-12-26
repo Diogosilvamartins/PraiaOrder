@@ -7,7 +7,7 @@ export default async function Help({ params }: { params: Promise<{ establishment
   const { place } = await pageContext(params)
   return (
     <PanelPage title="Ajuda e treinamento" subtitle="Apresentações curtas, leves até com pouco sinal. Escolha uma e assista.">
-      <HelpCenter establishmentId={place.id} role={place.role} welcome={getsWelcome(place.role)} />
+      <HelpCenter establishmentId={place.id} viewer={{ role: place.role, hidden_areas: place.hidden_areas }} welcome={getsWelcome(place.role)} />
     </PanelPage>
   )
 }

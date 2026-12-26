@@ -1,4 +1,4 @@
-import { can } from '@/auth/permissions'
+import { can, sees } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { PanelPage } from '@/components/panel'
 import { formatPrice } from '@/features/money'
@@ -47,7 +47,7 @@ export default async function Orders({ params }: { params: Promise<{ establishme
           </ul>
         </section>
       )}
-      <OrderBoard establishmentId={place.id} role={place.role} orders={orders} />
+      <OrderBoard establishmentId={place.id} role={place.role} orders={orders} deliveries={sees(place, 'delivery.work')} />
     </PanelPage>
   )
 }

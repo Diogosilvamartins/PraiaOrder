@@ -1,15 +1,15 @@
 import 'server-only'
 import { notFound, redirect } from 'next/navigation'
 import { z } from 'zod'
-import { can, type Action } from '@/auth/permissions'
+import { sees, type Action } from '@/auth/permissions'
 import { requireUser } from '@/auth/session'
 import { memberContext } from '@/features/team/queries'
 
-/** Quem abre a página precisa ser da equipe e, se houver `action`, ter o perfil certo. */
+/** Quem abre a página precisa ser da equipe e, se houver `action`, ter o perfil certo, com a área visível para ele. */
 export async function pageContext(params: Promise<{ establishmentId: string }>, action?: Action) {
   const user = await requireUser()
   const place = await memberContext(user.id, (await params).establishmentId)
-  if (place.status !== 'active' || (action && !can(place.role, action))) notFound()
+  if (place.status !== 'active' || (action && !sees(place, action))) notFound()
   return { user, place }
 }
 

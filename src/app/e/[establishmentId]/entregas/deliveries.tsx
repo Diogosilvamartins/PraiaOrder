@@ -24,8 +24,8 @@ const GPS: Record<CourierState, { text: string; good?: boolean }> = {
   offline: { text: 'Sem internet agora. A localização volta a ser enviada sozinha.' },
 }
 
-export function Deliveries({ establishmentId, name, role, enabled, board }: {
-  establishmentId: string; name: string; role: MemberRole | null; enabled: boolean; board: DeliveryBoard
+export function Deliveries({ establishmentId, name, role, enabled, orders, board }: {
+  establishmentId: string; name: string; role: MemberRole | null; enabled: boolean; /** Se a pessoa vê a tela Pedidos. */ orders: boolean; board: DeliveryBoard
 }) {
   const [positions, setPositions] = useState<Record<string, Position>>(
     () => Object.fromEntries(board.deliveries.flatMap((d) => (d.position ? [[d.id, d.position]] : []))))
@@ -61,7 +61,7 @@ export function Deliveries({ establishmentId, name, role, enabled, board }: {
       <Section title="Prontos para entrega" icon="check" count={ready.length} empty={board.preparing > 0 ? 'Nada pronto ainda.' : 'Nenhum pedido esperando entrega.'}>
         {ready.map((d) => <Card key={d.id} delivery={d}><Leave establishmentId={establishmentId} delivery={d} couriers={role === 'courier' ? [] : board.couriers} /></Card>)}
       </Section>
-      {board.preparing > 0 && (
+      {orders && board.preparing > 0 && (
         <p><Link href={`/e/${establishmentId}/pedidos`} className="inline-flex min-h-12 items-center gap-2 font-bold text-brand underline">
           {board.preparing} {board.preparing === 1 ? 'pedido de delivery ainda está em Pedidos' : 'pedidos de delivery ainda estão em Pedidos'}
         </Link></p>

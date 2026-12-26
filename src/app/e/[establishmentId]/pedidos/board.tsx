@@ -18,7 +18,7 @@ const COLUMNS: { step: Step; title: string; empty: string }[] = [
 ]
 const AREAS = [['all', 'Todos'], ['kitchen', 'Cozinha'], ['bar', 'Bar']] as const
 
-export function OrderBoard({ establishmentId, role, orders }: { establishmentId: string; role: MemberRole | null; orders: BoardOrder[] }) {
+export function OrderBoard({ establishmentId, role, orders, deliveries }: { establishmentId: string; role: MemberRole | null; orders: BoardOrder[]; /** Se a pessoa vê a tela Entregas. */ deliveries: boolean }) {
   // Cozinha e bar veem só o que é deles; os outros escolhem.
   const own = role === 'kitchen' || role === 'bar' ? role : null
   const [picked, setPicked] = useRemembered<Station | 'all'>(`area:${establishmentId}`, 'all')
@@ -60,7 +60,7 @@ export function OrderBoard({ establishmentId, role, orders }: { establishmentId:
               {list.length === 0 && <p className="px-1 pb-2 text-muted">{empty}</p>}
               <ul className="space-y-3">
                 {list.map((ticket) => (
-                  <Card key={ticket.key} ticket={ticket} establishmentId={establishmentId} role={role} showStation={!own && area === 'all'} open={() => setOpenId(ticket.order.id)} />
+                  <Card key={ticket.key} ticket={ticket} establishmentId={establishmentId} role={role} deliveries={deliveries} showStation={!own && area === 'all'} open={() => setOpenId(ticket.order.id)} />
                 ))}
               </ul>
             </section>
@@ -83,13 +83,13 @@ export function OrderBoard({ establishmentId, role, orders }: { establishmentId:
           </ul>
         </section>
       )}
-      {opened && <OrderDetail key={opened.id} order={opened} role={role} establishmentId={establishmentId} close={() => setOpenId(null)} />}
+      {opened && <OrderDetail key={opened.id} order={opened} role={role} deliveries={deliveries} establishmentId={establishmentId} close={() => setOpenId(null)} />}
     </>
   )
 }
 
-function Card({ ticket, establishmentId, role, showStation, open }: {
-  ticket: Ticket; establishmentId: string; role: MemberRole | null; showStation: boolean; open: () => void
+function Card({ ticket, establishmentId, role, deliveries, showStation, open }: {
+  ticket: Ticket; establishmentId: string; role: MemberRole | null; deliveries: boolean; showStation: boolean; open: () => void
 }) {
   const { order, station, items } = ticket
   return (
@@ -107,7 +107,7 @@ function Card({ ticket, establishmentId, role, showStation, open }: {
         {order.note && <span className="block rounded-control bg-warn-soft p-3 font-semibold text-warn">Observação: {order.note}</span>}
         {order.autoAt && <span className="block text-base text-muted">Aprova sozinho às {order.autoAt}.</span>}
       </button>
-      <StepButtons ticket={ticket} establishmentId={establishmentId} role={role} />
+      <StepButtons ticket={ticket} establishmentId={establishmentId} role={role} deliveries={deliveries} />
     </li>
   )
 }

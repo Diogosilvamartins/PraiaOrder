@@ -13,8 +13,8 @@ import { DeliveryBadge } from './delivery-badge'
 import { StepButtons } from './step-buttons'
 
 /** Gaveta com tudo do pedido: itens, ponto da carne, quem preparou, quem entregou e os horários. */
-export function OrderDetail({ order, role, establishmentId, close }: {
-  order: BoardOrder; role: MemberRole | null; establishmentId: string; close: () => void
+export function OrderDetail({ order, role, deliveries, establishmentId, close }: {
+  order: BoardOrder; role: MemberRole | null; deliveries: boolean; establishmentId: string; close: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useId()
@@ -57,7 +57,7 @@ export function OrderDetail({ order, role, establishmentId, close }: {
               {ticket.station && tickets.length > 1 && <h3 className="text-xl font-bold">{STATION_LABELS[ticket.station]}</h3>}
               <Items items={ticket.items} />
               {ticket.station && <Facts ticket={ticket} />}
-              <StepButtons ticket={ticket} establishmentId={establishmentId} role={role} />
+              <StepButtons ticket={ticket} establishmentId={establishmentId} role={role} deliveries={deliveries} />
             </section>
           ))}
           {!!order.delivery?.feeCents && <p className="flex justify-between text-muted"><span>Taxa de entrega</span><span>{formatPrice(order.delivery.feeCents)}</span></p>}

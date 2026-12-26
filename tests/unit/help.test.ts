@@ -2,9 +2,11 @@ import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ROLES } from '@/auth/permissions'
 import { clock, durationMs, sceneAt } from '@/features/help/clock'
+import type { Viewer } from '@/auth/permissions'
 import { getsWelcome, HELP_MODULES, helpFor } from '@/features/help/modules'
 
-const ids = (role: Parameters<typeof helpFor>[0]) => helpFor(role).map((m) => m.module.id)
+const all = (role: Viewer['role']) => helpFor({ role, hidden_areas: {} })
+const ids = (role: Viewer['role']) => all(role).map((m) => m.module.id)
 
 describe('ajuda e treinamento', () => {
   it('mostra a cada perfil só o que ele usa, com a tela que ele pode abrir', () => {
@@ -12,7 +14,7 @@ describe('ajuda e treinamento', () => {
     expect(ids('waiter')).toEqual(['salao', 'atendimento', 'comandas', 'entregas'])
     expect(ids('cashier')).toEqual(['salao', 'comandas', 'entregas', 'pdv'])
     expect(ids('kitchen')).toEqual(['preparo'])
-    expect(helpFor('bar').map((m) => m.target.path)).toEqual(['pedidos'])
+    expect(all('bar').map((m) => m.target.path)).toEqual(['pedidos'])
     expect(ids('courier')).toEqual(['entregas'])
     expect(ids(null)).toEqual([])
     expect(ROLES.every((role) => ids(role).length > 0)).toBe(true)

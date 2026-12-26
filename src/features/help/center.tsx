@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useState } from 'react'
-import type { MemberRole } from '@/auth/permissions'
+import type { Viewer } from '@/auth/permissions'
 import { Icon } from '@/components/icons'
 import { buttonClass } from '@/components/ui'
 import { clock, durationMs } from './clock'
@@ -10,8 +10,8 @@ import { Player } from './player'
 import { setHelpOff, useHelpOff } from './preference'
 
 /** Lista de módulos e player. `welcome` diz se este perfil recebe a ajuda sozinha ao entrar. */
-export function HelpCenter({ establishmentId, role, welcome }: { establishmentId: string; role: MemberRole | null; welcome: boolean }) {
-  const modules = helpFor(role)
+export function HelpCenter({ establishmentId, viewer, welcome }: { establishmentId: string; viewer: Viewer; welcome: boolean }) {
+  const modules = helpFor(viewer)
   const [chosen, setChosen] = useState(0)
   const off = useHelpOff()
   const current = modules[chosen]
