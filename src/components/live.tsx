@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import type { Feed } from '@/features/service/staff'
 import { usePoll } from './poll'
+import { OfflineWorker } from './offline-worker'
 import { PushToggle } from './push-toggle'
 import { Notice } from './ui'
 import { useSound } from './use-sound'
@@ -29,6 +30,7 @@ export function Live({ establishmentId }: { establishmentId: string }) {
         {sound ? 'Som ligado. Deixe esta tela aberta para ouvir os avisos.' : 'Toque em qualquer lugar para ligar o som dos avisos.'}
       </p>
       <PushToggle establishmentId={establishmentId} />
+      <OfflineWorker />
     </div>
   )
 }
