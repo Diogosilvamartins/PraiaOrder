@@ -3,7 +3,7 @@ import { Contact } from '@/components/contact'
 import { EventsStrip } from '@/components/events-strip'
 import { Icon } from '@/components/icons'
 import { Badge, Empty, Notice, Page } from '@/components/ui'
-import { customerFeed, customerTab, customerView, justPaid } from '@/features/customer/session'
+import { customerFeed, customerReceipt, customerTab, customerView, justPaid } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
@@ -11,6 +11,7 @@ import { openingLabel } from '@/features/settings/hours'
 import { Bill } from './bill'
 import { CancelOrder } from './cancel'
 import { Identify } from './identify'
+import { ReceiptCard } from './receipt'
 import { OrderSteps } from './order-steps'
 import { Screens } from './screens'
 import { Waiter } from './waiter'
@@ -27,7 +28,13 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
     return <Page title="Você saiu da mesa"><p>Obrigado pela visita. Para voltar, leia o QR da mesa de novo.</p></Page>
   }
   if (!qr && !view && await justPaid()) {
-    return <Page title="Conta paga"><p>Obrigado! Para pedir mais alguma coisa, leia o QR de novo.</p></Page>
+    const receipt = await customerReceipt()
+    return (
+      <Page title="Conta paga">
+        <p className="print:hidden">Obrigado! Para pedir mais alguma coisa, leia o QR de novo.</p>
+        {receipt && <ReceiptCard receipt={receipt} />}
+      </Page>
+    )
   }
   if (qr || !view) {
     return (

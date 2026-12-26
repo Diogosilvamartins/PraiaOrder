@@ -58,6 +58,10 @@ describe('pagamento pelo celular', () => {
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
     const [row] = await getDb().execute(sql`select private.session_paid(${p.hash}) as r`)
     expect(row.r).toBe(true)
+    const [{ r: receipt }] = await getDb().execute(sql`select private.session_receipt(${p.hash}) as r`)
+    expect(receipt).toMatchObject({ total: 4001, payments: [{ method: 'pix', cents: 4001, received: null }] })
+    const [{ r: other }] = await getDb().execute(sql`select private.session_receipt('outro') as r`)
+    expect(other).toBeNull()
   })
   it('valor ou referência diferente do que foi cobrado não vale como pagamento', async () => {
     const p = await place()
