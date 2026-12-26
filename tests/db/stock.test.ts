@@ -76,6 +76,27 @@ describe('estoque', () => {
     expect(total).toBe(10)
   })
 
+  it('bebida que já vem pronta pula o preparo, dá baixa do mesmo jeito e não segura o pedido', async () => {
+    const p = await place()
+    const [c] = await root`select category_id as id from public.products where id = ${p.product}`
+    const [can] = await root`insert into public.products (establishment_id, category_id, name, price_cents, station, needs_prep) values (${p.id}, ${c.id}, 'Lata', 600, 'bar', false) returning id`
+    await root`insert into public.product_costs (establishment_id, product_id, ingredient_id, quantity) values (${p.id}, ${can.id}, ${p.fish.id}, 1)`
+    const only = await p.sale(1, { cents: 600, items: [{ productId: can.id, quantity: 1, optionIds: [] }] })
+    const order = async (id: string) => (await root`select status from public.orders where id = ${id}`)[0].status
+    expect(await order(only.id)).toBe('ready')
+    expect((await p.item()).stock).toBe(9)
+
+    const mixed = await p.sale(1, { cents: 4600, items: [{ productId: p.product, quantity: 1, optionIds: [] }, { productId: can.id, quantity: 1, optionIds: [] }] })
+    expect(await order(mixed.id)).toBe('preparing')
+    expect((await root`select progress from public.order_items where order_id = ${mixed.id} order by product_name`).map((i) => i.progress)).toEqual(['preparing', 'ready'])
+    const step = (from: string, forward: boolean) => act(p.owner, { kind: 'step', id: mixed.id, station: 'kitchen', from, forward })
+    expect(await step('preparing', false)).toBe('ok')
+    expect(await order(mixed.id)).toBe('pending')
+    expect(await step('pending', true)).toBe('ok')
+    expect(await step('preparing', true)).toBe('ok')
+    expect(await order(mixed.id)).toBe('ready')
+  })
+
   it('contagem errada não trava a venda: o saldo fica negativo e avisa', async () => {
     const p = await place()
     await p.change({ intent: 'count', id: p.fish.id, amount: '0,1' })

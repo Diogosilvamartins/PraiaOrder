@@ -9,7 +9,7 @@ import type { CostLine, Ingredient } from './pricing'
 
 export type Product = {
   id: string; category_id: string; name: string; description: string; price_cents: number
-  station: 'kitchen' | 'bar'; available: boolean; asks_doneness: boolean
+  station: 'kitchen' | 'bar'; available: boolean; asks_doneness: boolean; needs_prep: boolean
   image: string | null; cmv: number | null; costs: CostLine[]
   options: { id: string; name: string; price_cents: number }[]
 }
