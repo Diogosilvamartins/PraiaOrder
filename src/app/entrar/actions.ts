@@ -5,6 +5,8 @@ import { safeNext } from '@/auth/redirect'
 import { auth } from '@/auth/server'
 import { signInWithUsername } from '@/auth/sign-in'
 import { attemptLogin } from '@/features/auth/login'
+import { sessionUser } from '@/auth/session-check'
+import { unsubscribe } from '@/features/push/push'
 
 export async function login(form: FormData) {
   const next = safeNext(String(form.get('next') ?? ''))
@@ -18,6 +20,10 @@ export async function login(form: FormData) {
 }
 
 export async function logout() {
-  await auth().api.signOut({ headers: await headers() })
+  const current = await headers()
+  const user = await sessionUser(current, { touch: false })
+  // Quem sai para de receber aviso no celular.
+  if (user) await unsubscribe(user.id, null)
+  await auth().api.signOut({ headers: current })
   redirect('/entrar')
 }

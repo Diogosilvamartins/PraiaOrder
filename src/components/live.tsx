@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation'
 import { useRef } from 'react'
 import type { Feed } from '@/features/service/staff'
 import { usePoll } from './poll'
+import { PushToggle } from './push-toggle'
 import { Notice } from './ui'
 import { useSound } from './use-sound'
 
@@ -27,6 +28,7 @@ export function Live({ establishmentId }: { establishmentId: string }) {
       <p className={`text-base font-semibold ${sound ? 'text-good' : 'text-warn'}`}>
         {sound ? 'Som ligado. Deixe esta tela aberta para ouvir os avisos.' : 'Toque em qualquer lugar para ligar o som dos avisos.'}
       </p>
+      <PushToggle establishmentId={establishmentId} />
     </div>
   )
 }

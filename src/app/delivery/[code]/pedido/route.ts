@@ -1,9 +1,10 @@
 import { cookies } from 'next/headers'
-import { NextResponse, type NextRequest } from 'next/server'
+import { after, NextResponse, type NextRequest } from 'next/server'
 import { env } from '@/env'
-import { newToken } from '@/features/customer/session'
+import { hashToken, newToken } from '@/features/customer/session'
 import { DELIVERY_COOKIE, placeDelivery } from '@/features/delivery/delivery'
 import { isOwnJson } from '@/features/same-origin'
+import { notify } from '@/features/push/push'
 
 /** O primeiro pedido cria a sessão deste aparelho; os próximos renovam o prazo dela. */
 export async function POST(request: NextRequest, { params }: { params: Promise<{ code: string }> }) {
@@ -17,6 +18,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const result = await placeDelivery(code, body, token)
   const response = NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
   if ('id' in result) {
+    after(() => notify({ hash: hashToken(token) }))
     response.cookies.set(DELIVERY_COOKIE, token, {
       httpOnly: true, sameSite: 'lax', secure: env().APP_URL.startsWith('https:'), path: `/delivery/${code}`, maxAge: 24 * 60 * 60,
     })
