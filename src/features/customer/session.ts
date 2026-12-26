@@ -93,6 +93,21 @@ export async function justPaid(): Promise<boolean> {
   return row.paid === true
 }
 
+export type Receipt = {
+  name: string; legalName: string; cnpj: string | null; address: string; whatsapp: string | null
+  spot: string; customer: string | null; at: string; orders: number[]; lines: { name: string; quantity: number; cents: number }[]
+  subtotal: number; service: number; total: number
+  payments: { method: 'cash' | 'pix' | 'card' | 'credit' | 'debit'; cents: number; received: number | null }[]
+}
+
+/** O cupom da conta que este aparelho viu ser paga. */
+export async function customerReceipt(): Promise<Receipt | null> {
+  const hash = await currentHash()
+  if (!hash) return null
+  const [row] = await getDb().execute(sql`select private.session_receipt(${hash}) as receipt`)
+  return row.receipt as Receipt | null
+}
+
 /** Guarda nome e WhatsApp nesta sessão. Sem eles o banco recusa o pedido. */
 export async function identify(input: unknown): Promise<'ok' | 'invalid' | 'session'> {
   const hash = await currentHash()

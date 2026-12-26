@@ -173,6 +173,7 @@ describe('sair da mesa', () => {
     expect(await server(sql`select private.leave_table(${me}) as r`)).toBe('ok')
     expect(await server(sql`select private.customer_view(${me}) as r`)).toBeNull()
     expect(await server(sql`select private.session_paid(${me}) as r`)).toBe(false)
+    expect(await server(sql`select private.session_receipt(${me}) as r`)).toBeNull()
     expect(await server(sql`select private.customer_tab(${friend}) as r`)).toMatchObject({ total: 500 })
     expect(await server(sql`select private.leave_table('nada') as r`)).toBe('ok')
   })

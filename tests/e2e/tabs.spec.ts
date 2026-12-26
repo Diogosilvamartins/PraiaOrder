@@ -40,6 +40,12 @@ test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', as
   await expect(cashier.getByText('Nenhuma comanda aberta')).toBeVisible()
   // Conta paga encerra a sessão da mesa e agradece.
   await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 20_000 })
+  const receipt = customer.getByRole('region', { name: 'Cupom' })
+  await expect(receipt).toContainText('Documento não fiscal')
+  await expect(receipt).toContainText('Pago em Pix')
+  await expect(receipt).toContainText('Pago em Dinheiro')
+  await expect(receipt.getByRole('list', { name: 'Itens' }).getByRole('listitem').first()).toBeVisible()
+  if (process.env.SHOTS) await customer.screenshot({ path: `${process.env.SHOTS}/cupom.png`, fullPage: true })
 
   await signIn(owner, place.user.username)
   await owner.goto(`/e/${place.id}/comandas`)
