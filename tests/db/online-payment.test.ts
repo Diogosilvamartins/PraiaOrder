@@ -88,13 +88,24 @@ describe('pagamento pelo celular', () => {
     await p.check()
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
   })
+  it('minha parte cobra só o que a pessoa pediu e fica no nome dela', async () => {
+    const p = await place()
+    const other = await p.join()
+    expect(await startPix(other, { parts: 0 })).not.toBe('ok')
+    expect(await startPix(p.hash, { parts: 0 })).toBe('ok')
+    expect(p.latest().total_amount).toBe('40.01')
+    mp.pay(p.latest())
+    await p.check()
+    const [payment] = await root`select p.amount_cents, c.token_hash from public.payments p join public.customer_sessions c on c.id = p.payer_id where p.establishment_id = ${p.id}`
+    expect(payment).toMatchObject({ amount_cents: 4001, token_hash: p.hash })
+  })
   it('falha ao gerar não deixa cobrança presa; sem conta ou com entrada ruim nada é cobrado', async () => {
     const p = await place()
     mp.state.failOrders = true
     expect(await startPix(p.hash, { parts: 1 })).toBe('failed')
     mp.state.failOrders = false
     expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
-    expect(await startPix(p.hash, { parts: 0 })).toBe('invalid')
+    expect(await startPix(p.hash, { parts: 4 })).toBe('invalid')
     expect(await startPix(randomUUID(), { parts: 1 })).toBe('session')
     expect(await startPix((await place(false)).hash, { parts: 1 })).toBe('off')
   })

@@ -69,6 +69,15 @@ O dono liga em Configurações, Delivery: taxa, ponto no mapa e distância máxi
 - O mapa usa as imagens gratuitas do OpenStreetMap, sem garantia de serviço. O endereço delas fica só em `src/features/delivery/tiles.ts`.
 - Pedido com pagamento pelo celular só segue para o preparo depois de pago.
 
+## Conta por pessoa e cancelamento
+
+Cada pessoa da mesa vê e paga a sua parte. Sem ninguém mexer, cada um paga o que pediu; a taxa de serviço segue o consumo.
+
+- Dono, gerente, caixa e garçom dividem em Comandas, Dividir por pessoa: tudo por igual ou item por item. Depois do primeiro pagamento a divisão trava.
+- Em dinheiro, a equipe toca na nota recebida e o troco sai pronto. O cliente pode avisar antes com quanto vai pagar.
+- O cliente cancela na hora só o pedido ainda não confirmado e sem pagamento na comanda. Nos outros casos o garçom, o gerente ou o dono autoriza. Delivery que já saiu não cancela.
+- O banco roda com `jit` desligado (na migração): compilar consultas curtas custava mais de meio segundo na conta.
+
 ## Estoque e relatórios
 
 Só dono e gerente. O insumo passa a ser controlado na primeira contagem ou entrada; sem isso, nada baixa e nada avisa. A receita de cada prato fica no Cardápio, no lápis do produto.

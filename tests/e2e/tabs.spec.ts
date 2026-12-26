@@ -35,6 +35,7 @@ test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', as
   await tab.getByRole('button', { name: 'Receber em pix de Mesa 7 (Areia)' }).click()
   await expect(tab).toContainText('Falta R$ 22,00')
   await tab.getByRole('button', { name: 'Receber em dinheiro de Mesa 7 (Areia)' }).click()
+  await tab.getByRole('button', { name: 'R$ 22,00 Sem troco' }).click()
   await expect(cashier.getByText('Nenhuma comanda aberta')).toBeVisible()
   // Conta paga encerra a sessão da mesa e agradece.
   await expect(customer.getByRole('heading', { name: 'Conta paga' })).toBeVisible({ timeout: 20_000 })

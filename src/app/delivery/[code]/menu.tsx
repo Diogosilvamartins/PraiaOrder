@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useCallback, useEffect, useState } from 'react'
 import { addLine, EMPTY, loadCart, removeOne, saveCart, withoutDrinkNotes, type Cart, type Line } from '@/app/mesa/cart'
 import { Offline } from '@/app/mesa/online'
+import { CategoryName } from '@/components/category-name'
 import { Contact } from '@/components/contact'
 import { Icon } from '@/components/icons'
 import { Notice } from '@/components/ui'
@@ -113,10 +114,10 @@ export function Menu({ code, view }: { code: string; view: DeliveryView }) {
             </label>
             {menu.length > 1 && (
               <div role="group" aria-label="Categorias" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-                {[{ id: 'all', name: 'Todos' }, ...menu].map((c) => {
+                {[{ id: 'all', name: 'Todos', emoji: '' }, ...menu].map((c) => {
                   const on = !words && category === c.id
                   return (
-                    <button key={c.id} type="button" aria-pressed={on} onClick={() => { setCategory(c.id); setSearch('') }} className={`min-h-12 shrink-0 rounded-full border px-5 font-semibold whitespace-nowrap ${on ? 'border-brand bg-brand text-white shadow-card' : 'border-line bg-card text-muted'}`}>{c.name}</button>
+                    <button key={c.id} type="button" aria-pressed={on} onClick={() => { setCategory(c.id); setSearch('') }} className={`min-h-12 shrink-0 rounded-full border px-5 font-semibold whitespace-nowrap ${on ? 'border-brand bg-brand text-white shadow-card' : 'border-line bg-card text-muted'}`}><CategoryName category={c} /></button>
                   )
                 })}
               </div>

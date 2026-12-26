@@ -1,4 +1,5 @@
 import type { CustomerTab, CustomerView } from '@/features/customer/session'
+import type { CancelStatus } from '@/features/orders/cancel'
 import type { NextOpening } from '@/features/settings/hours'
 import type { About } from '@/features/profile/about'
 import type { Point, Position } from './geo'
@@ -18,7 +19,7 @@ export type PlaceDeliveryResult = { id: string; number: number }
   | { error: 'off' | 'closed' | 'far' | 'online_off' | 'change' | 'too_many' | 'busy' | 'invalid' | 'unavailable_item' | 'doneness' }
 
 export type Track = {
-  id: string; number: number; status: string; delivery: DeliveryStatus; note: string; customer: string | null; time: string
+  id: string; number: number; status: string; delivery: DeliveryStatus; cancel: CancelStatus | null; note: string; customer: string | null; time: string
   address: string; reference: string; to: Point | null; from: Point | null; courier: Position | null
   leftAt: string | null; doneAt: string | null
   items: (Item & { cents: number })[]

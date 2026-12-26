@@ -8,6 +8,7 @@ import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { openingLabel } from '@/features/settings/hours'
 import { Bill } from './bill'
+import { CancelOrder } from './cancel'
 import { Identify } from './identify'
 import { Ordering } from './ordering'
 import { Waiter } from './waiter'
@@ -49,6 +50,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
                 </p>
                 <p>{order.items.map((item) => `${item.quantity}x ${item.name}`).join(', ')}</p>
                 <p className="font-bold text-price">{formatPrice(order.totalCents)}</p>
+                <CancelOrder orderId={order.id} number={order.number} status={order.status} request={order.cancel} url="/mesa/cancelar" />
               </li>
             ))}
           </ul>

@@ -5,7 +5,7 @@ import { getDb } from '@/db/client'
 import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
 
-const input = z.object({ kind: z.enum(['pix', 'card']), parts: z.number().int().min(1).max(3) })
+const input = z.object({ kind: z.enum(['pix', 'card']), /** 0 é só a parte de quem paga. */ parts: z.number().int().min(0).max(3) })
 
 export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed'
 type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean; url?: string | null }
