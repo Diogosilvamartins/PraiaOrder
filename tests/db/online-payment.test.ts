@@ -185,7 +185,7 @@ describe('pagamento pelo celular', () => {
     mp.state.refuseOrders = false
     log.mockRestore()
     const count = mp.orders.length
-    expect(await startPayment(p.hash, typed(3000))).toEqual({ result: 'changed' })
+    expect(await startPayment(p.hash, typed(5000))).toEqual({ result: 'changed' })
     expect(mp.orders.length).toBe(count)
     expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'ok' })
   })
@@ -213,6 +213,12 @@ describe('pagamento pelo celular', () => {
     expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'waiting' })
     expect(mp.orders.length).toBe(count + 1)
   })
+  it('cobra o valor digitado e não aceita mais do que falta', async () => {
+    const p = await place()
+    expect(await startPix(p.hash, { cents: 5000 })).toBe('changed')
+    expect(await startPix(p.hash, { cents: 1234 })).toBe('ok')
+    expect(p.latest().total_amount).toBe('12.34')
+  })
   it('meio desconhecido é recusado', async () => {
     const p = await place()
     expect(await startPayment(p.hash, { kind: 'boleto', parts: 1 })).toEqual({ result: 'invalid' })
@@ -231,10 +237,10 @@ describe('pagamento pelo celular', () => {
   })
   it('pedir a maquininha aparece para a equipe e some quando recebe', async () => {
     const p = await place()
-    await getDb().execute(sql`select private.request_bill(${p.hash}, ${null}, ${true})`)
+    await getDb().execute(sql`select private.request_bill(${p.hash}, ${null}, ${true}, ${1500})`)
     const person = async () => (await asUser(p.owner, sql`select public.list_tabs(${p.id}) as r`))[0].r as { id: string; people: { id: string; card: boolean }[] }[]
     const [tab] = await person()
-    expect(tab.people[0].card).toBe(true)
+    expect(tab.people[0]).toMatchObject({ card: true, wants: 1500 })
     const [{ r: feed }] = await asUser(p.owner, sql`select public.staff_feed(${p.id}) as r`)
     expect((feed as { alerts: string[] }).alerts.some((a) => a.startsWith('maquininha:'))).toBe(true)
     await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'card', 1000, ${randomUUID()}, ${tab.people[0].id})`)

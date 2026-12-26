@@ -5,13 +5,13 @@ import { getDb } from '@/db/client'
 import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
 
-const parts = z.number().int().min(0).max(3) // 0 é só a parte de quem paga.
+const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
+/** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
+const cents = z.number().int().min(1).max(100_000_000)
 const input = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('pix'), parts }),
+  z.object({ kind: z.literal('pix'), parts, cents: cents.optional() }),
   z.object({
-    kind: z.literal('card'), parts,
-    /** O valor que o formulário mostrou: se a conta mudou, nada é cobrado. */
-    cents: z.number().int().min(1),
+    kind: z.literal('card'), parts, cents,
     token: z.string().min(8).max(200), method: z.string().regex(/^[a-z_]{2,30}$/), type: z.enum(['credit_card', 'debit_card']),
     document: z.object({ type: z.enum(['CPF', 'CNPJ']), number: z.string().regex(/^[0-9A-Z]{11,14}$/) }).optional(),
   }),
@@ -26,14 +26,14 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   const parsed = input.safeParse(body)
   if (!parsed.success) return { result: 'invalid' }
   const data = parsed.data
-  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}) as r`)
+  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}::uuid, ${data.cents ?? null}::integer) as r`)
   const started = row.r as Started
   if (started.error !== undefined) return { result: started.error }
   // Cobrança que já existe: o Pix é o mesmo QR; o cartão está em análise, e cobrar outro seria pagar duas vezes.
   if (started.ready) return { result: data.kind === 'pix' ? 'ok' : 'review' }
   const end = () => getDb().execute(sql`select private.charge_ended(${started.id})`)
   const created = (orderId: string, code: string | null) => getDb().execute(sql`select private.charge_created(${started.id}, ${orderId}, ${code}, ${null})`)
-  if (data.kind === 'card' && data.cents !== started.cents) {
+  if (data.cents !== undefined && data.cents !== started.cents) {
     await end()
     return { result: 'changed' }
   }

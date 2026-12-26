@@ -167,7 +167,7 @@ export function Tracking({ code, order, feed, updated }: { code: string; order: 
 
 function Card({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
   return (
-    <section aria-label={title} className="card space-y-3">
+    <section aria-label={title} className="card relative space-y-3 has-[[data-back]]:pt-16">
       <h2 className="flex items-center gap-2 text-xl font-bold">{icon && <Icon name={icon} />}{title}</h2>
       {children}
     </section>

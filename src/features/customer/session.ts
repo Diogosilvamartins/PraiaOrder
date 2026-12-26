@@ -120,7 +120,7 @@ export async function identify(input: unknown): Promise<'ok' | 'invalid' | 'sess
   return row.result as 'ok' | 'session'
 }
 
-const billInput = z.object({ cashFor: z.number().int().min(0).max(100_000_000).nullable(), card: z.boolean().optional() })
+const billInput = z.object({ cashFor: z.number().int().min(0).max(100_000_000).nullable(), card: z.boolean().optional(), value: z.number().int().min(1).max(100_000_000).optional() })
 
 /** `cashFor` diz que vai pagar em dinheiro, e com quanto; `card`, que quer a maquininha; sem os dois, só pede a conta. */
 export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'bad' | 'off'> {
@@ -128,7 +128,7 @@ export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'b
   if (!hash) return 'session'
   const parsed = billInput.safeParse(input)
   if (!parsed.success) return 'bad'
-  const [row] = await getDb().execute(sql`select private.request_bill(${hash}, ${parsed.data.cashFor}, ${parsed.data.card ?? false}) as result`)
+  const [row] = await getDb().execute(sql`select private.request_bill(${hash}, ${parsed.data.cashFor}, ${parsed.data.card ?? false}, ${parsed.data.value ?? null}::integer) as result`)
   return row.result as 'ok' | 'session' | 'bad'
 }
 

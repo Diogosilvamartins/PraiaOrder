@@ -5,6 +5,8 @@ alter table public.establishments add column customer_pays boolean not null defa
 -- Fora da lista do gerente em limit_manager_settings: só o dono muda.
 grant update (customer_pays) on public.establishments to app_user;
 alter table public.customer_sessions add column wants_card boolean not null default false;
+-- Quanto a pessoa disse que vai pagar em dinheiro ou na maquininha, para o garçom saber.
+alter table public.customer_sessions add column wants_cents integer check (wants_cents between 1 and 100000000);
 -- Chave pública da conta conectada: é ela que o navegador do cliente usa para cifrar o cartão.
 alter table public.payment_accounts add column public_key text check (char_length(public_key) <= 200);
 
@@ -30,7 +32,7 @@ revoke execute on function public.save_payment_account(uuid, text, text, text, t
 grant execute on function public.save_payment_account(uuid, text, text, text, timestamptz, text) to app_user;
 
 drop function private.request_bill(text, integer);
-CREATE OR REPLACE FUNCTION private.request_bill(hash text, cash_for integer DEFAULT NULL::integer, card boolean DEFAULT false)
+CREATE OR REPLACE FUNCTION private.request_bill(hash text, cash_for integer DEFAULT NULL::integer, card boolean DEFAULT false, value integer DEFAULT NULL::integer)
  RETURNS text
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -41,14 +43,15 @@ begin
   select * into v from private.session_of(hash);
   if not found then return 'session'; end if;
   if cash_for is not null and cash_for not between 0 and 100000000 then return 'bad'; end if;
+  if value is not null and value not between 1 and 100000000 then return 'bad'; end if;
   if (cash_for is not null or card) and not (select e.customer_pays from public.establishments e where e.id = v.establishment_id) then return 'off'; end if;
-  update public.customer_sessions set cash_for_cents = cash_for, wants_card = coalesce(card, false) and cash_for is null
+  update public.customer_sessions set cash_for_cents = cash_for, wants_card = coalesce(card, false) and cash_for is null, wants_cents = value
     where id = v.session_id and (cash_for is not null or card);
   update public.tabs set bill_requested_at = coalesce(bill_requested_at, now()) where spot_id = v.spot_id and status = 'open';
   return 'ok';
 end $function$;
-revoke execute on function private.request_bill(text, integer, boolean) from public;
-grant execute on function private.request_bill(text, integer, boolean) to app_server;
+revoke execute on function private.request_bill(text, integer, boolean, integer) from public;
+grant execute on function private.request_bill(text, integer, boolean, integer) to app_server;
 
 CREATE OR REPLACE FUNCTION public.add_payment(target uuid, pay_method text, cents integer, key uuid, payer uuid DEFAULT NULL::uuid, received integer DEFAULT NULL::integer)
  RETURNS text
@@ -67,11 +70,12 @@ begin
   if payer is not null and payer not in (select p.session_id from private.tab_people(target) p) then return 'bad'; end if;
   insert into public.payments (establishment_id, tab_id, method, amount_cents, request_key, created_by, payer_id, received_cents)
   values (t.establishment_id, target, pay_method, cents, key, private.uid(), payer, received);
-  update public.customer_sessions set cash_for_cents = null, wants_card = false where id = payer;
+  update public.customer_sessions set cash_for_cents = null, wants_card = false, wants_cents = null where id = payer;
   return case when private.close_if_paid(target) then 'closed' else 'ok' end;
 end $function$;
 
-CREATE OR REPLACE FUNCTION private.start_charge(hash text, parts integer, pay_kind text, target uuid DEFAULT NULL::uuid)
+drop function private.start_charge(text, integer, text, uuid);
+CREATE OR REPLACE FUNCTION private.start_charge(hash text, parts integer, pay_kind text, target uuid DEFAULT NULL::uuid, amount integer DEFAULT NULL::integer)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -108,7 +112,8 @@ begin
   select coalesce(sum(x.amount_cents), 0) into others from public.online_charges x
     where x.tab_id = t.id and x.status in ('creating', 'pending') and x.session_id is distinct from s.session_id
       and x.created_at > now() - interval '10 minutes';
-  cents := least(case when parts = 0 then coalesce((select p.due from private.tab_people(t.id) p where p.session_id = s.session_id), 0)
+  -- `amount` é o valor que a pessoa digitou; nunca passa do que falta.
+  cents := least(case when amount is not null then amount when parts = 0 then coalesce((select p.due from private.tab_people(t.id) p where p.session_id = s.session_id), 0)
     else ceil((v.total - v.paid)::numeric / greatest(1, least(coalesce(parts, 1), 10)))::integer end, v.total - v.paid - others);
   if cents <= 0 then return jsonb_build_object('error', 'waiting'); end if;
   select * into c from public.online_charges x where x.tab_id = t.id and x.session_id = s.session_id
@@ -121,6 +126,8 @@ begin
   values (t.establishment_id, t.id, s.session_id, cents, pay_kind) returning * into c;
   return jsonb_build_object('id', c.id, 'establishment', c.establishment_id, 'cents', cents, 'ready', false);
 end $function$;
+revoke execute on function private.start_charge(text, integer, text, uuid, integer) from public;
+grant execute on function private.start_charge(text, integer, text, uuid, integer) to app_server;
 
 CREATE OR REPLACE FUNCTION private.customer_tab(hash text)
  RETURNS jsonb
@@ -170,7 +177,8 @@ AS $function$
       'locked', private.split_locked(t.id),
       'people', coalesce((select jsonb_agg(jsonb_build_object('id', p.session_id, 'name', p.name, 'cents', p.cents, 'service', p.service, 'paid', p.paid, 'due', p.due,
             'cashFor', p.cash_for,
-            'card', coalesce((select c.wants_card from public.customer_sessions c where c.id = p.session_id), false)) order by p.name, p.session_id) from private.tab_people(t.id) p), '[]'::jsonb),
+            'card', coalesce((select c.wants_card from public.customer_sessions c where c.id = p.session_id), false),
+            'wants', (select c.wants_cents from public.customer_sessions c where c.id = p.session_id)) order by p.name, p.session_id) from private.tab_people(t.id) p), '[]'::jsonb),
       'payments', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'method', p.method, 'cents', p.amount_cents, 'received', p.received_cents,
             'payer', (select c.customer_name from public.customer_sessions c where c.id = p.payer_id), 'online', p.charge_id is not null,
             'by', (select f.username from public.profiles f where f.user_id = p.created_by)) order by p.created_at)
@@ -212,7 +220,7 @@ begin
       || coalesce((select string_agg(s.item_id::text || s.session_id || coalesce(s.amount_cents, -1), ',' order by s.item_id, s.session_id)
         from public.tabs t join public.orders o on o.tab_id = t.id join public.order_items i on i.order_id = o.id join public.item_shares s on s.item_id = i.id
         where money and t.establishment_id = est and t.status = 'open'), '')
-      || coalesce((select string_agg(c.id::text || coalesce(c.customer_name, '') || coalesce(c.cash_for_cents, -1) || c.wants_card::text, ',' order by c.id)
+      || coalesce((select string_agg(c.id::text || coalesce(c.customer_name, '') || coalesce(c.cash_for_cents, -1) || c.wants_card::text || coalesce(c.wants_cents, -1), ',' order by c.id)
         from public.tabs t join public.customer_sessions c on c.spot_id = t.spot_id and c.expires_at > now()
         where money and t.establishment_id = est and t.status = 'open'), '')),
     'alerts', coalesce((select jsonb_agg(a.key) from (
