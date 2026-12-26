@@ -11,7 +11,7 @@ const expiry = (t: Tokens) => new Date(Date.now() + t.expires_in * 1000).toISOSt
 export async function saveAccount(userId: string, establishmentId: string, t: Tokens) {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select public.save_payment_account(${establishmentId}, ${t.user_id}, ${seal(t.access_token, establishmentId)},
-      ${seal(t.refresh_token, establishmentId)}, ${expiry(t)}::timestamptz) as r`))
+      ${seal(t.refresh_token, establishmentId)}, ${expiry(t)}::timestamptz, ${t.public_key ?? null}) as r`))
   return row.r as 'ok' | 'forbidden'
 }
 
@@ -23,6 +23,12 @@ export async function removeAccount(userId: string, establishmentId: string) {
 
 export async function hasAccount(userId: string, establishmentId: string) {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.has_payment_account(${establishmentId}) as r`))
+  return row.r === true
+}
+
+/** Contas conectadas antes do cartão na tela não têm a chave pública. */
+export async function canTypeCard(userId: string, establishmentId: string) {
+  const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.can_type_card(${establishmentId}) as r`))
   return row.r === true
 }
 

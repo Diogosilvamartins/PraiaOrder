@@ -54,7 +54,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Pagamento pelo celular',
-        text: 'Em Pagamentos, toque em Conectar Mercado Pago e entre na sua conta. O dinheiro dos clientes cai direto nela. Conta paga na mesa mostra ao cliente um cupom não fiscal, com o CNPJ do perfil.',
+        text: 'Em Pagamentos, toque em Conectar Mercado Pago e entre na sua conta. O dinheiro dos clientes cai direto nela. O cliente digita o valor, pode dividir a conta e paga o cartão na própria tela, sem login. Desligue Cliente paga pelo celular para ele só pedir a conta. Conta paga mostra um cupom não fiscal.',
         visual: (
           <Screen title="Pagamento pelo celular" icon="money">
             <Tap at={0.3}>Conectar Mercado Pago</Tap>

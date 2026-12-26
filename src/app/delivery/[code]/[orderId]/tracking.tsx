@@ -83,7 +83,7 @@ export function Tracking({ code, order, feed, updated }: { code: string; order: 
           <Card title={`Falta pagar ${formatPrice(order.due)}`} icon="money">
             {order.status === 'pending' && <p>O preparo começa quando o pagamento cair.</p>}
             {order.online
-              ? <Pay due={order.due} charge={order.charge} url={`/delivery/${code}/${order.id}/pagar`} split={false} help="fale com o estabelecimento" />
+              ? <Pay due={order.due} charge={order.charge} pix publicKey={order.publicKey} url={`/delivery/${code}/${order.id}/pagar`} split={false} help="fale com o estabelecimento" />
               : <Notice message="O pagamento pelo celular está desligado. Fale com o estabelecimento." />}
           </Card>
         )}
@@ -167,7 +167,7 @@ export function Tracking({ code, order, feed, updated }: { code: string; order: 
 
 function Card({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
   return (
-    <section aria-label={title} className="card space-y-3">
+    <section aria-label={title} className="card relative space-y-3 has-[[data-back]]:pt-16">
       <h2 className="flex items-center gap-2 text-xl font-bold">{icon && <Icon name={icon} />}{title}</h2>
       {children}
     </section>

@@ -63,8 +63,11 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
               <p className="text-3xl font-bold">{tab.paid > tab.total ? `Devolver ${formatPrice(tab.paid - tab.total)}` : `Falta ${formatPrice(tab.total - tab.paid)}`}</p>
               {tab.people.filter((p) => p.cashFor !== null).map((p) => (
                 <p key={p.id} className="rounded-control bg-warn-soft p-3 font-semibold text-warn">
-                  {p.name} vai pagar em dinheiro{p.cashFor! > 0 ? `. Leve troco para ${formatPrice(p.cashFor!)}` : ', sem troco'}.
+                  {p.name} vai pagar {p.wants ? `${formatPrice(p.wants)} ` : ''}em dinheiro{p.cashFor! > 0 ? `. Leve troco para ${formatPrice(p.cashFor!)}` : ', sem troco'}.
                 </p>
+              ))}
+              {tab.people.filter((p) => p.card).map((p) => (
+                <p key={p.id} className="rounded-control bg-warn-soft p-3 font-semibold text-warn">{p.name} vai pagar {p.wants ? `${formatPrice(p.wants)} ` : ''}no cartão. Leve a maquininha.</p>
               ))}
               {tab.total > tab.paid
                 ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} />

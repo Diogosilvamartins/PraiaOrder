@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { addStaff, newPlace, openTable, root, sendOrder, signIn } from './helpers'
+import { addStaff, customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
 test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', async ({ browser }) => {
   test.setTimeout(120_000)
@@ -22,10 +22,15 @@ test('o cliente pede a conta, o caixa recebe em duas partes e o dono reabre', as
   await customer.getByRole('button', { name: 'Adicionar Isca' }).click()
   await sendOrder(customer)
   await customer.getByRole('button', { name: 'Fechar conta R$ 44,00' }).click({ timeout: 20_000 })
+  // Com o pagamento pelo cliente desligado, ele só pede a conta.
+  await root`update public.establishments set customer_pays = false where id = ${place.id}`
+  await customer.reload()
+  await customerTab(customer, 'Conta')
   const bill = customer.getByRole('region', { name: 'Sua conta' })
   await expect(bill).toContainText('R$ 44,00', { timeout: 20_000 })
   await bill.getByRole('button', { name: 'Pedir a conta' }).click()
   await expect(bill.getByRole('button', { name: 'Conta pedida' })).toBeDisabled()
+  await expect(bill.getByRole('button', { name: 'Dinheiro', exact: true })).toHaveCount(0)
 
   await signIn(cashier, (await addStaff(place.id, 'cashier')).username)
   await cashier.goto('/')

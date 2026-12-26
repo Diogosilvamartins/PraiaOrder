@@ -6,20 +6,20 @@ import { SubNav } from '@/components/sub-nav'
 import { Button, Field, LinkButton, Notice, TextArea } from '@/components/ui'
 import { can, sees } from '@/auth/permissions'
 import { MESSAGES } from '@/features/messages'
-import { hasAccount } from '@/features/online-payment/account'
+import { canTypeCard, hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { profile } from '@/features/profile/profile'
 import { PALETTES, type PaletteName } from '@/features/palette'
 import { openingHours } from '@/features/settings/update'
 import { MenuLink } from '../menu-link'
 import { pageContext } from '../page-context'
-import { disconnect, saveAreas, saveDelivery, saveOperation, savePalette, saveProfile } from './actions'
+import { disconnect, saveAreas, saveCustomerPays, saveDelivery, saveOperation, savePalette, saveProfile } from './actions'
 import { Areas } from './areas'
 import { DeliveryOptions } from './delivery'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
-import { AcceptingOrders, AutoApprove, CallsToWaiter, PrepTime, ServiceFee } from './options'
+import { AcceptingOrders, AutoApprove, CallsToWaiter, CustomerPays, PrepTime, ServiceFee } from './options'
 
 const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos', acessos: 'Acessos', aparencia: 'Cores' }
 type Tab = keyof typeof TABS
@@ -135,6 +135,11 @@ export default async function Settings({ params, searchParams }: {
 
       {tab === 'pagamentos' && data && (
         <>
+          <DirtyForm action={saveCustomerPays} className="card space-y-4">
+            {hidden}
+            <CustomerPays on={place.customer_pays} />
+            <Button>Salvar</Button>
+          </DirtyForm>
           <DirtyForm action={saveProfile} className="card space-y-4">
             {hidden}
             <Field label="Chave Pix" name="pixKey" maxLength={120} autoComplete="off" autoCapitalize="none" defaultValue={data.pix_key} />
@@ -147,6 +152,7 @@ export default async function Settings({ params, searchParams }: {
               {await hasAccount(user.id, place.id) ? (
                 <>
                   <p>Mercado Pago conectado. O dinheiro cai direto na sua conta, e a comanda fecha sozinha quando estiver paga.</p>
+                  {!await canTypeCard(user.id, place.id) && <Notice message="Para o cliente digitar o cartão na tela, toque em Desconectar e conecte a conta de novo." />}
                   <form action={disconnect}>
                     {hidden}
                     <ConfirmButton variant="danger" confirm="Desconectar o Mercado Pago? Os clientes deixam de pagar pelo celular.">Desconectar</ConfirmButton>
@@ -154,7 +160,7 @@ export default async function Settings({ params, searchParams }: {
                 </>
               ) : (
                 <>
-                  <p>Conecte a sua conta do Mercado Pago para o cliente pagar com Pix ou cartão sem chamar o garçom. O dinheiro cai direto na sua conta.</p>
+                  <p>Conecte a sua conta do Mercado Pago para o cliente pagar com Pix ou cartão pela tela, sem chamar o garçom. O dinheiro cai direto na sua conta.</p>
                   <LinkButton href={`/mercado-pago/conectar?e=${place.id}`}>Conectar Mercado Pago</LinkButton>
                 </>
               )}

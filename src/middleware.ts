@@ -9,7 +9,8 @@ const isPublic = (path: string) => path === '/entrar' || path === '/mesa' || pat
 /** Aplica a CSP e manda quem não tem cookie para o login. A sessão é conferida por `requireUser()`. */
 export function middleware(request: NextRequest) {
   const nonce = btoa(crypto.randomUUID())
-  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development')
+  const path = request.nextUrl.pathname
+  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development', path === '/mesa' || path.startsWith('/delivery/'))
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)
   headers.set('Content-Security-Policy', csp)

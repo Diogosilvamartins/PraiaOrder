@@ -14,6 +14,7 @@ export type Establishment = {
   role: MemberRole | null
   /** Áreas do menu que o dono escondeu de cada função. */ hidden_areas: HiddenAreas
   palette: PaletteName
+  /** O cliente paga pela própria tela. */ customer_pays: boolean
 }
 
 export async function myEstablishments(userId: string) {
@@ -34,7 +35,7 @@ export async function memberContext(userId: string, establishmentId: string): Pr
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select e.id, e.name, e.status, e.auto_approve_enabled, e.auto_approve_minutes, e.service_percent,
       e.hours_enabled, e.accepting_orders, e.prep_minutes, e.queue_code, e.slug, e.calls_to_waiter,
-      e.delivery_enabled, e.delivery_fee_cents, e.delivery_radius_m, e.lat, e.lng, e.hidden_areas, e.palette, private.role_in(e.id) as role
+      e.delivery_enabled, e.delivery_fee_cents, e.delivery_radius_m, e.lat, e.lng, e.hidden_areas, e.palette, e.customer_pays, private.role_in(e.id) as role
     from public.establishments e
     join public.memberships m on m.establishment_id = e.id and m.user_id = ${userId}
     where e.id = ${establishmentId}`))

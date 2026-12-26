@@ -13,7 +13,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const hash = await deliveryHash()
   const known = hash && isCode(code) && z.uuid().safeParse(orderId).success
   return NextResponse.json(
-    known ? await startPayment(hash, body, { id: orderId, page: `/delivery/${code}/${orderId}` }) : { result: 'session' },
+    known ? await startPayment(hash, body, { id: orderId }) : { result: 'session' },
     { headers: { 'Cache-Control': 'no-store' } },
   )
 }

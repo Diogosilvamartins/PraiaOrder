@@ -24,7 +24,7 @@ export type Track = {
   leftAt: string | null; doneAt: string | null
   items: (Item & { cents: number })[]
   feeCents: number; totalCents: number; pay: DeliveryPay; changeFor: number | null
-  due: number; paid: number; online: boolean; charge: CustomerTab['charge']; about: About
+  due: number; paid: number; online: boolean; publicKey: string | null; charge: CustomerTab['charge']; about: About
 }
 export type TrackFeed = { rev: string; courier: Position | null }
 

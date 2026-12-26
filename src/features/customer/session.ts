@@ -74,7 +74,9 @@ export type CustomerTab = { billRequested: boolean; subtotal: number; service: n
   /** Quantas pessoas têm item na conta, e a parte desta. `cashFor` 0 é dinheiro sem troco. */
   people: number; cashFor: number | null; mine: { subtotal: number; service: number; paid: number; due: number } | null
   items: { name: string; quantity: number; cents: number; whole: number }[]
-  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card'; url: string })) | null }
+  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card' })) | null
+  /** Desligado pelo dono, o cliente só pede a conta. Sem `publicKey` não há como digitar o cartão. */
+  selfPay: boolean; publicKey: string | null; wantsCard: boolean }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()
@@ -118,15 +120,15 @@ export async function identify(input: unknown): Promise<'ok' | 'invalid' | 'sess
   return row.result as 'ok' | 'session'
 }
 
-const billInput = z.object({ cashFor: z.number().int().min(0).max(100_000_000).nullable() })
+const billInput = z.object({ cashFor: z.number().int().min(0).max(100_000_000).nullable(), card: z.boolean().optional(), value: z.number().int().min(1).max(100_000_000).optional() })
 
-/** `cashFor` diz que vai pagar em dinheiro, e com quanto; nulo só pede a conta. */
-export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'bad'> {
+/** `cashFor` diz que vai pagar em dinheiro, e com quanto; `card`, que quer a maquininha; sem os dois, só pede a conta. */
+export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'bad' | 'off'> {
   const hash = await currentHash()
   if (!hash) return 'session'
   const parsed = billInput.safeParse(input)
   if (!parsed.success) return 'bad'
-  const [row] = await getDb().execute(sql`select private.request_bill(${hash}, ${parsed.data.cashFor}) as result`)
+  const [row] = await getDb().execute(sql`select private.request_bill(${hash}, ${parsed.data.cashFor}, ${parsed.data.card ?? false}, ${parsed.data.value ?? null}::integer) as result`)
   return row.result as 'ok' | 'session' | 'bad'
 }
 

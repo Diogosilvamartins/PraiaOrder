@@ -21,4 +21,8 @@ describe('cabeçalhos de segurança', () => {
     expect(csp).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic'")
     expect(csp).not.toContain('unsafe-eval')
   })
+  it('só as telas em que o cliente paga abrem para o formulário de cartão do Mercado Pago', () => {
+    expect(buildCsp('abc', false)).not.toContain('mercadopago')
+    expect(buildCsp('abc', false, true)).toContain("frame-src 'self' https://*.mercadopago.com")
+  })
 })

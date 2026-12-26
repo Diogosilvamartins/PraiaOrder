@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/auth/session'
 import { removeAccount } from '@/features/online-payment/account'
 import { saveImage, updateProfile } from '@/features/profile/profile'
-import { updateAreas, updateDelivery, updatePalette, updateSettings } from '@/features/settings/update'
+import { updateAreas, updateCustomerPays, updateDelivery, updatePalette, updateSettings } from '@/features/settings/update'
 import { WEEKDAYS } from '@/features/settings/hours'
 import { formAction } from '../page-context'
 
@@ -39,6 +39,10 @@ export async function savePalette(form: FormData) {
 
 export async function saveAreas(form: FormData) {
   await formAction(form, 'configuracoes?aba=acessos', (userId, input) => updateAreas(userId, input.establishmentId, new Set(Object.keys(input))))
+}
+
+export async function saveCustomerPays(form: FormData) {
+  await formAction(form, 'configuracoes?aba=pagamentos', (userId, input) => updateCustomerPays(userId, input.establishmentId, input.customerPays === 'on'))
 }
 
 export async function disconnect(form: FormData) {

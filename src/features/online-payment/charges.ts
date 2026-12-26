@@ -5,34 +5,71 @@ import { getDb } from '@/db/client'
 import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
 
-const input = z.object({ kind: z.enum(['pix', 'card']), /** 0 é só a parte de quem paga. */ parts: z.number().int().min(0).max(3) })
+const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
+/** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
+const cents = z.number().int().min(1).max(100_000_000)
+const input = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('pix'), parts, cents: cents.optional() }),
+  z.object({
+    kind: z.literal('card'), parts, cents,
+    token: z.string().min(8).max(200), method: z.string().regex(/^[a-z_]{2,30}$/), type: z.enum(['credit_card', 'debit_card']),
+    document: z.object({ type: z.enum(['CPF', 'CNPJ']), number: z.string().regex(/^[0-9A-Z]{11,14}$/) }).optional(),
+  }),
+])
 
-export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed'
-type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean; url?: string | null }
+export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed' | 'changed' | 'review' | 'unknown'
+type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean }
 
-/** O valor é do banco. `url` é a página do cartão. Com `order`, cobra aquele pedido de delivery; sem, a comanda da mesa. */
-export async function startPayment(hash: string, body: unknown, order?: { id: string; page: string }): Promise<{ result: PayResult; url?: string }> {
+/** O valor é do banco. Com `order`, cobra aquele pedido de delivery; sem, a comanda da mesa. */
+export async function startPayment(hash: string, body: unknown, order?: { id: string }): Promise<{ result: PayResult }> {
   if (!onlineEnabled()) return { result: 'off' }
   const parsed = input.safeParse(body)
   if (!parsed.success) return { result: 'invalid' }
-  const { kind, parts } = parsed.data
-  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${parts}, ${kind}, ${order?.id ?? null}) as r`)
+  const data = parsed.data
+  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}::uuid, ${data.cents ?? null}::integer) as r`)
   const started = row.r as Started
   if (started.error !== undefined) return { result: started.error }
-  if (started.ready) return { result: 'ok', url: started.url ?? undefined }
+  // Cobrança que já existe: o Pix é o mesmo QR; o cartão está em análise, e cobrar outro seria pagar duas vezes.
+  if (started.ready) return { result: data.kind === 'pix' ? 'ok' : 'review' }
+  const end = () => getDb().execute(sql`select private.charge_ended(${started.id})`)
+  const created = (orderId: string, code: string | null) => getDb().execute(sql`select private.charge_created(${started.id}, ${orderId}, ${code}, ${null})`)
+  if (data.cents !== undefined && data.cents !== started.cents) {
+    await end()
+    return { result: 'changed' }
+  }
+  let sent = false
   try {
     const token = await accessToken(started.establishment)
     if (!token) throw new Error('conta desconectada')
     const charge = { id: started.id, cents: started.cents }
-    const made = kind === 'pix' ? { url: null, ...await createPixOrder(token, charge) }
-      : { code: null, ...await createCardOrder(token, charge, order?.page ?? '/mesa') }
-    await getDb().execute(sql`select private.charge_created(${started.id}, ${made.orderId}, ${made.code}, ${made.url})`)
-    return { result: 'ok', url: made.url ?? undefined }
+    if (data.kind === 'pix') {
+      const made = await createPixOrder(token, charge)
+      await created(made.orderId, made.code)
+      return { result: 'ok' }
+    }
+    sent = true
+    // Sem resposta, o mesmo pedido vai de novo: a chave de idempotência impede a segunda cobrança.
+    const send = () => createCardOrder(token, charge, data)
+    const made = await send().catch((error) => {
+      if (error instanceof MercadoPagoError && error.refused) throw error
+      return send()
+    })
+    if (made.state === 'refused') {
+      await end()
+      return { result: 'refused' }
+    }
+    await created(made.orderId, null)
+    if (made.state === 'review') return { result: 'review' }
+    await getDb().execute(sql`select private.charge_paid(${started.id})`)
+    return { result: 'ok' }
   } catch (error) {
-    // Nada foi mostrado ao cliente: essa cobrança não tem como ser paga.
-    await getDb().execute(sql`select private.charge_ended(${started.id})`)
-    console.error('Cobrança não gerada', kind, started.establishment, error instanceof Error ? error.message : '')
-    return { result: error instanceof MercadoPagoError && error.refused ? 'refused' : 'failed' }
+    const refused = error instanceof MercadoPagoError && error.refused
+    console.error('Cobrança não gerada', data.kind, started.establishment, started.id, error instanceof Error ? error.message : '')
+    // Cartão enviado e sem resposta pode ter sido cobrado: a cobrança fica aberta e trava outra tentativa.
+    if (sent && !refused) return { result: 'unknown' }
+    // Nada foi mostrado nem cobrado: essa cobrança não tem como ser paga.
+    await end()
+    return { result: refused ? 'refused' : 'failed' }
   }
 }
 

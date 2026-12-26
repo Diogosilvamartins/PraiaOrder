@@ -47,6 +47,8 @@ export function authorizationUrl(state: string, challenge: string): string {
 
 const tokens = z.object({
   access_token: z.string().min(1), refresh_token: z.string().min(1), user_id: z.coerce.string(), expires_in: z.number().positive(),
+  /** A chave que o navegador do cliente usa para cifrar o cartão. Não é segredo. */
+  public_key: z.string().min(1).max(200).optional(),
 })
 export type Tokens = z.infer<typeof tokens>
 
@@ -82,29 +84,25 @@ export async function createPixOrder(accessToken: string, charge: { id: string; 
   return { orderId: order.id, code: order.transactions.payments[0].payment_method.qr_code }
 }
 
-// A página para onde o cliente vai precisa ser do Mercado Pago, venha o que vier na resposta.
-const checkout = z.object({
-  id: z.string().min(1),
-  checkout_url: z.url().refine((v) => { const u = new URL(v); return u.protocol === 'https:' && /(^|\.)mercadopago\.com(\.br)?$/.test(u.hostname) }),
-})
+/** O cartão já cifrado pelo formulário do Mercado Pago na tela do cliente: o número nunca passa por aqui. */
+export type CardData = { token: string; method: string; type: 'credit_card' | 'debit_card'; document?: { type: string; number: string } }
 
-/** Cartão na página do próprio Mercado Pago: nenhum dado de cartão passa por aqui. À vista, sem boleto nem Pix. `page` é para onde a pessoa volta. */
-export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }, page: string) {
-  const back = new URL(page, env().APP_URL).href
-  const order = checkout.parse(await call('/v1/orders', {
+const charged = z.object({ id: z.string().min(1), status: z.string(), status_detail: z.string().optional() })
+
+/** À vista. `paid` e `review` têm pedido no Mercado Pago; `refused` não cobrou nada. */
+export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }, card: CardData) {
+  const order = charged.parse(await call('/v1/orders', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
     body: JSON.stringify({
-      type: 'online', processing_mode: 'manual', capture_mode: 'automatic_async', expiration_time: 'PT30M',
-      external_reference: charge.id, total_amount: amount(charge.cents), payer: payer(charge.id),
-      items: [{ title: 'Conta', quantity: 1, unit_price: amount(charge.cents) }],
-      config: {
-        online: { success_url: back, failure_url: back, pending_url: back, auto_return: 'approved' },
-        payment_method: { max_installments: 1, not_allowed_types: ['ticket', 'bank_transfer'] },
-      },
+      type: 'online', processing_mode: 'automatic', external_reference: charge.id, total_amount: amount(charge.cents),
+      payer: { ...payer(charge.id), ...(card.document && { identification: card.document }) },
+      transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: card.method, type: card.type, token: card.token, installments: 1 } }] },
     }),
-  }))
-  return { orderId: order.id, url: order.checkout_url }
+  }, 12_000))
+  const state = order.status === 'processed' && order.status_detail === 'accredited' ? 'paid' as const
+    : ['failed', 'canceled', 'action_required'].includes(order.status) ? 'refused' as const : 'review' as const
+  return { orderId: order.id, state }
 }
 
 const status = z.object({
