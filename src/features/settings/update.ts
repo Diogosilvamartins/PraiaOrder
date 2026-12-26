@@ -13,6 +13,7 @@ const schema = z.object({
   minutes: z.coerce.number().int().min(1).max(60),
   servicePercent: z.coerce.number().int().min(0).max(100).optional(),
   acceptingOrders: z.boolean(),
+  callsToWaiter: z.boolean(),
   prepMinutes: z.coerce.number().int().min(0).max(600),
   hoursEnabled: z.boolean(),
   hours: z.array(z.object({ weekday: z.number().int().min(0).max(6), opens: time, closes: time })).max(7),
@@ -30,7 +31,7 @@ export async function updateSettings(actorId: string, input: SettingsInput) {
       update public.establishments set auto_approve_enabled = ${v.enabled}, auto_approve_minutes = ${v.minutes},
         service_percent = coalesce(${v.servicePercent ?? null}::integer, service_percent),
         accepting_orders = ${v.acceptingOrders}, prep_minutes = ${v.prepMinutes},
-        hours_enabled = ${v.hoursEnabled}
+        hours_enabled = ${v.hoursEnabled}, calls_to_waiter = ${v.callsToWaiter}
       where id = ${v.establishmentId}`)
     if (result.count !== 1) return 'forbidden' as const
     // Desligado, os horários de antes continuam guardados.

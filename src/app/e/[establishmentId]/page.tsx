@@ -15,7 +15,7 @@ import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { Reports, type ReportQuery } from '@/features/reports/reports'
 import { lowStock, type LowItem } from '@/features/stock/manage'
 import { memberContext } from '@/features/team/queries'
-import { MenuLink } from './menu-link'
+import { MenuLink, StoreLink } from './menu-link'
 
 /** Aviso no Início quando um insumo chega ao mínimo. */
 function LowStock({ items, href }: { items: LowItem[]; href: string }) {
@@ -92,7 +92,12 @@ export default async function Establishment({ params, searchParams }: { params: 
             ))}
           </ul>
           <Recent orders={recent} href={`/e/${place.id}/pedidos`} />
-          {can(place.role, 'menu.manage') && <MenuLink code={place.queue_code} delivery={place.delivery_enabled} />}
+          {can(place.role, 'menu.manage') && (
+            <div className="grid gap-5 lg:grid-cols-2">
+              <MenuLink code={place.queue_code} delivery={place.delivery_enabled} />
+              <StoreLink slug={place.slug} />
+            </div>
+          )}
           {can(place.role, 'reports.view') && <Reports userId={user.id} establishmentId={place.id} query={await searchParams} />}
         </>
       )}

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withUser } from '@/db/with-user'
 
 export type Feed = { rev: string; alerts: string[] }
-export type WaiterCall = { id: string; spot_name: string; time: string }
+export type WaiterCall = { id: string; spot_name: string; time: string; waiter: string | null }
 
 const one = async <T>(userId: string, query: SQL) =>
   withUser(userId, async (tx) => (await tx.execute(query))[0].r as T)
@@ -15,11 +15,9 @@ export async function staffFeed(userId: string, establishmentId: string): Promis
   return one<Feed | null>(userId, sql`select public.staff_feed(${establishmentId}) as r`)
 }
 
+/** Para o garçom, só os chamados que tocam para ele. */
 export async function openCalls(userId: string, establishmentId: string): Promise<WaiterCall[]> {
-  return withUser(userId, async (tx) => Array.from(await tx.execute(sql`
-    select id, spot_name, to_char(created_at at time zone 'America/Bahia', 'HH24:MI') as time
-    from public.waiter_calls where establishment_id = ${establishmentId} and resolved_at is null
-    order by created_at`)) as unknown as WaiterCall[])
+  return one<WaiterCall[]>(userId, sql`select public.open_calls(${establishmentId}) as r`)
 }
 
 const input = z.discriminatedUnion('kind', [
@@ -30,6 +28,7 @@ const input = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('step'), id: z.uuid(), station: z.enum(['kitchen', 'bar']), from: z.enum(['pending', 'preparing', 'ready', 'delivered']), forward: z.boolean() }),
   z.object({ kind: z.enum(['close', 'void', 'reopen']), id: z.uuid() }),
   z.object({ kind: z.literal('hold'), id: z.uuid(), seen: z.enum(['free', 'occupied', 'reserved', 'paid']), next: z.enum(['free', 'occupied', 'reserved']) }),
+  z.object({ kind: z.literal('table-waiter'), id: z.uuid(), waiter: z.uuid().nullable() }),
   z.object({ kind: z.literal('queue'), id: z.uuid(), step: z.enum(['call', 'seat', 'cancel']), spotId: z.uuid().optional() }),
   z.object({ kind: z.literal('service'), id: z.uuid(), waived: z.boolean() }),
   z.object({
@@ -58,6 +57,7 @@ function call(a: z.infer<typeof input>): SQL {
     case 'split-item': return sql`select public.split_item(${a.id}, ${JSON.stringify(a.shares)}::jsonb) as r`
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
     case 'hold': return sql`select public.hold_spot(${a.id}, ${a.seen}, ${a.next}) as r`
+    case 'table-waiter': return sql`select public.set_spot_waiter(${a.id}, ${a.waiter}) as r`
     case 'queue': return sql`select public.waitlist_step(${a.id}, ${a.step}, ${a.spotId ?? null}) as r`
     case 'deliver': return sql`select public.delivery_step(${a.id}, ${a.step}, ${a.courier ?? null}, ${a.method ?? null}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}, ${a.payer ?? null}, ${a.received ?? null}) as r`

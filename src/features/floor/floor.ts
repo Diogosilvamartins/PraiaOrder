@@ -9,6 +9,11 @@ export async function floorMap(userId: string, establishmentId: string): Promise
   return withUser(userId, async (tx) => (await tx.execute(sql`select public.floor_map(${establishmentId}) as r`))[0].r as FloorSector[])
 }
 
+/** Quem pode cuidar de uma mesa. Vazio para quem não escolhe. */
+export async function floorWaiters(userId: string, establishmentId: string): Promise<{ id: string; name: string }[]> {
+  return withUser(userId, async (tx) => (await tx.execute(sql`select public.floor_waiters(${establishmentId}) as r`))[0].r as { id: string; name: string }[])
+}
+
 /** Chamados, depois quem espera na ordem de chegada, depois o histórico do dia. */
 export async function waitlist(userId: string, establishmentId: string): Promise<Entry[]> {
   return withUser(userId, async (tx) => (await tx.execute(sql`select public.waitlist(${establishmentId}) as r`))[0].r as Entry[])

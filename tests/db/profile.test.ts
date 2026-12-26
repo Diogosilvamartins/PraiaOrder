@@ -52,7 +52,7 @@ describe('perfil do estabelecimento', () => {
   })
   it('a parte pública não leva documento nem chave Pix', async () => {
     const [{ r }] = await root`select private.about(${est}) as r`
-    expect(Object.keys(r).sort()).toEqual(['address', 'banner', 'description', 'landmark', 'logo', 'name', 'prepMinutes', 'whatsapp'])
+    expect(Object.keys(r).sort()).toEqual(['address', 'banner', 'description', 'events', 'landmark', 'logo', 'name', 'prepMinutes', 'whatsapp'])
   })
 })
 

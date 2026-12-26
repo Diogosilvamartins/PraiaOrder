@@ -14,7 +14,7 @@ const asDataUrl = (blob: Blob) => new Promise<string>((resolve, reject) => {
   reader.readAsDataURL(blob)
 })
 
-export function PhotoField({ saved, photo, onChange }: { saved: string | null; photo: Photo; onChange: (photo: Photo) => void }) {
+export function PhotoField({ label = 'Foto do produto', saved, photo, onChange }: { label?: string; saved: string | null; photo: Photo; onChange: (photo: Photo) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState('')
   const shown = photo.state === 'new' ? photo.preview : photo.state === 'keep' && saved ? `/imagem/${saved}` : null
@@ -31,11 +31,11 @@ export function PhotoField({ saved, photo, onChange }: { saved: string | null; p
 
   return (
     <div className="space-y-2">
-      <p className="font-semibold">Foto do produto</p>
+      <p className="font-semibold">{label}</p>
       <div className="flex flex-wrap items-center gap-3">
         <span className="flex h-24 w-32 shrink-0 items-center justify-center overflow-hidden rounded-control border border-line bg-white">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {shown ? <img src={shown} alt="Foto do produto" className="size-full object-cover" /> : <Icon name="image" className="size-8 text-field" />}
+          {shown ? <img src={shown} alt={label} className="size-full object-cover" /> : <Icon name="image" className="size-8 text-field" />}
         </span>
         <input
           ref={input} type="file" accept="image/*" className="sr-only" tabIndex={-1} aria-label="Arquivo da foto"

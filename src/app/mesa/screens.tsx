@@ -4,6 +4,7 @@ import { Icon } from '@/components/icons'
 import { Notice } from '@/components/ui'
 import type { CustomerView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
+import { Leave } from './leave'
 import { Ordering } from './ordering'
 
 type Screen = 'menu' | 'orders' | 'bill'
@@ -47,9 +48,10 @@ export function Screens({ title, spot, top, about, identify, view, closed, due, 
     <>
       <header className="sticky top-0 z-30 bg-brand-deep text-white shadow-raised">
         <div className="mx-auto max-w-5xl space-y-2 px-4 py-3">
-          <div className="flex items-baseline justify-between gap-3">
-            <h1 className="truncate font-display text-2xl font-bold">{title}</h1>
+          <div className="flex items-center gap-3">
+            <h1 className="min-w-0 flex-1 truncate font-display text-2xl font-bold">{title}</h1>
             <p className="shrink-0 font-semibold text-brand-soft">{spot}</p>
+            <Leave spotId={view.spotId} due={due} />
           </div>
           <nav aria-label="Telas" className="grid grid-cols-3 gap-1">
             {tab('menu', 'menu', 'Cardápio')}{tab('orders', 'orders', 'Pedidos')}{tab('bill', 'tabs', 'Conta')}

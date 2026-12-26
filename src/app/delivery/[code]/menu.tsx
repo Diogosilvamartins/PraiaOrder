@@ -7,6 +7,7 @@ import { addLine, EMPTY, loadCart, removeOne, saveCart, withoutDrinkNotes, type 
 import { Offline } from '@/app/mesa/online'
 import { AboutCard } from '@/components/about-card'
 import { Contact } from '@/components/contact'
+import { EventsStrip } from '@/components/events-strip'
 import { Icon } from '@/components/icons'
 import { Notice } from '@/components/ui'
 import { STAGES, stageOf, type DeliveryView } from '@/features/delivery/types'
@@ -79,6 +80,7 @@ export function Menu({ code, view }: { code: string; view: DeliveryView }) {
           : !view.open && <Notice message={`Fechado para pedidos agora.${view.opens ? ` Abre ${openingLabel(view.opens)}.` : ''}`} />}
 
         <AboutCard about={about} />
+        <EventsStrip events={about.events} />
         {view.enabled && (
           <p className="flex flex-wrap gap-x-5 gap-y-1 font-semibold">
             <span className="flex items-center gap-2"><Icon name="delivery" className="size-5" />{view.feeCents ? `Entrega ${formatPrice(view.feeCents)}` : 'Entrega grátis'}</span>

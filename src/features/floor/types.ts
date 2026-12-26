@@ -6,6 +6,8 @@ export type FloorSpot = {
   /** O que está gravado na mesa, sem contar a comanda. Vai de volta em `seen` para um toque atrasado não valer. */
   hold: 'free' | 'occupied' | 'reserved' | 'paid'
   since: string | null; call: string | null
+  /** Quem cuida da mesa: o primeiro que atendeu, ou quem o gerente escolheu. */
+  waiter: { id: string; name: string } | null
   tab: { due: number; items: { name: string; quantity: number; progress: string }[] } | null
   group: { id: string; name: string; party: number } | null
 }
