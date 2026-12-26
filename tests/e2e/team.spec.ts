@@ -27,7 +27,7 @@ test('o dono cria um login, o funcionário entra e não abre Usuários', async (
   await expect(other).toHaveURL(/\/entrar/)
 })
 
-test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; Configurações continua fechada', async ({ page }) => {
+test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; em Configurações só Operação e Delivery', async ({ page }) => {
   const place = await newPlace()
   const [manager, waiter] = [await addStaff(place.id, 'manager'), await addStaff(place.id, 'waiter')]
   await signIn(page, manager.username)
@@ -39,7 +39,16 @@ test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; Conf
   await page.getByLabel('Função').selectOption('cashier')
   await page.getByRole('button', { name: 'Trocar função' }).click()
   await expect(page.getByTestId(`member-${waiter.username}`)).toContainText('Caixa')
-  expect((await page.goto(`/e/${place.id}/configuracoes`))!.status()).toBe(404)
+  await page.goto(`/e/${place.id}/configuracoes?aba=pagamentos`)
+  const tabs = page.getByRole('navigation', { name: 'Partes do perfil' })
+  await expect(tabs.getByRole('link')).toHaveText(['Operação', 'Delivery'])
+  await expect(page.getByLabel('Chave Pix')).toHaveCount(0)
+  await page.getByLabel('Prazo em minutos').fill('8')
+  await page.getByRole('button', { name: 'Salvar' }).click()
+  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/config-gerente.png` })
+  await tabs.getByRole('link', { name: 'Delivery' }).click()
+  await expect(page.getByRole('button', { name: 'Salvar' })).toBeVisible()
 })
 
 test('quem é de outro estabelecimento recebe 404', async ({ page }) => {
