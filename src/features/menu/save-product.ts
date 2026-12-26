@@ -18,6 +18,8 @@ const schema = z.object({
   name: z.string().trim().min(1).max(80), description: z.string().trim().max(300),
   price: z.string().transform(parsePrice).pipe(z.number().int()),
   station: z.enum(['kitchen', 'bar']), asksDoneness: z.literal('on').optional().transform(Boolean),
+  /** Só o bar responde; a cozinha sempre prepara. */
+  needsPrep: z.enum(['yes', 'no']).optional(),
   costs, cmv: z.coerce.number().int().min(1).max(100),
   /** 'keep' não mexe na foto; 'remove' tira; 'new' troca pela que veio em `image`. */
   photo: z.enum(['keep', 'remove', 'new']),
@@ -30,14 +32,15 @@ export async function saveProduct(userId: string, input: Record<string, string>,
   const v = parsed.data
   if (v.photo === 'new' && !(image && isImage(image))) return 'bad'
   const est = v.establishmentId
+  const needsPrep = v.station !== 'bar' || v.needsPrep !== 'no'
 
   return writeResult(() => withUser(userId, async (tx) => {
     const [row] = v.id
       ? await tx.execute(sql`update public.products set category_id = ${v.categoryId}, name = ${v.name}, description = ${v.description},
-          price_cents = ${v.price}, station = ${v.station}, asks_doneness = ${v.asksDoneness}
+          price_cents = ${v.price}, station = ${v.station}, asks_doneness = ${v.asksDoneness}, needs_prep = ${needsPrep}
         where id = ${v.id} and establishment_id = ${est} returning id`)
-      : await tx.execute(sql`insert into public.products (establishment_id, category_id, name, description, price_cents, station, asks_doneness)
-        values (${est}, ${v.categoryId}, ${v.name}, ${v.description}, ${v.price}, ${v.station}, ${v.asksDoneness}) returning id`)
+      : await tx.execute(sql`insert into public.products (establishment_id, category_id, name, description, price_cents, station, asks_doneness, needs_prep)
+        values (${est}, ${v.categoryId}, ${v.name}, ${v.description}, ${v.price}, ${v.station}, ${v.asksDoneness}, ${needsPrep}) returning id`)
     if (!row) return 'forbidden'
 
     await tx.execute(sql`delete from public.product_costs where product_id = ${row.id}`)

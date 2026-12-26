@@ -179,3 +179,21 @@ test('o caixa abre, vende, dá troco, imprime, lança na mesa e fecha', async ({
   const [{ n }] = await root`select count(*)::int as n from public.orders where establishment_id = ${place.id}`
   expect(n).toBe(2)
 })
+
+test('item do bar pergunta se precisa de preparo, e não salva sem resposta', async ({ page }) => {
+  const place = await newPlace()
+  await root`insert into public.categories (establishment_id, name, station) values (${place.id}, 'Bebidas', 'bar')`
+  await signIn(page, place.user.username)
+  await page.goto(`/e/${place.id}/cardapio`)
+  await page.getByRole('button', { name: 'Novo item' }).click()
+  const sheet = page.getByRole('dialog')
+  await sheet.getByLabel('Produto', { exact: true }).fill('Refrigerante lata')
+  await sheet.getByLabel('Preço de Venda').fill('6,00')
+  await sheet.getByRole('button', { name: 'Criar produto' }).click()
+  const [{ n }] = await root`select count(*)::int as n from public.products where establishment_id = ${place.id}`
+  expect(n).toBe(0)
+  await sheet.getByText('Já vem pronta').click()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/preparo.png` })
+  await sheet.getByRole('button', { name: 'Criar produto' }).click()
+  await expect.poll(async () => (await root`select needs_prep from public.products where establishment_id = ${place.id}`)[0]?.needs_prep).toBe(false)
+})

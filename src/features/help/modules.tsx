@@ -123,7 +123,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Quem prepara',
-        text: 'Escolha Cozinha ou Bar. Cada um vê só os próprios itens. Em carnes, ligue Perguntar o ponto da carne.',
+        text: 'Escolha Cozinha ou Bar. No Bar, diga se a bebida precisa de preparo: a lata vai direto para o garçom. Em carnes, ligue o ponto da carne.',
         visual: (
           <Stage>
             <Row icon="menu" label="Isca de peixe" at={0.3} /><Then at={0.7} /><Row icon="kitchen" label="Cozinha" at={1} strong />

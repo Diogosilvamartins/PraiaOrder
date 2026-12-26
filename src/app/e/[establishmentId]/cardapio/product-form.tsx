@@ -8,6 +8,7 @@ import { useSave } from '../use-save'
 import { save } from './actions'
 import { AskDoneness } from './ask-doneness'
 import { Costs } from './costs'
+import { NeedsPrep } from './needs-prep'
 import { PhotoField, type Photo } from './photo-field'
 
 /** Um só formulário para criar e editar. Se algo falhar, nada do que foi digitado se perde. */
@@ -20,6 +21,9 @@ export function ProductForm({ establishmentId, categories, ingredients, product,
   const [group, setGroup] = useState(product?.category_id ?? categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id)
   // Até alguém escolher, quem prepara é o da categoria.
   const [picked, setPicked] = useState<string | undefined>(product?.station)
+  const station = picked ?? categories.find((c) => c.id === group)?.station
+  // Produto novo do bar não vem respondido: quem cadastra precisa dizer.
+  const [prep, setPrep] = useState(product ? (product.needs_prep ? 'yes' : 'no') : '')
   const [photo, setPhoto] = useState<Photo>({ state: 'keep' })
   const [lines, setLines] = useState<CostLine[]>(product?.costs ?? [])
   const [cmv, setCmv] = useState(String(product?.cmv ?? DEFAULT_CMV))
@@ -45,10 +49,11 @@ export function ProductForm({ establishmentId, categories, ingredients, product,
         <Field label="Produto" name="name" maxLength={80} required defaultValue={product?.name} />
         <TextArea label="Descrição (opcional)" name="description" maxLength={300} defaultValue={product?.description} />
         <Field label="Preço de Venda" name="price" placeholder="12,50" {...PRICE_INPUT} required value={price} onChange={(e) => setPrice(e.target.value)} />
-        <Select label="Quem prepara" name="station" value={picked ?? categories.find((c) => c.id === group)?.station} onChange={(e) => setPicked(e.target.value)}>
+        <Select label="Quem prepara" name="station" value={station} onChange={(e) => setPicked(e.target.value)}>
           <option value="kitchen">Cozinha</option>
           <option value="bar">Bar</option>
         </Select>
+        {station === 'bar' && <NeedsPrep value={prep} onChange={(next) => { setPrep(next); touch() }} />}
         <AskDoneness on={product?.asks_doneness} />
       </div>
       <Costs
