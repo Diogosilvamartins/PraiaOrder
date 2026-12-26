@@ -16,3 +16,16 @@ export async function MenuLink({ code, delivery }: { code: string; delivery: boo
     </section>
   )
 }
+
+/** A página de apresentação, para a bio do Instagram. */
+export function StoreLink({ slug }: { slug: string }) {
+  const url = new URL(`/loja/${slug}`, env().APP_URL).href
+  return (
+    <section aria-labelledby="store" className="card space-y-4">
+      <h2 id="store" className="text-2xl font-bold">Página do estabelecimento</h2>
+      <p>Capa, descrição, eventos, pratos com foto, horário e endereço numa página só. Coloque na bio do Instagram.</p>
+      <a className="block text-center text-base break-all text-brand underline" href={url} target="_blank" rel="noopener noreferrer">{url}</a>
+      <div className="flex justify-center"><CopyButton text={url}>Copiar endereço</CopyButton></div>
+    </section>
+  )
+}

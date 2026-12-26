@@ -1,11 +1,10 @@
 'use client'
-import { useRouter } from 'next/navigation'
-import { useRef, useState, useTransition, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Button, Field, Select, TextArea } from '@/components/ui'
-import { MESSAGES } from '@/features/messages'
 import { DEFAULT_CMV, type CostLine, type Ingredient } from '@/features/menu/pricing'
 import type { Product } from '@/features/menu/manage'
 import { inputPrice, parsePrice, PRICE_INPUT } from '@/features/money'
+import { useSave } from '../use-save'
 import { save } from './actions'
 import { AskDoneness } from './ask-doneness'
 import { Costs } from './costs'
@@ -16,10 +15,7 @@ export function ProductForm({ establishmentId, categories, ingredients, product,
   establishmentId: string; categories: { id: string; name: string; station: Product['station'] }[]; ingredients: Ingredient[]
   product?: Product; categoryId?: string
 }) {
-  const router = useRouter()
-  const form = useRef<HTMLFormElement>(null)
-  const [saving, startSaving] = useTransition()
-  const [error, setError] = useState('')
+  const { form, saving, error, touch, send } = useSave(save)
   const [price, setPrice] = useState(product ? inputPrice(product.price_cents) : '')
   const [group, setGroup] = useState(product?.category_id ?? categories.find((c) => c.id === categoryId)?.id ?? categories[0]?.id)
   // Até alguém escolher, quem prepara é o da categoria.
@@ -27,27 +23,12 @@ export function ProductForm({ establishmentId, categories, ingredients, product,
   const [photo, setPhoto] = useState<Photo>({ state: 'keep' })
   const [lines, setLines] = useState<CostLine[]>(product?.costs ?? [])
   const [cmv, setCmv] = useState(String(product?.cmv ?? DEFAULT_CMV))
-  /** O que muda por botão também conta como digitado: a gaveta avisa antes de jogar fora. */
-  const touch = () => form.current?.dispatchEvent(new Event('input', { bubbles: true }))
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     if (photo.state === 'new') data.set('image', photo.file)
-    startSaving(async () => {
-      setError('')
-      try {
-        const result = await save(data)
-        if (result !== 'ok') return setError(MESSAGES[result])
-        form.current?.closest('dialog')?.close()
-        const url = new URL(window.location.href)
-        url.searchParams.set('m', 'ok')
-        router.replace(url.pathname + url.search)
-        router.refresh()
-      } catch {
-        setError('Sem resposta. O que você digitou continua aqui; toque em salvar de novo.')
-      }
-    })
+    send(data)
   }
 
   return (

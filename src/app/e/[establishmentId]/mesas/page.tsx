@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { can } from '@/auth/permissions'
 import { PanelPage } from '@/components/panel'
 import { Empty } from '@/components/ui'
-import { floorMap, waitlist } from '@/features/floor/floor'
+import { floorMap, floorWaiters, waitlist } from '@/features/floor/floor'
 import { people } from '@/features/floor/types'
 import { pageContext } from '../page-context'
 import { FloorMap } from './floor-map'
@@ -10,7 +10,7 @@ import { FloorNav } from './floor-nav'
 
 export default async function Floor({ params }: { params: Promise<{ establishmentId: string }> }) {
   const { user, place } = await pageContext(params, 'floor.work')
-  const [sectors, entries] = await Promise.all([floorMap(user.id, place.id), waitlist(user.id, place.id)])
+  const [sectors, entries, waiters] = await Promise.all([floorMap(user.id, place.id), waitlist(user.id, place.id), floorWaiters(user.id, place.id)])
   const waiting = entries.filter((e) => e.status === 'waiting')
   const next = waiting[0]
   return (
@@ -23,7 +23,7 @@ export default async function Floor({ params }: { params: Promise<{ establishmen
         </Link>
       )}
       {sectors.some((s) => s.spots.length > 0)
-        ? <FloorMap establishmentId={place.id} sectors={sectors} waiting={waiting} />
+        ? <FloorMap establishmentId={place.id} sectors={sectors} waiting={waiting} waiters={waiters} me={place.role === 'waiter' ? user.id : null} />
         : (
           <Empty title="Nenhuma mesa ainda">
             {can(place.role, 'spots.manage')

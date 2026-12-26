@@ -62,6 +62,10 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 - Para quem não usa o celular, o garçom abre a mesa em Mesas e toca em Lançar pedido. Ele não recebe, não vende no balcão e não marca como entregue por ali; o banco recusa.
 - O link `/delivery/<código>` com o delivery desligado é só o cardápio digital. O QR dele fica no Início do dono e do gerente.
 
+- O dono ou o gerente cria eventos e promoções em Cardápio, Eventos. O cliente vê no cardápio e na página de apresentação. Com data, o evento some 6 horas depois de começar.
+- `/loja/<nome>` é a página pública de cada estabelecimento. O endereço sai do nome no cadastro e não muda se o nome mudar, porque já pode estar divulgado.
+- Em Configurações, Operação, o dono pode deixar o chamado tocar só para o garçom da mesa: o primeiro que atende, ou quem o gerente escolher em Mesas. Sem resposta em 2 minutos, toca para todos.
+
 Ao publicar, aplique antes a migração nova no banco (`pnpm db:migrate`).
 
 ## Delivery

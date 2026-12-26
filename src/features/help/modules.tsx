@@ -152,6 +152,17 @@ export const HELP_MODULES: HelpModule[] = [
           </Screen>
         ),
       },
+      {
+        title: 'Eventos e promoções',
+        text: 'Em Cardápio, abra Eventos e crie um com foto, dia e hora. Ele aparece no cardápio do cliente e na página do estabelecimento, e some sozinho depois.',
+        visual: (
+          <Screen title="Novo evento" icon="menu">
+            <Row icon="pencil" label="Título" value={<Typing at={0.8}>Samba ao vivo</Typing>} at={0.3} strong />
+            <Row icon="clock" label="Dia e hora" value="sáb, 16:00" at={2.4} />
+            <Tap at={3}>Criar evento</Tap>
+          </Screen>
+        ),
+      },
     ],
   },
   {
@@ -345,11 +356,11 @@ export const HELP_MODULES: HelpModule[] = [
     scenes: [
       {
         title: 'Tudo numa tela',
-        text: 'Cada mesa mostra a situação com cor, ícone e nome. Toque nos filtros para ver só as livres, por exemplo.',
+        text: 'Cada mesa mostra a situação com cor, ícone e nome, e o garçom que cuida dela. Toque nos filtros para ver só as livres, por exemplo.',
         visual: (
           <Screen title="Mesas" icon="spots">
             <Row icon="check" label="Mesa 1" value="Livre" at={0.3} />
-            <Row icon="team" label="Mesa 2" value="Ocupada" at={0.8} strong />
+            <Row icon="team" label="Mesa 2, João" value="Ocupada" at={0.8} strong />
             <Row icon="tabs" label="Mesa 3" value="Conta" at={1.3} />
           </Screen>
         ),
@@ -478,7 +489,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Chamar garçom',
-        text: 'O cliente também pode chamar você. O aviso mostra de onde veio. Depois de ir até lá, toque em Atendido.',
+        text: 'O cliente também pode chamar você. Depois de ir até lá, toque em Atendido. O dono pode deixar o chamado tocar só para o garçom da mesa.',
         visual: (
           <Stage>
             <Phone><Tap at={0.3} soft>Chamar garçom</Tap></Phone>

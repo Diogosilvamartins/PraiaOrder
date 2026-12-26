@@ -57,6 +57,12 @@ export async function callWaiter(on: boolean): Promise<'ok' | 'session'> {
   return row.result as 'ok' | 'session'
 }
 
+/** Encerra só a sessão deste aparelho. A conta e os pedidos continuam na mesa. */
+export async function leaveTable(): Promise<void> {
+  const hash = await currentHash()
+  if (hash) await getDb().execute(sql`select private.leave_table(${hash})`)
+}
+
 export async function customerView(): Promise<CustomerView | null> {
   const hash = await currentHash()
   if (!hash) return null

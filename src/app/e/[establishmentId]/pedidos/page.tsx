@@ -24,7 +24,7 @@ export default async function Orders({ params }: { params: Promise<{ establishme
             {calls.map((call) => (
               <li key={call.id} className="card space-y-3 border-2 border-warn!">
                 <p className="font-display text-xl font-bold">{call.spot_name} está chamando</p>
-                <p className="text-muted">Desde {call.time}</p>
+                <p className="text-muted">Desde {call.time}{call.waiter && `. Garçom da mesa: ${call.waiter}`}</p>
                 {can(place.role, 'orders.decide') && <ActionButton establishmentId={place.id} body={{ kind: 'resolve', id: call.id }}>Atendido</ActionButton>}
               </li>
             ))}

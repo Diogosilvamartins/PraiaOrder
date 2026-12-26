@@ -1,5 +1,6 @@
 import { AboutCard } from '@/components/about-card'
 import { Contact } from '@/components/contact'
+import { EventsStrip } from '@/components/events-strip'
 import { Icon } from '@/components/icons'
 import { Badge, Empty, Notice, Page } from '@/components/ui'
 import { customerFeed, customerTab, customerView, justPaid } from '@/features/customer/session'
@@ -21,6 +22,9 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
   const { qr } = await searchParams
   if (qr === 'ocupado') {
     return <Page title="Muita gente agora"><p>Este local recebeu muitos acessos seguidos. Chame o garçom.</p></Page>
+  }
+  if (qr === 'saiu' && !view) {
+    return <Page title="Você saiu da mesa"><p>Obrigado pela visita. Para voltar, leia o QR da mesa de novo.</p></Page>
   }
   if (!qr && !view && await justPaid()) {
     return <Page title="Conta paga"><p>Obrigado! Para pedir mais alguma coisa, leia o QR de novo.</p></Page>
@@ -46,6 +50,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
       about={(
         <>
           <AboutCard about={view.about} />
+          <EventsStrip events={view.about.events} />
           {view.open && view.about.prepMinutes > 0 && <p className="flex items-center gap-2 font-semibold"><Icon name="clock" className="size-5" />Preparo de uns {view.about.prepMinutes} minutos</p>}
         </>
       )}

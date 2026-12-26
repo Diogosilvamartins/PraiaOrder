@@ -40,6 +40,17 @@ export function AcceptingOrders({ on: saved }: { on: boolean }) {
   )
 }
 
+/** Ligado, o chamado toca só para quem cuida da mesa. Sem resposta, toca para todos. */
+export function CallsToWaiter({ on: saved }: { on: boolean }) {
+  const [on, setOn] = useState(saved)
+  return (
+    <>
+      <Toggle label="Chamado só para o garçom da mesa" name="callsToWaiter" on={on} onChange={setOn} />
+      {on && <p className="text-base text-muted">O primeiro garçom que atende a mesa fica com ela até liberar. Em Mesas dá para trocar. Se ninguém atender em 2 minutos, o chamado toca para todos.</p>}
+    </>
+  )
+}
+
 /** Desligado é 0: o cliente não vê tempo nenhum. */
 export function PrepTime({ minutes }: { minutes: number }) {
   const [on, setOn] = useState(minutes > 0)

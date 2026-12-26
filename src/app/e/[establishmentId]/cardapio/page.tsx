@@ -85,6 +85,7 @@ export default async function Menu({ params, searchParams }: {
           <Categories establishmentId={place.id} categories={categories} />
         </Sheet>
         <div><LinkButton href={`/e/${place.id}/estoque`} variant="secondary">Insumos</LinkButton></div>
+        <div><LinkButton href={`/e/${place.id}/eventos`} variant="secondary">Eventos</LinkButton></div>
         {categories.length > 0 && (
           <Sheet trigger="Novo item" title="Novo item" variant="primary">
             <ProductForm {...editor} categoryId={categoria} />

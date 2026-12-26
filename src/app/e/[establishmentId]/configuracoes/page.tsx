@@ -16,7 +16,7 @@ import { DeliveryOptions } from './delivery'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
-import { AcceptingOrders, AutoApprove, PrepTime, ServiceFee } from './options'
+import { AcceptingOrders, AutoApprove, CallsToWaiter, PrepTime, ServiceFee } from './options'
 
 const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos' }
 type Tab = keyof typeof TABS
@@ -72,6 +72,7 @@ export default async function Settings({ params, searchParams }: {
           <AcceptingOrders on={place.accepting_orders} />
           <Hours enabled={place.hours_enabled} saved={await openingHours(user.id, place.id)} />
           <AutoApprove enabled={place.auto_approve_enabled} minutes={place.auto_approve_minutes} />
+          <CallsToWaiter on={place.calls_to_waiter} />
           <PrepTime minutes={place.prep_minutes} />
           <ServiceFee percent={place.service_percent} />
           <Button>Salvar</Button>
