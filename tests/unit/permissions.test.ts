@@ -11,7 +11,9 @@ describe('permissões', () => {
       expect(can(r, 'settings.update')).toBe(r === 'owner')
     }
   })
-  it('dono e gerente leem a auditoria', () => {
+  it('dono e gerente leem a auditoria, o estoque e os relatórios', () => {
+    expect(ROLES.filter((r) => can(r, 'stock.manage'))).toEqual(['owner', 'manager'])
+    expect(ROLES.filter((r) => can(r, 'reports.view'))).toEqual(['owner', 'manager'])
     expect(ROLES.filter((r) => can(r, 'audit.read'))).toEqual(['owner', 'manager'])
   })
   it('quem decide pedido e quem trabalha em cada estação', () => {

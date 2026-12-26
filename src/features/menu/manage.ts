@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { withUser } from '@/db/with-user'
 import { parsePrice } from '@/features/money'
 import { staffWrite, type WriteResult } from '@/features/staff-write'
-import { parseUnitCost, type CostLine, type Ingredient } from './pricing'
+import type { CostLine, Ingredient } from './pricing'
 
 export type Product = {
   id: string; category_id: string; name: string; description: string; price_cents: number
@@ -36,10 +36,9 @@ export async function ingredients(userId: string, establishmentId: string): Prom
 
 const name = (max: number) => z.string().trim().min(1).max(max)
 const price = z.string().transform(parsePrice).pipe(z.number().int())
-const ingredient = z.object({ name: name(80), unit: z.enum(['kg', 'g', 'l', 'ml', 'un']), cost: z.string().transform(parseUnitCost).pipe(z.number()) })
 
 /** Um formulário da tela de cardápio. `intent` diz qual. */
-export async function changeMenu(userId: string, input: Record<string, string>): Promise<WriteResult | 'in_use'> {
+export async function changeMenu(userId: string, input: Record<string, string>): Promise<WriteResult> {
   const est = z.uuid().safeParse(input.establishmentId)
   const id = z.uuid().safeParse(input.id)
   if (!est.success) return 'bad'
@@ -51,23 +50,6 @@ export async function changeMenu(userId: string, input: Record<string, string>):
       return value.success
         ? staffWrite(userId, sql`insert into public.categories (establishment_id, name) values (${est.data}, ${value.data})`)
         : 'bad'
-    }
-    case 'add-ingredient': {
-      const v = ingredient.safeParse(input)
-      return v.success
-        ? staffWrite(userId, sql`insert into public.ingredients (establishment_id, name, unit, cost_cents) values (${est.data}, ${v.data.name}, ${v.data.unit}, ${v.data.cost})`)
-        : 'bad'
-    }
-    case 'update-ingredient': {
-      const v = ingredient.safeParse(input)
-      return v.success && id.success
-        ? staffWrite(userId, sql`update public.ingredients set name = ${v.data.name}, unit = ${v.data.unit}, cost_cents = ${v.data.cost} where ${where()}`)
-        : 'bad'
-    }
-    case 'delete-ingredient': {
-      if (!id.success) return 'bad'
-      const result = await staffWrite(userId, sql`delete from public.ingredients where ${where()} and not exists (select 1 from public.product_costs c where c.ingredient_id = ${id.data})`)
-      return result === 'forbidden' ? 'in_use' : result
     }
     case 'toggle-product':
       return id.success ? staffWrite(userId, sql`update public.products set available = not available where ${where()}`) : 'bad'

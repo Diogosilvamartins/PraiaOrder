@@ -3,6 +3,7 @@ export type MemberRole = (typeof ROLES)[number]
 export type Action = 'team.manage' | 'settings.update' | 'audit.read' | 'menu.manage' | 'spots.manage' | 'floor.work'
   | 'orders.decide' | 'orders.cancel' | 'kitchen.work' | 'bar.work'
   | 'tabs.handle' | 'tabs.undo' | 'pdv.use' | 'orders.view' | 'delivery.work'
+  | 'stock.manage' | 'reports.view'
 
 // Espelha as políticas do banco (db/migrations). Quem decide de fato é o RLS.
 const ALLOWED: Record<Action, readonly MemberRole[]> = {
@@ -20,6 +21,8 @@ const ALLOWED: Record<Action, readonly MemberRole[]> = {
   'tabs.undo': ['owner', 'manager'],
   'pdv.use': ['owner', 'manager', 'cashier'],
   'orders.view': ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar'],
+  'stock.manage': ['owner', 'manager'],
+  'reports.view': ['owner', 'manager'],
   'delivery.work': ['owner', 'manager', 'cashier', 'waiter', 'courier'],
 }
 

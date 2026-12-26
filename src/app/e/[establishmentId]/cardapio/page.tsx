@@ -1,9 +1,9 @@
 import { Icon } from '@/components/icons'
 import { PanelPage } from '@/components/panel'
 import { Sheet } from '@/components/sheet'
-import { Badge, Button, Field, Notice, Select } from '@/components/ui'
+import { Badge, Button, Field, LinkButton, Notice } from '@/components/ui'
 import { ingredients, menu, type Product } from '@/features/menu/manage'
-import { DEFAULT_CMV, formatPercent, formatUnitCost, inputUnitCost, marginOf, totalCost, UNITS, type Ingredient } from '@/features/menu/pricing'
+import { DEFAULT_CMV, formatPercent, marginOf, totalCost } from '@/features/menu/pricing'
 import { MESSAGES } from '@/features/messages'
 import { formatPrice, PRICE_INPUT } from '@/features/money'
 import { pageContext } from '../page-context'
@@ -14,20 +14,6 @@ import { ProductForm } from './product-form'
 import { Switch } from './switch'
 
 const ICON = 'flex size-12 items-center justify-center rounded-control hover:bg-brand-soft active:scale-95'
-
-function IngredientFields({ item }: { item?: Ingredient }) {
-  return (
-    <>
-      <Field label="Insumo" name="name" maxLength={80} defaultValue={item?.name} required />
-      <div className="grid grid-cols-2 gap-3">
-        <Select label="Unidade" name="unit" defaultValue={item?.unit ?? 'kg'}>
-          {Object.entries(UNITS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </Select>
-        <Field label="Custo da unidade" name="cost" placeholder="32,00" inputMode="decimal" pattern="\s*\d{1,5}([.,]\d{1,4})?\s*" title="Digite como 32,00." defaultValue={item && inputUnitCost(item.cost_cents)} required />
-      </div>
-    </>
-  )
-}
 
 export default async function Menu({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string; q?: string; categoria?: string }>
@@ -108,25 +94,7 @@ export default async function Menu({ params, searchParams }: {
             </div>
           ))}
         </Sheet>
-        <Sheet trigger="Insumos" title="Insumos" keepOpen>
-          <p className="text-muted">Só dono e gerente veem. Ao mudar um preço, o custo dos produtos que usam o insumo é recalculado.</p>
-          <StaffForm {...form} intent="add-ingredient" className="card space-y-3">
-            <IngredientFields />
-            <Button>Cadastrar insumo</Button>
-          </StaffForm>
-          {supplies.map((item) => (
-            <details key={item.id} className="card">
-              <summary className="flex min-h-12 items-center justify-between gap-3 font-bold"><span>{item.name}</span><span>{formatUnitCost(item.cost_cents)}/{UNITS[item.unit]}</span></summary>
-              <StaffForm {...form} intent="update-ingredient" id={item.id} className="space-y-3 pt-3">
-                <IngredientFields item={item} />
-                <Button>Salvar {item.name}</Button>
-              </StaffForm>
-              <StaffForm {...form} intent="delete-ingredient" id={item.id} className="pt-3" confirm={`Excluir o insumo ${item.name}?`}>
-                <Button variant="danger">Excluir {item.name}</Button>
-              </StaffForm>
-            </details>
-          ))}
-        </Sheet>
+        <div><LinkButton href={`/e/${place.id}/estoque`} variant="secondary">Insumos</LinkButton></div>
         {categories.length > 0 && (
           <Sheet trigger="Novo item" title="Novo item" variant="primary">
             <ProductForm {...editor} categoryId={categoria} />
