@@ -188,4 +188,22 @@ describe('relatórios', () => {
     if ((await root`select status from public.tabs where id = ${tab.id}`)[0].status === 'open') await act(p.owner, { kind: 'close', id: tab.id })
     expect((await waiters()).reduce((t, w) => t + w.received, 0)).toBe(302)
   })
+
+  it('a comissão é sobre o que o garçom atendeu e já foi pago, e cada um só vê a própria', async () => {
+    const p = await place()
+    const other = await member(p.id, 'waiter')
+    const o = await p.sale(2)
+    await root`update public.orders set approved_by = ${p.waiter} where id = ${o.id}`
+    const mine = async (user: string) => (await asUser(user, sql`select public.my_commission(${p.id}, ${today()}::date, ${today()}::date) as r`))[0].r
+    const rate = (user: string, percent: number) => asUser(user, sql`update public.establishments set commission_percent = ${percent} where id = ${p.id}`)
+    expect(await errorCode(rate(p.manager, 50))).toBe('42501')
+    await rate(p.owner, 2.5)
+    expect(await mine(p.waiter)).toMatchObject({ percent: 2.5, orders: 1, cents: 8000, commission: 0, pending: 200 })
+    const [tab] = await root`select id from public.tabs where spot_id = ${p.spot} and status = 'open'`
+    await act(p.owner, { kind: 'pay', id: tab.id, method: 'cash', cents: 8000, key: randomUUID() })
+    expect(await mine(p.waiter)).toMatchObject({ commission: 200, pending: 0 })
+    expect(await mine(other)).toMatchObject({ orders: 0, commission: 0 })
+    for (const user of [p.owner, p.manager, p.cashier, p.cook]) expect(await mine(user)).toBeNull()
+    expect((await salesReport(p.owner, p.id, today(), today()))!.waiters.map((w) => w.commission)).toEqual([200])
+  })
 })

@@ -8,7 +8,7 @@ import { withUser } from '@/db/with-user'
 
 export type Establishment = {
   id: string; name: string; status: 'active' | 'suspended'
-  auto_approve_enabled: boolean; auto_approve_minutes: number; service_percent: number
+  auto_approve_enabled: boolean; auto_approve_minutes: number; service_percent: number; /** 0 é desligada. */ commission_percent: number
   hours_enabled: boolean; calls_to_waiter: boolean; accepting_orders: boolean; prep_minutes: number; queue_code: string; /** Endereço da página de apresentação. */ slug: string
   delivery_enabled: boolean; delivery_fee_cents: number; delivery_radius_m: number | null; lat: number | null; lng: number | null
   role: MemberRole | null
@@ -35,7 +35,7 @@ export async function memberContext(userId: string, establishmentId: string): Pr
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select e.id, e.name, e.status, e.auto_approve_enabled, e.auto_approve_minutes, e.service_percent,
       e.hours_enabled, e.accepting_orders, e.prep_minutes, e.queue_code, e.slug, e.calls_to_waiter,
-      e.delivery_enabled, e.delivery_fee_cents, e.delivery_radius_m, e.lat, e.lng, e.hidden_areas, e.palette, e.customer_pays, private.role_in(e.id) as role
+      e.delivery_enabled, e.delivery_fee_cents, e.delivery_radius_m, e.lat, e.lng, e.hidden_areas, e.palette, e.customer_pays, e.commission_percent::float8 as commission_percent, private.role_in(e.id) as role
     from public.establishments e
     join public.memberships m on m.establishment_id = e.id and m.user_id = ${userId}
     where e.id = ${establishmentId}`))

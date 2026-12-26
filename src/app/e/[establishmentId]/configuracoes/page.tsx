@@ -19,7 +19,7 @@ import { DeliveryOptions } from './delivery'
 import { Hours } from './hours'
 import { ImageField } from './image-field'
 import { Masked } from './masked'
-import { AcceptingOrders, AutoApprove, CallsToWaiter, CustomerPays, PrepTime, ServiceFee } from './options'
+import { AcceptingOrders, AutoApprove, CallsToWaiter, Commission, CustomerPays, PrepTime, ServiceFee } from './options'
 
 const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos', acessos: 'Acessos', aparencia: 'Cores' }
 type Tab = keyof typeof TABS
@@ -83,6 +83,7 @@ export default async function Settings({ params, searchParams }: {
           <CallsToWaiter on={place.calls_to_waiter} />
           <PrepTime minutes={place.prep_minutes} />
           <ServiceFee percent={place.service_percent} />
+          {owner && <Commission percent={place.commission_percent} />}
           <Button>Salvar</Button>
         </DirtyForm>
       )}

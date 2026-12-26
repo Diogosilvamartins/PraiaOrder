@@ -88,7 +88,8 @@ function Waiters({ report }: { report: Report }) {
   const best = report.waiters.find((w) => w.name)
   return (
     <>
-      <Numbers rows={[['Atendimentos', String(sum((w) => w.orders))], ['Consumo atendido', formatPrice(sum((w) => w.cents))], ['Taxa de serviço recebida', formatPrice(sum((w) => w.received))]]} />
+      <Numbers rows={[['Atendimentos', String(sum((w) => w.orders))], ['Consumo atendido', formatPrice(sum((w) => w.cents))], ['Taxa de serviço recebida', formatPrice(sum((w) => w.received))],
+        ...(report.commissionPercent > 0 ? [[`Comissão (${formatPercent(report.commissionPercent)})`, formatPrice(sum((w) => w.commission))] as [string, string]] : [])]} />
       <section className="card space-y-2">
         <h3 className="text-xl font-bold">Por garçom</h3>
         {report.waiters.length === 0 && <p className="text-muted">Nenhum atendimento no período.</p>}
@@ -97,7 +98,10 @@ function Waiters({ report }: { report: Report }) {
             <li key={w.name ?? ''} data-testid={`waiter-${w.name ?? 'nenhum'}`} className="space-y-1 py-3">
               <span className="flex items-start justify-between gap-3">
                 <strong className="min-w-0 break-words">{w.name ?? 'Sem garçom'} {w === best && <Badge tone="good">Mais atendimentos</Badge>}</strong>
-                <strong className="whitespace-nowrap">{formatPrice(w.received)}</strong>
+                <span className="text-right whitespace-nowrap">
+                  <strong>{formatPrice(w.received)}</strong>
+                  {w.commission > 0 && <span className="block text-base font-semibold text-good">Comissão {formatPrice(w.commission)}</span>}
+                </span>
               </span>
               <span className="block text-base text-muted">
                 {w.orders === 1 ? '1 atendimento' : `${w.orders} atendimentos`}, {formatPrice(w.cents)} de consumo{w.expected > w.received && `. Falta receber ${formatPrice(w.expected - w.received)} de taxa`}
@@ -106,7 +110,7 @@ function Waiters({ report }: { report: Report }) {
           ))}
         </ul>
       </section>
-      <p className="text-base text-muted">O valor à direita é a taxa de serviço das comandas já pagas. Cada pedido conta para quem confirmou, ou para quem entregou na mesa se o sistema confirmou sozinho. Delivery não entra.</p>
+      <p className="text-base text-muted">O valor à direita é a taxa de serviço das comandas já pagas. Cada pedido conta para quem confirmou, ou para quem entregou na mesa se o sistema confirmou sozinho. Delivery não entra.{report.commissionPercent > 0 && ' A comissão usa a porcentagem de hoje, sobre o consumo das comandas já pagas, e só vale para quem tem a função Garçom.'}</p>
     </>
   )
 }

@@ -299,7 +299,7 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Taxa de cada garçom',
-        text: 'Garçons soma os atendimentos e a taxa de serviço das comandas já pagas, por pessoa.',
+        text: 'Garçons soma os atendimentos e a taxa de serviço das comandas já pagas, por pessoa. Ligue Comissão do garçom em Operação para o sistema calcular a comissão; cada garçom vê a dele no Início.',
         visual: (
           <Screen title="Garçons" icon="team">
             <Row icon="team" label="ana, 32 atendimentos" value="R$ 210,00" at={0.3} strong />

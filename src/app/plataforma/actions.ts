@@ -15,6 +15,18 @@ export async function createPlace(form: FormData) {
   redirect(`/plataforma?m=${result.ok ? 'ok' : result.error}`)
 }
 
+export async function markFee(form: FormData) {
+  const user = await requireUser()
+  const input = z.object({ id: z.uuid(), change: z.coerce.number().pipe(z.union([z.literal(1), z.literal(-1)])) }).safeParse({
+    id: form.get('id'), change: form.get('change'),
+  })
+  if (!input.success) redirect('/plataforma?m=invalid')
+  // A função do banco recusa quem não é admin da plataforma.
+  await withUser(user.id, (tx) => tx.execute(sql`select public.mark_fee(${input.data.id}, ${input.data.change})`))
+  const q = String(form.get('q') ?? '')
+  redirect(`/plataforma?${new URLSearchParams({ m: 'ok', ...(q && { q }) })}`)
+}
+
 export async function setStatus(form: FormData) {
   const user = await requireUser()
   const input = z.object({ id: z.uuid(), status: z.enum(['active', 'suspended']) }).safeParse({

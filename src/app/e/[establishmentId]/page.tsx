@@ -12,6 +12,7 @@ import { formatPrice } from '@/features/money'
 import { placeNav } from '@/features/panel/nav'
 import { recentOrders, summary, type RecentOrder } from '@/features/panel/summary'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
+import { MyCommission } from '@/features/reports/mine'
 import { Reports, type ReportQuery } from '@/features/reports/reports'
 import { lowStock, type LowItem } from '@/features/stock/manage'
 import { memberContext } from '@/features/team/queries'
@@ -69,6 +70,7 @@ export default async function Establishment({ params, searchParams }: { params: 
       {data && (
         <>
           <LowStock items={low} href={`/e/${place.id}/estoque`} />
+          {place.role === 'waiter' && <MyCommission userId={user.id} establishmentId={place.id} periodo={(await searchParams).periodo} />}
           <dl className="grid grid-cols-2 gap-4 xl:grid-cols-4">
             {([['Pedidos hoje', data.orders, 'orders'], ['Valor pedido hoje', formatPrice(data.total_cents), 'dollar'],
               ['Itens disponíveis', data.products, 'menu'], ['Mesas ativas', data.spots, 'spots']] as const).map(([label, value, icon]) => (
