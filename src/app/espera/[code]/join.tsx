@@ -5,6 +5,7 @@ import { Party } from '@/components/party'
 import { Button, Field, Notice } from '@/components/ui'
 import { parseWhatsapp } from '@/features/customer/identity'
 import { useSavedIdentity } from '@/features/customer/saved-identity'
+import { PrivacyNote } from '@/features/privacy/note'
 
 const ERRORS: Record<string, string> = {
   invalid: 'Confira o nome e o WhatsApp com DDD, como (73) 99999-0000.',
@@ -57,6 +58,7 @@ export function Join({ code }: { code: string }) {
       <Notice message={error} />
       <Button disabled={state !== 'idle'}>{state === 'idle' ? 'Entrar na fila' : 'Entrando…'}</Button>
       <p className="text-base text-muted">O estabelecimento usa seus dados só para avisar da mesa, e eles são apagados um dia depois.</p>
+      <PrivacyNote />
     </form>
   )
 }

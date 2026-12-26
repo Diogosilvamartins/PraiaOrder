@@ -14,6 +14,7 @@ import { distanceLabel, meters } from '@/features/delivery/geo'
 import { addressLine, loadAddress, saveAddress, type SavedAddress } from '@/features/delivery/saved-address'
 import type { DeliveryPay, DeliveryView, PlaceDeliveryResult } from '@/features/delivery/types'
 import { formatPrice, parsePrice, PRICE_INPUT } from '@/features/money'
+import { PrivacyNote } from '@/features/privacy/note'
 import { formatZip, parseZip } from '@/features/profile/document'
 
 const ERRORS: Record<Extract<PlaceDeliveryResult, { error: string }>['error'], string> = {
@@ -203,6 +204,7 @@ export function Checkout({ code, view, cart, update, edit, products, subtotal, c
               {status === 'sending' || status === 'done' ? 'Enviando…' : status === 'failed' ? 'Tentar de novo' : pay === 'online' ? 'Enviar e pagar' : 'Enviar pedido'}
             </Button>
           </div>
+          <PrivacyNote />
         </form>
       )}
     </dialog>

@@ -1,6 +1,7 @@
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { sessionUser } from '@/auth/session-check'
 import { reconcile } from '@/features/online-payment/charges'
+import { purgeOldPersonalData } from '@/features/privacy/purge'
 import { staffFeed } from '@/features/service/staff'
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ establishmentId: string }> }) {
@@ -10,6 +11,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { establishmentId } = await params
   const feed = await staffFeed(user.id, establishmentId)
   if (!feed) return new NextResponse(null, { status: 404 })
-  after(() => reconcile({ establishmentId }))
+  after(() => Promise.all([reconcile({ establishmentId }), purgeOldPersonalData()]))
   return NextResponse.json(feed, { headers: { 'Cache-Control': 'no-store' } })
 }
