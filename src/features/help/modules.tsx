@@ -100,9 +100,10 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Novo item',
-        text: 'Toque em Novo item, escreva o nome e o preço. A descrição é opcional.',
+        text: 'Toque em Novo item, escolha a foto, escreva o nome e o preço. A foto e a descrição são opcionais.',
         visual: (
           <Screen title="Novo item" icon="menu">
+            <Row icon="image" label="Foto do produto" value="Escolher foto" at={0.2} />
             <Row icon="menu" label="Produto" value={<Typing at={0.7}>Água de coco</Typing>} at={0.3} />
             <Row icon="money" label="Preço" value={<Typing at={2.4}>R$ 12,00</Typing>} at={2} />
           </Screen>
@@ -120,12 +121,22 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Adicionais',
-        text: 'Em Editar e adicionais, crie extras com preço, como Queijo. O cliente marca o que quer no pedido.',
+        text: 'Em Adicionais, crie extras com preço, como Queijo. O cliente marca o que quer no pedido.',
         visual: (
           <Screen title="Batata frita" icon="menu">
             <Row icon="check" label="Queijo" value="+ R$ 5,00" at={0.3} />
             <Row icon="check" label="Bacon" value="+ R$ 7,00" at={0.8} />
             <Tap at={1.5} soft>Criar adicional</Tap>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Lápis edita, lixeira exclui',
+        text: 'Cada item tem os dois botões. A lixeira pergunta antes. Se só acabou por hoje, não exclua: marque Em falta.',
+        visual: (
+          <Screen title="Cardápio" icon="menu">
+            <Row icon="pencil" label="Editar" value="Foto, preço, custos" at={0.3} strong />
+            <Row icon="trash" label="Excluir" value="Pede confirmação" at={1.1} />
           </Screen>
         ),
       },
@@ -138,6 +149,54 @@ export const HELP_MODULES: HelpModule[] = [
             <Tap at={0.9} soft>Disponível</Tap>
             <Pill at={2.4} tone="warn">Em falta</Pill>
           </Screen>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'custos', title: 'Custos e preço', summary: 'Quanto cada prato custa e quanto sobra. Só dono e gerente.', icon: 'dollar',
+    targets: [{ action: 'menu.manage', path: 'cardapio', label: 'Cardápio' }],
+    scenes: [
+      {
+        title: 'Cadastre os insumos',
+        text: 'Em Cardápio, toque em Insumos e escreva o que você compra, a unidade e quanto custa cada uma.',
+        visual: (
+          <Screen title="Insumos" icon="dollar">
+            <Row icon="menu" label="Peixe" value="R$ 40,00/kg" at={0.3} />
+            <Row icon="menu" label="Óleo" value="R$ 9,00/L" at={0.9} />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Monte o custo do prato',
+        text: 'No lápis do item, some os insumos com a quantidade. Embalagem e outros gastos entram como custo avulso.',
+        visual: (
+          <Screen title="Isca de peixe" icon="dollar">
+            <Row icon="menu" label="Peixe, 0,3 kg" value="R$ 12,00" at={0.3} />
+            <Row icon="menu" label="Embalagem" value="R$ 1,50" at={0.9} />
+            <Row icon="money" label="Custo total" value="R$ 13,50" at={1.6} strong />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Veja se o preço fecha',
+        text: 'CMV é quanto do preço vai embora em insumo. Verde está na meta. Aplicar Preço Sugerido preenche o preço certo.',
+        visual: (
+          <Screen title="Isca de peixe" icon="dollar">
+            <Row icon="check" label="CMV desejado" value="30%" at={0.3} />
+            <Tap at={0.9}>Aplicar Preço Sugerido</Tap>
+            <Pill at={2.2} tone="good">CMV 30%, dentro da meta</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'O preço do insumo mudou?',
+        text: 'Mude só em Insumos. O custo de todos os pratos que usam ele é refeito. O preço de venda, só você muda.',
+        visual: (
+          <Stage>
+            <Row icon="menu" label="Peixe" value="R$ 48,00/kg" at={0.3} strong /><Then at={1} />
+            <Pill at={1.4} tone="warn">CMV 35%</Pill>
+          </Stage>
         ),
       },
     ],
@@ -157,11 +216,11 @@ export const HELP_MODULES: HelpModule[] = [
         ),
       },
       {
-        title: 'Um toque, uma mesa',
-        text: 'Toque em + Mesa. O número vem sozinho, com 4 lugares, e o QR já aparece. Em Opções você muda os lugares.',
+        title: 'Adicione as mesas',
+        text: 'Toque em Adicionar Mesa e em Criar mesa. O número já vem preenchido com o próximo; troque se quiser outro.',
         visual: (
           <Screen title="Areia" icon="spots">
-            <Tap at={0.3} soft>+ Mesa</Tap>
+            <Tap at={0.3}>Adicionar Mesa</Tap>
             <div className="grid grid-cols-3 gap-2">
               {[1, 2, 3].map((n) => (
                 <Appear key={n} at={0.8 + n * 0.5} className="rounded-control border border-line bg-white p-2 text-center text-base">
@@ -439,6 +498,74 @@ export const HELP_MODULES: HelpModule[] = [
     ],
   },
   {
+    id: 'pdv', title: 'PDV e caixa', summary: 'Troco inicial, venda no balcão e conferência da gaveta.', icon: 'register',
+    targets: [{ action: 'pdv.use', path: 'pdv', label: 'PDV' }],
+    scenes: [
+      {
+        title: 'Abra o caixa',
+        text: 'Em PDV, digite quanto há de troco na gaveta e toque em Abrir Caixa. Só um caixa fica aberto por vez.',
+        visual: (
+          <Screen title="PDV" icon="register">
+            <Row icon="money" label="Troco inicial" value={<Typing at={0.8}>R$ 100,00</Typing>} at={0.3} />
+            <Tap at={2.4}>Abrir Caixa</Tap>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Toque nos produtos',
+        text: 'Cada toque põe um na venda. Em Para quem, escolha Balcão, Viagem ou a mesa.',
+        visual: (
+          <Screen title="Venda" icon="register">
+            <Row icon="menu" label="Água de coco" value="2x" at={0.3} />
+            <Row icon="menu" label="Isca de peixe" value="1x" at={0.9} />
+            <Row icon="place" label="Para quem" value="Balcão" at={1.5} strong />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Receba e dê o troco',
+        text: 'Escolha a forma de pagamento. Em Dinheiro, toque na nota que recebeu e o troco aparece. Depois, Finalizar.',
+        visual: (
+          <Screen title="Venda" icon="register">
+            <Row icon="money" label="Recebido" value="R$ 50,00" at={0.3} />
+            <Pill at={0.9} tone="warn">Troco: R$ 8,00</Pill>
+            <Tap at={1.6}>Finalizar</Tap>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Pix e cartão: confira antes',
+        text: 'No PDV o sistema só registra. Veja o Pix no seu banco ou o pagamento na maquininha antes de finalizar.',
+        visual: (
+          <Stage>
+            <Row icon="phone" label="Pix caiu no banco" at={0.3} /><Then at={1} /><Tap at={1.4}>Finalizar</Tap>
+          </Stage>
+        ),
+      },
+      {
+        title: 'Sangria e suprimento',
+        text: 'Tirou dinheiro da gaveta? Registre em Sangria. Pôs mais troco? Em Suprimento. Assim a conta fecha.',
+        visual: (
+          <Screen title="Caixa" icon="register">
+            <Row icon="money" label="Sangria, gelo" value="− R$ 30,00" at={0.3} />
+            <Row icon="money" label="Suprimento, troco" value="+ R$ 50,00" at={1} />
+          </Screen>
+        ),
+      },
+      {
+        title: 'Feche o dia',
+        text: 'Em Fechar Caixa, conte o dinheiro da gaveta e digite. O sistema mostra na hora se sobra ou falta.',
+        visual: (
+          <Screen title="Fechar Caixa" icon="register">
+            <Row icon="money" label="Esperado na gaveta" value="R$ 350,00" at={0.3} />
+            <Row icon="money" label="Valor Contado" value={<Typing at={1}>R$ 350,00</Typing>} at={0.9} />
+            <Pill at={2.8} tone="good">Bateu certinho</Pill>
+          </Screen>
+        ),
+      },
+    ],
+  },
+  {
     id: 'usuarios', title: 'Usuários', summary: 'Um login para cada pessoa, com a função certa.', icon: 'team',
     targets: [{ action: 'team.manage', path: 'usuarios', label: 'Usuários' }],
     scenes: [
@@ -458,7 +585,7 @@ export const HELP_MODULES: HelpModule[] = [
         visual: (
           <Screen title="Função" icon="team">
             <Row icon="orders" label="Garçom" value="Pedidos" at={0.3} />
-            <Row icon="tabs" label="Caixa" value="Comandas" at={0.8} />
+            <Row icon="tabs" label="Caixa" value="PDV e comandas" at={0.8} />
             <Row icon="kitchen" label="Cozinha" value="Pedidos da cozinha" at={1.3} />
           </Screen>
         ),

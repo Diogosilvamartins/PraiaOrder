@@ -1,9 +1,9 @@
 import 'server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
-import { getDb } from '@/db/client'
 import { withUser } from '@/db/with-user'
 import { parseBusinessPhone } from '@/features/customer/identity'
+import { isImage } from '@/features/image'
 import { parseDocument, parseZip } from './document'
 
 export type Profile = {
@@ -65,14 +65,13 @@ export async function updateProfile(userId: string, input: Record<string, string
   })
 }
 
-export const IMAGE_LIMIT = 600_000
 const imageKind = z.enum(['logo', 'banner'])
 
 /** `data` null só remove. O arquivo já vem reduzido e em JPEG do aparelho; aqui se confere que é mesmo. */
 export async function saveImage(userId: string, establishmentId: string, kind: unknown, data: Buffer | null): Promise<'ok' | 'bad' | 'forbidden'> {
   const which = imageKind.safeParse(kind)
   if (!which.success || !z.uuid().safeParse(establishmentId).success) return 'bad'
-  if (data && (data.length > IMAGE_LIMIT || data.subarray(0, 3).toString('hex') !== 'ffd8ff')) return 'bad'
+  if (data && !isImage(data)) return 'bad'
   return withUser(userId, async (tx) => {
     const [row] = await tx.execute(sql`select private.role_in(${establishmentId}) as role`)
     if (row.role !== 'owner') return 'forbidden'
@@ -83,12 +82,6 @@ export async function saveImage(userId: string, establishmentId: string, kind: u
     }
     return 'ok'
   })
-}
-
-export async function readImage(id: string): Promise<Buffer | null> {
-  if (!z.uuid().safeParse(id).success) return null
-  const [row] = await getDb().execute(sql`select private.image(${id}) as data`)
-  return row.data as Buffer | null
 }
 
 /** Chave Pix que a equipe mostra ao receber. */

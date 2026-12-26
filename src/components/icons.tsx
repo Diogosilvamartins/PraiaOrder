@@ -27,6 +27,11 @@ const PATHS = {
   close: 'M6 6l12 12M18 6L6 18',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M8 9h.01',
   phone: 'M7 3h10v18H7zM11 18h2',
+  pencil: 'M4 20l1-4L16 5l3 3L8 19zM14 7l3 3',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6',
+  lock: 'M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4',
+  register: 'M3 11h18v9H3zM5 11l2-7h10l2 7M9 7h6M10 15h4M3 20h18',
+  print: 'M7 8V3h10v5M7 17H3V8h18v9h-4M7 14h10v7H7z',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   waves: 'M2 7c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 12c3-3 4 3 7 0s4 3 7 0 4 2 6 0M2 17c3-3 4 3 7 0s4 3 7 0 4 2 6 0',
 }

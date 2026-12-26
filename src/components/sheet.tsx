@@ -10,8 +10,8 @@ import { buttonClass, Notice, type Variant } from './ui'
  * Gaveta sobre a tela. Fecha ao enviar (a não ser com `keepOpen`) e pergunta antes de jogar fora o
  * que foi digitado. O conteúdo só existe aberto.
  */
-export function Sheet({ trigger, title, icon, variant = 'secondary', keepOpen, full, look, children }: {
-  trigger: ReactNode; /** Troca a cara de botão, para um cartão inteiro abrir a gaveta. */ look?: string; title: string; icon?: IconName; variant?: Variant; keepOpen?: boolean; full?: boolean; children: ReactNode
+export function Sheet({ trigger, label, title, icon, variant = 'secondary', keepOpen, full, look, children }: {
+  trigger: ReactNode; /** Troca a cara de botão, para um cartão inteiro abrir a gaveta. */ look?: string; /** Nome do botão para leitor de tela, quando ele é só um ícone. */ label?: string; title: string; icon?: IconName; variant?: Variant; keepOpen?: boolean; full?: boolean; children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const dirty = useRef(false)
@@ -41,7 +41,7 @@ export function Sheet({ trigger, title, icon, variant = 'secondary', keepOpen, f
 
   return (
     <>
-      <button type="button" className={look ?? `${buttonClass(variant)} ${full ? '' : 'w-auto!'}`} aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <button type="button" className={look ?? `${buttonClass(variant)} ${full ? '' : 'w-auto!'}`} aria-label={label} title={label} aria-haspopup="dialog" onClick={() => setOpen(true)}>
         {icon && <Icon name={icon} className="size-5" />}{trigger}
       </button>
       {open && (

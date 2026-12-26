@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
-import { readImage } from '@/features/profile/profile'
+import { readImage } from '@/features/image'
 
-/** Logo e capa. O id muda a cada troca, então a imagem de um endereço nunca muda. */
+/** Logo, capa e foto de produto. O id muda a cada troca, então a imagem de um endereço nunca muda. */
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const data = await readImage((await params).id)
   if (!data) return new NextResponse(null, { status: 404 })

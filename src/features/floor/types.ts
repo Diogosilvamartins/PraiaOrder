@@ -16,13 +16,13 @@ export type Entry = {
   spot: string | null; time: string; minutes: number; self: boolean
 }
 
-/** Cada situação tem cor, ícone e nome: no sol forte a cor sozinha não basta. */
-export const SPOT_STATUS: Record<SpotStatus, { label: string; plural: string; icon: IconName; look: string }> = {
-  free: { label: 'Livre', plural: 'Livres', icon: 'check', look: 'border-good bg-good-soft text-good' },
-  occupied: { label: 'Ocupada', plural: 'Ocupadas', icon: 'team', look: 'border-brand-deep bg-brand text-white' },
-  bill: { label: 'Conta', plural: 'Conta', icon: 'tabs', look: 'border-price bg-price text-white' },
-  paid: { label: 'Paga', plural: 'Pagas', icon: 'dollar', look: 'border-dashed border-field bg-white text-ink' },
-  reserved: { label: 'Reservada', plural: 'Reservadas', icon: 'clock', look: 'border-warn bg-warn-soft text-warn' },
+/** Cada situação tem cor, ícone e nome: no sol forte a cor sozinha não basta. `solid` é a mesma cor, cheia, para o filtro escolhido. */
+export const SPOT_STATUS: Record<SpotStatus, { label: string; plural: string; icon: IconName; look: string; soft: string; solid: string }> = {
+  free: { label: 'Livre', plural: 'Livres', icon: 'check', look: 'border-good bg-good-soft text-good', soft: 'border-good bg-good-soft text-good', solid: 'border-good bg-good text-white' },
+  occupied: { label: 'Ocupada', plural: 'Ocupadas', icon: 'team', look: 'border-brand-deep bg-brand text-white', soft: 'border-brand bg-brand-soft text-brand-deep', solid: 'border-brand-deep bg-brand text-white' },
+  bill: { label: 'Conta', plural: 'Conta', icon: 'tabs', look: 'border-price bg-price text-white', soft: 'border-price bg-white text-price', solid: 'border-price bg-price text-white' },
+  paid: { label: 'Paga', plural: 'Pagas', icon: 'dollar', look: 'border-paid bg-paid-soft text-paid', soft: 'border-paid bg-paid-soft text-paid', solid: 'border-paid bg-paid text-white' },
+  reserved: { label: 'Reservada', plural: 'Reservadas', icon: 'clock', look: 'border-warn bg-warn-soft text-warn', soft: 'border-warn bg-warn-soft text-warn', solid: 'border-warn bg-warn text-white' },
 }
 
 export const people = (n: number) => `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`

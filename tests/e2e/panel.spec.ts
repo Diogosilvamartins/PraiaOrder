@@ -83,9 +83,14 @@ test('a próxima mesa sai com um toque e o número certo', async ({ page }) => {
   await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia')`
   await signIn(page, place.user.username)
   await page.goto(`/e/${place.id}/mesas/qr`)
-  await page.getByRole('button', { name: 'Mais uma mesa em Areia' }).click()
+  await expect(page.getByRole('button', { name: /Mais uma mesa/ })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Adicionar Mesa' }).click()
+  // A gaveta fica aberta e o número seguinte já vem preenchido.
+  await expect(page.getByLabel('Número')).toHaveValue('1')
+  await page.getByRole('button', { name: 'Criar mesa' }).click()
   await expect(page.getByAltText('QR de Mesa 1')).toBeVisible()
-  await page.getByRole('button', { name: 'Mais uma mesa em Areia' }).click()
+  await expect(page.getByLabel('Número')).toHaveValue('2')
+  await page.getByRole('button', { name: 'Criar mesa' }).click()
   await expect(page.getByAltText('QR de Mesa 2')).toBeVisible()
   await expect(page.getByText(/guarda-s/i)).toHaveCount(0)
 })

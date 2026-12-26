@@ -38,16 +38,6 @@ export async function changeSpots(userId: string, input: Record<string, string>)
             values (${est.data}, ${v.data.sectorId}, 'table', ${v.data.label}, ${v.data.seats})`)
         : 'bad'
     }
-    case 'add-next': {
-      const v = z.object({ sectorId: z.uuid() }).safeParse(input)
-      // O número sai do banco: o maior do estabelecimento, mais um.
-      return v.success
-        ? staffWrite(userId, sql`insert into public.spots (establishment_id, sector_id, kind, label)
-            select ${est.data}::uuid, ${v.data.sectorId}::uuid, 'table',
-              (coalesce(max(label::int) filter (where label ~ '^[0-9]{1,6}$'), 0) + 1)::text
-            from public.spots where establishment_id = ${est.data}`)
-        : 'bad'
-    }
     case 'seats': {
       const n = seats.safeParse(input.seats)
       return id.success && n.success ? staffWrite(userId, sql`update public.spots set seats = ${n.data} where ${where()}`) : 'bad'

@@ -2,32 +2,15 @@
 import { useRouter } from 'next/navigation'
 import { useRef, useState, useTransition } from 'react'
 import { Icon } from '@/components/icons'
+import { shrink, type ImageKind } from '@/components/shrink'
 import { Button } from '@/components/ui'
 import { changeImage } from './actions'
 
-const SIZES = { logo: [512, 512], banner: [1200, 400] } as const
 const ERRORS = { bad: 'Imagem grande demais ou inválida. Tente outra.', forbidden: 'Você não tem permissão para isso.' }
-
-/** Reduz no aparelho: economiza a internet, cabe no banco e tira a localização que o celular grava na foto. */
-async function shrink(file: File, kind: keyof typeof SIZES): Promise<Blob> {
-  const [width, height] = SIZES[kind]
-  const image = await createImageBitmap(file)
-  const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const context = canvas.getContext('2d')!
-  context.fillStyle = '#fff'
-  context.fillRect(0, 0, width, height)
-  // A logo aparece inteira; a capa preenche a faixa e corta a sobra.
-  const scale = (kind === 'logo' ? Math.min : Math.max)(width / image.width, height / image.height)
-  const [w, h] = [image.width * scale, image.height * scale]
-  context.drawImage(image, (width - w) / 2, (height - h) / 2, w, h)
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('jpeg'))), 'image/jpeg', 0.85))
-}
 
 /** Escolheu a foto, já está salva: não depende do botão Salvar. */
 export function ImageField({ establishmentId, kind, label, hint, id }: {
-  establishmentId: string; kind: keyof typeof SIZES; label: string; hint: string; id: string | null
+  establishmentId: string; kind: Exclude<ImageKind, 'product'>; label: string; hint: string; id: string | null
 }) {
   const router = useRouter()
   const input = useRef<HTMLInputElement>(null)

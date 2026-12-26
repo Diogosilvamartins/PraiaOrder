@@ -22,6 +22,7 @@ describe('permissões', () => {
   it('quem recebe dinheiro e quem pode desfazer', () => {
     expect(ROLES.filter((r) => can(r, 'tabs.handle'))).toEqual(['owner', 'manager', 'cashier', 'waiter'])
     expect(ROLES.filter((r) => can(r, 'tabs.undo'))).toEqual(['owner', 'manager'])
+    expect(ROLES.filter((r) => can(r, 'pdv.use'))).toEqual(['owner', 'manager', 'cashier'])
   })
   it('ninguém cria alguém do próprio nível ou acima', () => {
     expect(canAssign('owner', 'waiter')).toBe(true)

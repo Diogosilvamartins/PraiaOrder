@@ -183,10 +183,14 @@ export function Ordering({ spotId, sessionId, menu, closed }: {
                     event.currentTarget.reset()
                   }}
                 >
-                  <p className="flex items-start justify-between gap-3">
-                    <span className="font-display text-xl font-bold">{product.name}</span>
-                    <span className="text-xl font-bold whitespace-nowrap text-price">{formatPrice(product.priceCents)}</span>
-                  </p>
+                  <div className="flex items-start gap-4">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    {product.image && <img src={`/imagem/${product.image}`} alt={`Foto de ${product.name}`} loading="lazy" className="size-24 shrink-0 rounded-control object-cover" />}
+                    <p className="flex min-w-0 flex-1 flex-wrap items-start justify-between gap-x-3">
+                      <span className="font-display text-xl font-bold">{product.name}</span>
+                      <span className="text-xl font-bold whitespace-nowrap text-price">{formatPrice(product.priceCents)}</span>
+                    </p>
+                  </div>
                   {product.description && <p className="text-muted">{product.description}</p>}
                   {product.options.map((option) => (
                     <label key={option.id} className="flex min-h-12 items-center gap-3">
