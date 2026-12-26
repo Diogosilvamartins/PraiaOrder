@@ -1,6 +1,6 @@
 export const ROLES = ['owner', 'manager', 'cashier', 'waiter', 'kitchen', 'bar', 'courier'] as const
 export type MemberRole = (typeof ROLES)[number]
-export type Action = 'team.manage' | 'settings.update' | 'audit.read' | 'menu.manage' | 'spots.manage' | 'floor.work'
+export type Action = 'team.manage' | 'settings.update' | 'operation.update' | 'audit.read' | 'menu.manage' | 'spots.manage' | 'floor.work'
   | 'orders.decide' | 'orders.cancel' | 'kitchen.work' | 'bar.work'
   | 'tabs.handle' | 'tabs.undo' | 'pdv.use' | 'orders.view' | 'delivery.work'
   | 'stock.manage' | 'reports.view'
@@ -9,6 +9,8 @@ export type Action = 'team.manage' | 'settings.update' | 'audit.read' | 'menu.ma
 const ALLOWED: Record<Action, readonly MemberRole[]> = {
   'team.manage': ['owner', 'manager'],
   'settings.update': ['owner'],
+  // Só as abas Operação e Delivery das Configurações.
+  'operation.update': ['owner', 'manager'],
   'audit.read': ['owner', 'manager'],
   'menu.manage': ['owner', 'manager'],
   'spots.manage': ['owner', 'manager'],

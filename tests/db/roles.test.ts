@@ -16,7 +16,7 @@ describe('papéis', () => {
       expect(await affected(manager, sql`delete from public.memberships where user_id = ${target}`)).toBe(0)
     }
     expect(await errorCode(asUser(manager, sql`select public.add_staff(${est}, ${await newUser()}, 'manager')`))).toBe(DENIED)
-    expect(await affected(manager, sql`update public.establishments set auto_approve_enabled = false where id = ${est}`)).toBe(0)
+    expect(await affected(manager, sql`update public.establishments set auto_approve_enabled = false where id = ${est}`)).toBe(1)
     expect(await affected(manager, sql`delete from public.memberships where user_id = ${waiter}`)).toBe(1)
   })
 

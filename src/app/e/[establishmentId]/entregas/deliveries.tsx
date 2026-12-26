@@ -48,7 +48,7 @@ export function Deliveries({ establishmentId, name, role, enabled, board }: {
   return (
     <>
       {!enabled && role !== 'courier' && (
-        <Notice message={`O delivery está desligado.${can(role, 'settings.update') ? ' Ligue em Configurações, na aba Delivery.' : ' O dono liga em Configurações.'}`} />
+        <Notice message={`O delivery está desligado.${can(role, 'operation.update') ? ' Ligue em Configurações, na aba Delivery.' : ' O dono ou o gerente liga em Configurações.'}`} />
       )}
       {carrying && <Notice message={GPS[gps].text} good={GPS[gps].good} />}
       {out.length > 0 && pins.length > 0 && <PlaceMap label="Mapa das entregas" className="h-80 lg:h-96" pins={pins} />}

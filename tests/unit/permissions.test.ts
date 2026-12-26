@@ -9,6 +9,7 @@ describe('permissões', () => {
     for (const r of ROLES) {
       expect(can(r, 'team.manage')).toBe(r === 'owner' || r === 'manager')
       expect(can(r, 'settings.update')).toBe(r === 'owner')
+      expect(can(r, 'operation.update')).toBe(r === 'owner' || r === 'manager')
     }
   })
   it('dono e gerente leem a auditoria, o estoque e os relatórios', () => {

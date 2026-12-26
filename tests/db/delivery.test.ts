@@ -217,10 +217,10 @@ describe('entrega', () => {
 })
 
 describe('ajustes do delivery', () => {
-  it('só o dono muda; distância exige o ponto', async () => {
+  it('o garçom não muda; distância exige o ponto', async () => {
     const p = await place()
     const input = { establishmentId: p.id, enabled: true, fee: '7,50', point: '-14.2,-39.1', radius: '2.5' }
-    expect(await updateDelivery(await member(p.id, 'manager'), input)).toBe('forbidden')
+    expect(await updateDelivery(await member(p.id, 'waiter'), input)).toBe('forbidden')
     expect(await updateDelivery((await place()).owner, input)).toBe('forbidden')
     expect(await updateDelivery(p.owner, { ...input, point: '' })).toBe('bad')
     expect(await updateDelivery(p.owner, { ...input, point: '100,0' })).toBe('bad')

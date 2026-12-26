@@ -4,6 +4,7 @@ import { DirtyForm } from '@/components/dirty-form'
 import { PanelPage } from '@/components/panel'
 import { SubNav } from '@/components/sub-nav'
 import { Button, Field, LinkButton, Notice, TextArea } from '@/components/ui'
+import { can } from '@/auth/permissions'
 import { MESSAGES } from '@/features/messages'
 import { hasAccount } from '@/features/online-payment/account'
 import { onlineEnabled } from '@/features/online-payment/mercado-pago'
@@ -20,24 +21,29 @@ import { AcceptingOrders, AutoApprove, CallsToWaiter, PrepTime, ServiceFee } fro
 
 const TABS = { identidade: 'Identidade', endereco: 'Fiscal e endereço', operacao: 'Operação', delivery: 'Delivery', pagamentos: 'Pagamentos' }
 type Tab = keyof typeof TABS
+/** As abas que o gerente também abre. */
+const SHARED: Tab[] = ['operacao', 'delivery']
 
 export default async function Settings({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string; aba?: string }>
 }) {
-  const { user, place } = await pageContext(params, 'settings.update')
+  const { user, place } = await pageContext(params, 'operation.update')
   const { m, aba } = await searchParams
-  const tab: Tab = aba && Object.hasOwn(TABS, aba) ? (aba as Tab) : 'identidade'
-  const data = await profile(user.id, place.id)
+  const owner = can(place.role, 'settings.update')
+  const tabs = owner ? (Object.keys(TABS) as Tab[]) : SHARED
+  const tab = tabs.find((t) => t === aba) ?? tabs[0]
+  // Fiscal, Pix e imagens são do dono; as abas do gerente não usam.
+  const data = owner ? await profile(user.id, place.id) : null
   const base = `/e/${place.id}/configuracoes`
   const hidden = <><input type="hidden" name="establishmentId" value={place.id} /><input type="hidden" name="section" value={tab} /></>
   const wrong = { identidade: 'Confira o nome.', endereco: 'Confira o CPF ou CNPJ, o WhatsApp e o CEP.', operacao: 'Confira os prazos, a taxa e os horários.', delivery: 'Confira a taxa e a distância.', pagamentos: 'Confira a chave Pix.' }
 
   return (
-    <PanelPage title="Configurações" subtitle="Perfil do estabelecimento" narrow>
-      <SubNav label="Partes do perfil" items={Object.entries(TABS).map(([key, label]) => ({ href: `${base}?aba=${key}`, label, current: key === tab }))} />
+    <PanelPage title="Configurações" subtitle={owner ? 'Perfil do estabelecimento' : 'Operação e delivery'} narrow>
+      <SubNav label="Partes do perfil" items={tabs.map((key) => ({ href: `${base}?aba=${key}`, label: TABS[key], current: key === tab }))} />
       <Notice message={m === 'bad' ? wrong[tab] : m ? MESSAGES[m] : undefined} good={m === 'ok' || m === 'mp_ok'} />
 
-      {tab === 'identidade' && (
+      {tab === 'identidade' && data && (
         <>
           <section aria-label="Imagens" className="card space-y-6">
             <ImageField establishmentId={place.id} kind="logo" label="Logo" hint="De preferência quadrada. Salva assim que você escolhe." id={data.logo} />
@@ -52,7 +58,7 @@ export default async function Settings({ params, searchParams }: {
         </>
       )}
 
-      {tab === 'endereco' && (
+      {tab === 'endereco' && data && (
         <DirtyForm action={saveProfile} className="card space-y-4">
           {hidden}
           <Field label="Razão social" name="legalName" maxLength={120} defaultValue={data.legal_name} />
@@ -98,7 +104,7 @@ export default async function Settings({ params, searchParams }: {
         </>
       )}
 
-      {tab === 'pagamentos' && (
+      {tab === 'pagamentos' && data && (
         <>
           <DirtyForm action={saveProfile} className="card space-y-4">
             {hidden}

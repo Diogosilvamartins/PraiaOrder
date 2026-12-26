@@ -25,7 +25,7 @@ export async function updateSettings(actorId: string, input: SettingsInput) {
   const parsed = schema.safeParse(input)
   if (!parsed.success) return 'bad' as const
   const v = parsed.data
-  // O RLS só deixa o dono alterar; para os outros, nenhuma linha muda.
+  // O RLS só deixa o dono e o gerente alterar; para os outros, nenhuma linha muda.
   return withUser(actorId, async (tx) => {
     const result = await tx.execute(sql`
       update public.establishments set auto_approve_enabled = ${v.enabled}, auto_approve_minutes = ${v.minutes},

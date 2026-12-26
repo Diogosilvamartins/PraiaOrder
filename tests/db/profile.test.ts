@@ -3,6 +3,7 @@ import { sql } from 'drizzle-orm'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { readImage } from '@/features/image'
 import { pixKey, profile, saveImage, updateProfile } from '@/features/profile/profile'
+import { openingHours, updateDelivery, updateSettings } from '@/features/settings/update'
 import { getDb } from '@/db/client'
 import { asUser, errorCode, member, newEstablishment, root } from './helpers'
 
@@ -53,6 +54,26 @@ describe('perfil do estabelecimento', () => {
   it('a parte pública não leva documento nem chave Pix', async () => {
     const [{ r }] = await root`select private.about(${est}) as r`
     expect(Object.keys(r).sort()).toEqual(['address', 'banner', 'description', 'events', 'landmark', 'logo', 'name', 'prepMinutes', 'whatsapp'])
+  })
+})
+
+describe('o que o gerente muda', () => {
+  const operation = { establishmentId: '', enabled: true, minutes: 7, servicePercent: 12, acceptingOrders: true, callsToWaiter: false, prepMinutes: 15,
+    hoursEnabled: true, hours: [{ weekday: 1, opens: '08:00', closes: '18:00' }] }
+  const delivery = { establishmentId: '', enabled: true, fee: '5,00', point: '-14.277,-38.996', radius: 3 }
+  it('Operação, horários e Delivery sim; o garçom e quem é de fora não', async () => {
+    expect(await updateSettings(manager, { ...operation, establishmentId: est })).toBe('ok')
+    expect(await openingHours(manager, est)).toEqual(operation.hours)
+    expect(await updateDelivery(manager, { ...delivery, establishmentId: est })).toBe('ok')
+    for (const user of [waiter, stranger]) {
+      expect(await updateSettings(user, { ...operation, establishmentId: est, minutes: 9 })).toBe('forbidden')
+      expect(await updateDelivery(user, { ...delivery, establishmentId: est, fee: '1,00' })).toBe('forbidden')
+    }
+  })
+  it('o nome o banco não deixa, nem direto', async () => {
+    expect(await errorCode(asUser(manager, sql`update public.establishments set name = 'Outro' where id = ${est}`))).toBe('42501')
+    expect(await errorCode(asUser(manager, sql`update public.establishments set name = 'Outro', accepting_orders = false where id = ${est}`))).toBe('42501')
+    expect(await errorCode(asUser(owner, sql`update public.establishments set name = 'Sol e Mar' where id = ${est}`))).toBe('ok')
   })
 })
 

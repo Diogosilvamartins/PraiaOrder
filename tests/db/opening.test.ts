@@ -58,11 +58,11 @@ describe('horário de funcionamento', () => {
     expect(await at(id, '2026-12-25T12:00Z')).toEqual({ open: false, next: null })
     expect(await order(water)).toEqual({ error: 'closed' })
   })
-  it('só o dono do próprio lugar muda os horários', async () => {
+  it('só o dono e o gerente do próprio lugar mudam os horários', async () => {
     const insert = (user: string) => asUser(user, sql`insert into public.opening_hours values (${id}, 1, '09:00', '18:00')`)
-    expect(await errorCode(insert(await member(id, 'manager')))).toBe('42501')
+    expect(await errorCode(insert(await member(id, 'waiter')))).toBe('42501')
     expect(await errorCode(insert(await member(await newEstablishment(), 'owner')))).toBe('42501')
-    await insert(await member(id, 'owner'))
+    await insert(await member(id, 'manager'))
     expect(await asUser(await member(await newEstablishment(), 'owner'), sql`select * from public.opening_hours where establishment_id = ${id}`)).toEqual([])
   })
 })
