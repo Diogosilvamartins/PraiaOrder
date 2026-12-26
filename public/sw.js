@@ -43,6 +43,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
+  // A ida ao Mercado Pago sai do site: o navegador faz esse caminho sozinho.
+  if (url.pathname.startsWith('/mercado-pago/')) return
   if (request.mode === 'navigate') event.respondWith(page(request))
   else if (url.pathname === '/offline.js') event.respondWith(fetch(request).catch(() => caches.match('/offline.js')))
   else if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/imagem/')) event.respondWith(file(request))
