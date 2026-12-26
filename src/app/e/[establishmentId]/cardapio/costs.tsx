@@ -96,7 +96,7 @@ export function Costs({ ingredients, lines, onLines, cmv, onCmv, price, onPrice 
           <Field label={unit ? `Qtd. em ${UNITS[unit]}` : 'Qtd.'} placeholder="0,400" inputMode="decimal" value={quantity} onChange={(e) => setQuantity(e.target.value)} onKeyDown={onEnter(addIngredient)} />
           <Button type="button" variant="secondary" onClick={addIngredient}>+ Insumo</Button>
         </div>
-      ) : <p className="text-base text-muted">Para calcular por quantidade, cadastre seus insumos no botão Insumos, na tela do Cardápio.</p>}
+      ) : <p className="text-base text-muted">Para calcular por quantidade, cadastre seus insumos na tela Estoque.</p>}
 
       <div className="grid grid-cols-2 items-end gap-3">
         <div className="col-span-2">

@@ -69,6 +69,15 @@ O dono liga em Configurações, Delivery: taxa, ponto no mapa e distância máxi
 - O mapa usa as imagens gratuitas do OpenStreetMap, sem garantia de serviço. O endereço delas fica só em `src/features/delivery/tiles.ts`.
 - Pedido com pagamento pelo celular só segue para o preparo depois de pago.
 
+## Estoque e relatórios
+
+Só dono e gerente. O insumo passa a ser controlado na primeira contagem ou entrada; sem isso, nada baixa e nada avisa. A receita de cada prato fica no Cardápio, no lápis do produto.
+
+- A baixa acontece uma vez, quando o pedido entra em preparo. Se ele for cancelado ou voltar para a confirmação, volta exatamente o que saiu.
+- O saldo só muda pela função `move_stock` e pela baixa automática. Cada mudança fica em `stock_moves`. O saldo pode ficar negativo: a venda não trava por contagem errada.
+- O custo é guardado no momento da venda, em `order_item_costs`. Venda anterior a isso usa o custo de hoje.
+- Os relatórios ficam no Início (até 366 dias por consulta, no horário da Bahia). Pedido cancelado não entra.
+
 ## Limites conhecidos
 
 - Recarregar a página sem sinal não abre o cardápio: o carrinho fica guardado, mas ainda não há app instalável.

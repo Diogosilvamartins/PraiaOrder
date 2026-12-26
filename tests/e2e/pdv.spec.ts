@@ -29,12 +29,13 @@ test('produto com foto e custos: o preço sugerido entra, o lápis edita e a lix
   await signIn(page, place.user.username)
   await page.goto(`/e/${place.id}/cardapio`)
 
-  await page.getByRole('button', { name: 'Insumos' }).click()
+  await page.getByRole('link', { name: 'Insumos' }).click()
+  await page.getByRole('button', { name: 'Novo insumo' }).click()
   await page.getByLabel('Insumo', { exact: true }).fill('Peixe')
-  await page.getByLabel('Custo da unidade').fill('40,00')
+  await page.getByLabel('Custo por kg').fill('40,00')
   await page.getByRole('button', { name: 'Cadastrar insumo' }).click()
-  await expect(page.getByRole('dialog').getByText('R$ 40,00/kg')).toBeVisible()
-  await page.getByRole('button', { name: 'Fechar' }).click()
+  await expect(page.getByTestId('stock-Peixe')).toContainText('R$ 40,00/kg')
+  await page.goto(`/e/${place.id}/cardapio`)
 
   await page.getByRole('button', { name: 'Novo item' }).click()
   const sheet = page.getByRole('dialog')

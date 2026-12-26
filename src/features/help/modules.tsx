@@ -160,9 +160,9 @@ export const HELP_MODULES: HelpModule[] = [
     scenes: [
       {
         title: 'Cadastre os insumos',
-        text: 'Em Cardápio, toque em Insumos e escreva o que você compra, a unidade e quanto custa cada uma.',
+        text: 'Em Estoque, toque em Novo insumo e escreva o que você compra, a unidade e quanto custa cada uma.',
         visual: (
-          <Screen title="Insumos" icon="dollar">
+          <Screen title="Estoque" icon="box">
             <Row icon="menu" label="Peixe" value="R$ 40,00/kg" at={0.3} />
             <Row icon="menu" label="Óleo" value="R$ 9,00/L" at={0.9} />
           </Screen>
@@ -192,12 +192,96 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'O preço do insumo mudou?',
-        text: 'Mude só em Insumos. O custo de todos os pratos que usam ele é refeito. O preço de venda, só você muda.',
+        text: 'Na Entrada, em Estoque, diga quanto pagou no total. O custo de todos os pratos que usam ele é refeito. O preço de venda, só você muda.',
         visual: (
           <Stage>
             <Row icon="menu" label="Peixe" value="R$ 48,00/kg" at={0.3} strong /><Then at={1} />
             <Pill at={1.4} tone="warn">CMV 35%</Pill>
           </Stage>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'estoque', title: 'Estoque', summary: 'Entrada, baixa automática e aviso antes de acabar.', icon: 'box',
+    targets: [{ action: 'stock.manage', path: 'estoque', label: 'Estoque' }],
+    scenes: [
+      {
+        title: 'Diga quanto você tem',
+        text: 'Em Contar, escreva a quantidade de agora. O insumo passa a ser controlado. Em Avisar com, ponha o mínimo.',
+        visual: (
+          <Screen title="Contar Peixe" icon="box">
+            <Row icon="box" label="Quanto tem agora" value={<Typing at={0.8}>10 kg</Typing>} at={0.3} strong />
+            <Tap at={2.4}>Salvar contagem</Tap>
+          </Screen>
+        ),
+      },
+      {
+        title: 'A baixa é automática',
+        text: 'Quando o pedido entra em preparo, os insumos do prato saem do estoque. Se o pedido for cancelado, eles voltam.',
+        visual: (
+          <Stage>
+            <Row icon="kitchen" label="Pedido 12" value="Preparando" at={0.3} strong /><Then at={1} />
+            <Row icon="box" label="Peixe" value="−0,3 kg" at={1.4} />
+          </Stage>
+        ),
+      },
+      {
+        title: 'Comprou? Lance a Entrada',
+        text: 'Diga quanto comprou e quanto pagou no total. O custo por unidade é calculado e os pratos são refeitos.',
+        visual: (
+          <Screen title="Entrada de Peixe" icon="box">
+            <Row icon="box" label="Comprou" value="5 kg" at={0.3} />
+            <Row icon="money" label="Pagou no total" value="R$ 210,00" at={0.9} />
+            <Pill at={1.8} tone="good">Novo custo: R$ 42,00/kg</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'O Início avisa antes de acabar',
+        text: 'Quando um insumo chega ao mínimo, o aviso aparece no Início. Toque nele para abrir o Estoque.',
+        visual: (
+          <Screen title="Início" icon="home">
+            <Pill at={0.4} tone="warn">1 insumo no estoque mínimo</Pill>
+            <Row icon="box" label="Peixe" value="1,2 kg" at={1.2} strong />
+          </Screen>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'relatorios', title: 'Relatórios', summary: 'Vendas, lucro por prato e taxa de cada garçom, no Início.', icon: 'dollar',
+    targets: [{ action: 'reports.view', path: '', label: 'Início' }],
+    scenes: [
+      {
+        title: 'Vendas do período',
+        text: 'No Início, desça até Relatórios e escolha Hoje, 7 dias, Este mês ou as datas. Toque em uma barra para ver o dia.',
+        visual: (
+          <Screen title="Vendas" icon="dollar">
+            <Row icon="money" label="Receita" value="R$ 4.300,00" at={0.3} strong />
+            <Row icon="box" label="Custo (CMV)" value="R$ 1.290,00" at={0.9} />
+            <Pill at={1.6} tone="good">Lucro R$ 3.010,00</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'O que dá mais lucro',
+        text: 'Lucratividade mostra cada produto com custo, lucro e margem. O que passou da meta de CMV aparece marcado.',
+        visual: (
+          <Screen title="Lucratividade" icon="dollar">
+            <Row icon="menu" label="Isca de peixe" value="R$ 940,00" at={0.3} strong />
+            <Pill at={1.2} tone="good">Mais lucro</Pill>
+          </Screen>
+        ),
+      },
+      {
+        title: 'Taxa de cada garçom',
+        text: 'Garçons soma os atendimentos e a taxa de serviço das comandas já pagas, por pessoa.',
+        visual: (
+          <Screen title="Garçons" icon="team">
+            <Row icon="team" label="ana, 32 atendimentos" value="R$ 210,00" at={0.3} strong />
+            <Row icon="team" label="rui, 27 atendimentos" value="R$ 184,00" at={0.9} />
+          </Screen>
         ),
       },
     ],

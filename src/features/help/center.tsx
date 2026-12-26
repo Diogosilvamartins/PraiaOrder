@@ -39,7 +39,7 @@ export function HelpCenter({ establishmentId, role, welcome }: { establishmentId
           {/* A chave recomeça o player ao trocar de módulo. */}
           <Player key={current.module.id} module={current.module} />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Link href={`/e/${establishmentId}/${current.target.path}`} className={buttonClass('primary')}>Abrir {current.target.label}</Link>
+            <Link href={`/e/${establishmentId}${current.target.path && `/${current.target.path}`}`} className={buttonClass('primary')}>Abrir {current.target.label}</Link>
             {next && <button type="button" className={buttonClass('secondary')} onClick={() => setChosen(chosen + 1)}>Próximo: {next.module.title}</button>}
           </div>
         </div>
