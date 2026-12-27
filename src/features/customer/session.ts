@@ -8,6 +8,7 @@ import type { CancelStatus } from '@/features/orders/cancel'
 import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
 import { qrImage } from '@/features/qr-image'
+import type { ChargeKind } from '@/features/online-payment/order-state'
 import type { NextOpening } from '@/features/settings/hours'
 import type { About } from '@/features/profile/about'
 import { identityInput } from './identity-input'
@@ -39,7 +40,17 @@ export async function openSession(qr: string, token: string): Promise<'new' | 'k
   return row.result as 'new' | 'kept' | 'busy' | null
 }
 
-export type CustomerFeed = { calling: boolean; rev: string }
+/**
+ * A tentativa da própria sessão ainda sem resultado, o que ainda se pode pagar e se há outro pagamento em
+ * confirmação, sem dizer de quem. Com a proteção desligada, `attempt` é nulo e `otherPayment`, falso.
+ */
+export type PaymentView = {
+  attempt: { kind: ChargeKind; cents: number; state: 'creating' | 'waiting_pix' | 'in_review' | 'uncertain'; manual: boolean } | null
+  available: number; otherPayment: boolean
+}
+
+/** Sem sessão válida, a rota responde sem os campos de pagamento. */
+export type CustomerFeed = { calling: boolean; rev: string } & Partial<PaymentView>
 
 /** Também aplica a aprovação por prazo. */
 export async function customerFeed(): Promise<CustomerFeed | null> {
@@ -70,7 +81,7 @@ export async function customerView(): Promise<CustomerView | null> {
   return row.view as CustomerView | null
 }
 
-export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
+export type CustomerTab = PaymentView & { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
   /** Quantas pessoas têm item na conta, e a parte desta. `cashFor` 0 é dinheiro sem troco. */
   people: number; cashFor: number | null; mine: { subtotal: number; service: number; paid: number; due: number } | null
   items: { name: string; quantity: number; cents: number; whole: number }[]

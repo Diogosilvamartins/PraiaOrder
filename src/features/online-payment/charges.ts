@@ -12,17 +12,34 @@ type Asked = 'screen' | 'on_demand' | 'scheduler'
 const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
 /** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
 const cents = z.number().int().min(1).max(100_000_000)
+/** Identifica a tentativa na tela: repetir com a mesma devolve o resultado dela, sem cobrar de novo. */
+const key = z.uuid().optional()
 const input = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('pix'), parts, cents: cents.optional() }),
+  z.object({ kind: z.literal('pix'), parts, cents: cents.optional(), key }),
   z.object({
-    kind: z.literal('card'), parts, cents,
+    kind: z.literal('card'), parts, cents, key,
     token: z.string().min(8).max(200), method: z.string().regex(/^[a-z_]{2,30}$/), type: z.enum(['credit_card', 'debit_card']),
     document: z.object({ type: z.enum(['CPF', 'CNPJ']), number: z.string().regex(/^[0-9A-Z]{11,14}$/) }).optional(),
   }),
 ])
 
 export type PayResult = 'ok' | 'invalid' | 'session' | 'off' | 'waiting' | 'paid' | 'too_many' | 'refused' | 'failed' | 'changed' | 'review' | 'unknown'
-type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean }
+type Started = { error: PayResult } | { error?: undefined; id: string; establishment: string; cents: number; ready: boolean
+  /** A `key` já tinha uma cobrança: `state` é como ela está. */
+  repeat?: boolean; state?: ChargeState | 'creating' | 'not_sent' | 'not_charged' | null }
+
+/** O resultado de um pedido repetido, pelo estado da cobrança original. Com crédito, nunca convida a pagar de novo. */
+function repeated(kind: ChargeKind, { state }: Extract<Started, { error?: undefined }>): PayResult {
+  switch (state) {
+    case 'approved': case 'partially_refunded': case 'disputed': case 'dispute_closed': case 'waiting_pix': return 'ok'
+    case 'in_review': return kind === 'card' ? 'review' : 'unknown'
+    case 'uncertain': return 'unknown'
+    // O primeiro envio ainda está em andamento.
+    case 'creating': return 'waiting'
+    case 'refused': case 'cancelled': case 'expired': case 'not_charged': return 'refused'
+    default: return 'failed'
+  }
+}
 
 /**
  * Grava o que se sabe da cobrança. Quem decide se a transição vale é o banco.
@@ -51,9 +68,10 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   const parsed = input.safeParse(body)
   if (!parsed.success) return { result: 'invalid' }
   const data = parsed.data
-  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}::uuid, ${data.cents ?? null}::integer) as r`)
+  const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}::uuid, ${data.cents ?? null}::integer, ${data.key ?? null}::uuid) as r`)
   const started = row.r as Started
   if (started.error !== undefined) return { result: started.error }
+  if (started.repeat) return { result: repeated(data.kind, started) }
   // Cobrança que já existe: o Pix é o mesmo QR; o cartão está em análise, e cobrar outro seria pagar duas vezes.
   if (started.ready) {
     const [current] = await getDb().execute(sql`select private.charge_state(${started.id}) as r`)

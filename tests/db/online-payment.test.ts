@@ -5,7 +5,7 @@ import { getDb } from '@/db/client'
 import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
 import { reconcile, startPayment } from '@/features/online-payment/charges'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, protectPayments, root } from './helpers'
 
 let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
 beforeAll(async () => { mp = await fakeMercadoPago() })
@@ -250,5 +250,60 @@ describe('pagamento pelo celular', () => {
     expect((feed as { alerts: string[] }).alerts.some((a) => a.startsWith('maquininha:'))).toBe(true)
     await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'card', 1000, ${randomUUID()}, ${tab.people[0].id})`)
     expect((await person())[0].people[0].card).toBe(false)
+  })
+})
+
+// Os casos acima que a SPEC lista como conflitantes ("Impacto nos testes atuais"), com a proteção ligada.
+describe('pagamento pelo celular no nível online', () => {
+  const protectedPlace = async () => {
+    const p = await place()
+    await protectPayments(p.id, 'online')
+    return p
+  }
+
+  it('Pix com erro 500 que não criou a ordem segue reservado, mesmo depois da conciliação', async () => {
+    const p = await protectedPlace()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.failOrders = true
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
+    mp.state.failOrders = false
+    log.mockRestore()
+    const count = mp.orders.length
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    // Busca vazia não é prova.
+    await p.check()
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    expect(mp.orders.length).toBe(count)
+  })
+
+  it('Pix com erro 500 que criou a ordem volta a aparecer depois da conciliação', async () => {
+    const p = await protectedPlace()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.send = [{ status: 500, applied: true }]
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
+    log.mockRestore()
+    const count = mp.orders.length
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    await p.check()
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
+    expect(mp.orders.length).toBe(count)
+  })
+
+  it('a terceira pessoa espera, sem limite de idade', async () => {
+    const p = await protectedPlace()
+    expect(await startPix(p.hash, { parts: 2 })).toBe('ok')
+    expect(await startPix(await p.join(), { parts: 1 })).toBe('ok')
+    await root`update public.online_charges set created_at = created_at - interval '11 minutes' where establishment_id = ${p.id}`
+    expect(await startPix(await p.join(), { parts: 1 })).toBe('waiting')
+  })
+
+  it('a equipe ainda recebe o valor com Pix aberto, e o Pix que cai depois continua registrado', async () => {
+    const p = await protectedPlace()
+    await startPix(p.hash, { parts: 1 })
+    const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
+    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
+    mp.pay(p.latest())
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
   })
 })

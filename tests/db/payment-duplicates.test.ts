@@ -136,7 +136,7 @@ describe('H1b: cartão sem resposta, depois Pix', () => {
     created = await newOrders(() => pix(s.p.hash))
   })
   it('H1b, cenário: o primeiro cartão foi cobrado sem resposta', () => scenarioOfLostCard(() => s))
-  it.fails('H1b [converte na Fase 12]: impede Pix da mesma sessão', () => {
+  it('H1b: impede Pix da mesma sessão', () => {
     expect(created).toBe(0)
   })
 })
@@ -154,7 +154,7 @@ describe('H1c: cartão sem resposta há 11 minutos, depois outro cartão', () =>
     scenarioOfLostCard(() => s)
     expect(early).toBe('waiting')
   })
-  it.fails('H1c [converte na Fase 12]: impede outro cartão depois de 11 minutos', () => {
+  it('H1c: impede outro cartão depois de 11 minutos', () => {
     expect(created).toBe(0)
   })
 })
@@ -170,7 +170,7 @@ describe('H2a: cartão em análise, depois Pix', () => {
     expect(s.result).toBe('review')
     expect(s.order).toMatchObject({ status: 'processing', total_amount: '40.01' })
   })
-  it.fails('H2a [converte na Fase 12]: cartão em análise impede Pix', () => {
+  it('H2a: cartão em análise impede Pix', () => {
     expect(created).toBe(0)
   })
 })
@@ -187,7 +187,7 @@ describe('H2b: cartão em análise, depois cartão de outro valor', () => {
     expect(s.result).toBe('review')
     expect(same).toBe('review')
   })
-  it.fails('H2b [converte na Fase 12]: cartão em análise impede cartão de outro valor', () => {
+  it('H2b: cartão em análise impede cartão de outro valor', () => {
     expect(created).toBe(0)
   })
 })
@@ -207,7 +207,7 @@ describe('D1: reserva de outra pessoa', () => {
     expect(first).toBe('ok')
     expect(early).toBe('waiting')
   })
-  it.fails('D1 [converte na Fase 12]: a reserva de outra sessão vale depois de 11 minutos', () => {
+  it('D1: a reserva de outra sessão vale depois de 11 minutos', () => {
     expect(created).toBe(0)
   })
 })
@@ -232,7 +232,7 @@ describe('D3: dois Pix simultâneos da mesma sessão', () => {
     for (const run of runs) expect(run.results).toContain('ok')
     expect(new Set(runs.map((run) => run.orders)).size).toBe(1)
   })
-  it.fails('D3 [converte na Fase 12]: deixam 1 cobrança só', () => {
+  it('D3: deixam 1 cobrança só', () => {
     expect(runs.map((run) => run.orders)).toEqual(Array(20).fill(1))
   })
 })
@@ -311,7 +311,7 @@ describe('D8: divisão da conta com cobrança sem resultado', () => {
   it('D8, cenário: com o Pix recém-criado a divisão está travada', () => {
     expect(early).toBe('locked')
   })
-  it.fails('D8 [converte na Fase 12]: continua travada depois de 11 minutos', () => {
+  it('D8: continua travada depois de 11 minutos', () => {
     expect(late).toBe('locked')
   })
 })
@@ -328,7 +328,7 @@ describe('D9: tela do cliente com cartão sem resposta', () => {
     scenarioOfLostCard(() => s)
     expect(view).toMatchObject({ total: 4001, paid: 0 })
   })
-  it.fails('D9 [converte na Fase 12]: customer_tab devolve a tentativa incerta', () => {
+  it('D9: customer_tab devolve a tentativa incerta', () => {
     expect(view.attempt).toMatchObject({ kind: 'card', cents: 4001 })
   })
 })

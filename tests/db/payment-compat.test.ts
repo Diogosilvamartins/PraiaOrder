@@ -77,7 +77,7 @@ describe('estrutura que o app anterior usa', () => {
   })
 
   it.each([
-    'private.start_charge(text, integer, text, uuid, integer)', 'private.charge_created(uuid, text, text, text)', 'private.charge_paid(uuid)',
+    'private.start_charge(text, integer, text, uuid, integer, uuid)', 'private.charge_created(uuid, text, text, text)', 'private.charge_paid(uuid)',
     'private.charge_failed(uuid)', 'private.charge_ended(uuid)', 'private.claim_charges(uuid, text)', 'private.customer_tab(text)',
     'private.session_paid(text)', 'private.delivery_track(text, text, uuid)', 'private.payment_token(uuid)',
     'public.add_payment(uuid, text, integer, uuid, uuid, integer)', 'public.delivery_step(uuid, text, uuid, text)',
