@@ -71,8 +71,12 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   // Sem sinal, recarregar a mesa ainda mostra o cardápio e o carrinho guardados no aparelho.
   await expect.poll(() => customer.evaluate(async () => !!(await caches.match('/mesa')))).toBe(true)
   await context.setOffline(true)
-  await customer.reload()
-  await expect(bar).toBeVisible()
+  // A própria tela pode recarregar sozinha quando a atualização dela falha sem sinal, e isso interrompe
+  // o recarregar do teste. Nos dois casos o que vale é o cardápio continuar aparecendo.
+  await expect(async () => {
+    await customer.reload()
+    await expect(bar).toBeVisible()
+  }).toPass({ timeout: 20_000 })
   await context.setOffline(false)
   await bar.click()
 
