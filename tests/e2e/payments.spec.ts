@@ -1,11 +1,12 @@
 /**
  * Ações que mexem em dinheiro são de dono ou gerente (T16 e T20 da SPEC pagamentos-duplicados-mercado-pago):
  * a rota CT-07, as telas e a tela Pagamentos. As respostas do Mercado Pago são cobertas em `tests/db/pix-cancel.test.ts`
- * e `tests/db/payment-resolve.test.ts`; aqui não há conta conectada, e nada é consultado.
+ * e `tests/db/payment-resolve.test.ts`. Só os testes do aviso de pagamento em verificação (T34) conectam a conta.
  */
 import { randomUUID } from 'node:crypto'
-import { expect, test, type Browser } from '@playwright/test'
-import { addStaff, newPlace, root, signIn } from './helpers'
+import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { fakeMercadoPago } from '../fake-mercado-pago'
+import { addStaff, connectMercadoPago, newPlace, openTable, protectPayments, root, signIn } from './helpers'
 
 const ORIGIN = { Origin: 'http://localhost:3000' }
 const REASON = 'Cliente desistiu do pedido'
@@ -17,6 +18,7 @@ async function setup(browser: Browser) {
   const [product] = await root`insert into public.products (establishment_id, category_id, name, price_cents, station) values (${place.id}, ${category.id}, 'Isca', 4000, 'kitchen') returning id`
   const [sector] = await root`insert into public.sectors (establishment_id, name) values (${place.id}, 'Areia') returning id`
   const [spot] = await root`insert into public.spots (establishment_id, sector_id, kind, label) values (${place.id}, ${sector.id}, 'table', '3') returning qr_token`
+  const qr = spot.qr_token as string
   const hash = randomUUID()
   await root`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null})`
   await root`select private.identify_customer(${hash}, 'Ana', '5573999990000')`
@@ -31,7 +33,7 @@ async function setup(browser: Browser) {
   }
   const status = async () => (await root`select status from public.orders where id = ${order.id}`)[0].status
   const voided = async () => (await root`select voided_at is not null as v from public.payments where establishment_id = ${place.id}`)[0].v
-  return { place, order: order.id as string, screen, status, voided }
+  return { place, qr, order: order.id as string, tab: order.tab_id as string, screen, status, voided }
 }
 
 test('a ação de cancelar Pix só vale pela própria página, para dono e gerente', async ({ browser, request }) => {
@@ -254,4 +256,92 @@ test('o dono reverte uma decisão, e a cobrança volta para a lista', async ({ b
   await expect(owner.getByRole('listitem', { name: 'Cobrança de Mesa 3 (Areia)' })).toBeVisible()
   await expect(decided).toHaveCount(0)
   expect(await charge()).toMatchObject({ status: 'creating', state: 'uncertain' })
+})
+
+/** A mesma comanda, com a proteção ligada e um Pix de R$ 20,00 em aberto, gerado pelo celular do cliente. */
+async function withPix(browser: Browser) {
+  const base = await setup(browser)
+  await connectMercadoPago(await (await browser.newContext()).newPage(), base.place)
+  await protectPayments(base.place.id, 'online')
+  const customer = await (await browser.newContext()).newPage()
+  await openTable(customer, `/q/${base.qr}`)
+  const answer = await customer.request.post('/mesa/pagar', { data: { kind: 'pix', cents: 2000 }, headers: ORIGIN })
+  expect(await answer.json()).toEqual({ result: 'ok' })
+  return base
+}
+
+const tabCard = (page: Page) => page.getByRole('listitem', { name: 'Comanda de Mesa 3 (Areia)' })
+const notice = (page: Page | Locator) => page.getByRole('group', { name: 'Pagamento online em verificação' })
+
+test('caixa e garçom veem o aviso, não cancelam o Pix, e o caixa ainda recebe no nível online', async ({ browser }) => {
+  const mp = await fakeMercadoPago()
+  try {
+    const { place, tab, screen } = await withPix(browser)
+    for (const role of ['waiter', 'cashier'] as const) {
+      const page = await screen(role)
+      await page.goto(`/e/${place.id}/comandas`)
+      const seen = notice(tabCard(page))
+      await expect(seen).toContainText('TotalR$ 40,00')
+      await expect(seen).toContainText('PagoR$ 10,00')
+      await expect(seen).toContainText('ReservadoR$ 20,00')
+      await expect(seen).toContainText('DisponívelR$ 10,00')
+      await expect(seen).toContainText('Receber o valor reservado pode cobrar o cliente 2 vezes.')
+      await expect(seen).toContainText('Para cancelar este Pix, chame o dono ou gerente.')
+      await expect(page.getByRole('button', { name: /Cancelar Pix/ })).toHaveCount(0)
+      expect(await page.content()).not.toContain('00020126PIX')
+      if (role === 'waiter') continue
+      // O PDV mostra o mesmo aviso, na lista de mesas a receber e na venda para a mesa.
+      await page.goto(`/e/${place.id}/pdv`)
+      await page.getByRole('button', { name: /^Mesas a receber/ }).click()
+      const sheet = page.getByRole('dialog', { name: 'Mesas e valores a receber' })
+      await sheet.getByText('Mesa 3 (Areia)').click()
+      await expect(notice(sheet)).toContainText('ReservadoR$ 20,00')
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Vender Isca' }).click()
+      await page.getByLabel('Para quem').selectOption({ label: 'Mesa 3, comanda aberta' })
+      await expect(notice(page.getByRole('region', { name: 'Venda' }))).toContainText('DisponívelR$ 10,00')
+      // A sugestão não muda, e o recebimento não é recusado.
+      await page.goto(`/e/${place.id}/comandas`)
+      await expect(tabCard(page)).toContainText('Receber R$ 30,00')
+      page.on('dialog', (dialog) => void dialog.accept())
+      await tabCard(page).getByRole('button', { name: 'Receber em pix de Mesa 3 (Areia)' }).click()
+      await expect.poll(async () => Number((await root`select coalesce(sum(amount_cents), 0) as paid from public.payments where tab_id = ${tab}`)[0].paid)).toBe(4000)
+    }
+  } finally {
+    await mp.close()
+  }
+})
+
+test('o dono cancela o Pix com justificativa, e sem confirmação o aviso continua', async ({ browser }) => {
+  const mp = await fakeMercadoPago()
+  try {
+    const { place, screen } = await withPix(browser)
+    const owner = await screen('manager')
+    await owner.goto(`/e/${place.id}/comandas`)
+    const seen = notice(tabCard(owner))
+    await seen.getByRole('button', { name: 'Cancelar Pix de R$ 20,00' }).click()
+    const dialog = owner.getByRole('dialog', { name: 'Cancelar o Pix de R$ 20,00 de Mesa 3 (Areia)?' })
+    // Sem justificativa nada é enviado.
+    await dialog.getByRole('button', { name: 'Confirmar' }).click()
+    expect(mp.requests.filter((r) => r.url.endsWith('/cancel'))).toEqual([])
+
+    mp.state.cancel = [{ status: 500 }]
+    await dialog.getByLabel('Justificativa').fill(REASON)
+    await dialog.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(dialog.getByText('Cancelamento não confirmado. O valor continua reservado.')).toBeVisible()
+    await dialog.getByRole('button', { name: 'Voltar' }).click()
+    await expect(seen).toContainText('ReservadoR$ 20,00')
+    await expect(seen).toContainText('Cancelamento não confirmado. O valor continua reservado.')
+    await owner.reload()
+    await expect(seen).toContainText('ReservadoR$ 20,00')
+
+    // A conciliação espaça as tentativas; a de cancelar não.
+    await seen.getByRole('button', { name: 'Cancelar Pix de R$ 20,00' }).click()
+    await dialog.getByLabel('Justificativa').fill(REASON)
+    await dialog.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(owner.getByText('Pix cancelado. O valor foi liberado.')).toBeVisible()
+    await expect(notice(tabCard(owner))).toHaveCount(0)
+  } finally {
+    await mp.close()
+  }
 })

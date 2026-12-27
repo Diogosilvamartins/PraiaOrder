@@ -1,19 +1,65 @@
 'use client'
 import { useRef, useState } from 'react'
+import { ReasonButton } from '@/components/reason-button'
 import { Button, Field } from '@/components/ui'
 import { useAct } from '@/components/use-act'
 import { formatPrice, parsePrice, PRICE_INPUT } from '@/features/money'
 import { billsFor } from '@/features/pdv/math'
-import type { TabPerson } from '@/features/service/staff'
+import type { OnlineNotice, TabPerson } from '@/features/service/staff'
 
 const METHODS = [['cash', 'Dinheiro'], ['card', 'Cartão'], ['pix', 'Pix']] as const
 const PARTS = [['all', 'Tudo'], ['half', 'Metade'], ['people', 'Por pessoas'], ['typed', 'Outro valor']] as const
 type Part = (typeof PARTS)[number][0]
 const ROUND = 'grid size-12 shrink-0 place-items-center rounded-full border border-field bg-white text-2xl font-bold disabled:opacity-40'
 
+/** O que fica à vista depois que a confirmação do cancelamento fecha. */
+const CANCEL_RESULTS: Record<string, string> = {
+  ok: 'Pix cancelado. O valor foi liberado.',
+  waiting: 'Cancelamento não confirmado. O valor continua reservado.',
+  paid: 'Este Pix já foi pago. Confira os valores.',
+  stale: 'A cobrança mudou antes da sua ação. Confira os valores.',
+}
+
+/**
+ * Aviso de que há pagamento online sem resultado, antes de receber (UI-03 e UI-08). Só informa: não muda a
+ * sugestão nem recusa. Cancelar o Pix é de dono e gerente; o banco só manda o id para eles.
+ */
+export function Verifying({ establishmentId, spot, online, total, paid, courier = false }: {
+  establishmentId: string; spot: string; online: OnlineNotice; total?: number; paid?: number
+  /** O entregador não recebe orientação sobre valores a receber, só para não cobrar. */ courier?: boolean
+}) {
+  const [result, setResult] = useState('')
+  const outcome = CANCEL_RESULTS[result] && <p role="status" className="font-semibold">{CANCEL_RESULTS[result]}</p>
+  if (online.reserved <= 0) return outcome || null
+  const rows = [['Total', total], ['Pago', paid], ['Reservado', online.reserved], ['Disponível', online.available]] as const
+  return (
+    <div role="group" aria-label="Pagamento online em verificação" className="space-y-2 rounded-control bg-warn-soft p-3 text-warn">
+      <p className="font-bold">{courier ? 'Pagamento online em verificação. Não cobre de novo: fale com um responsável' : 'Pagamento online em verificação'}</p>
+      <dl>
+        {rows.map(([label, cents]) => cents !== undefined && (
+          <div key={label} className="flex justify-between gap-3"><dt>{label}</dt><dd className="font-semibold">{formatPrice(cents)}</dd></div>
+        ))}
+      </dl>
+      {!courier && <p className="font-semibold">Receber o valor reservado pode cobrar o cliente 2 vezes.</p>}
+      {online.pix === null
+        ? online.pixOpen && <p>{courier ? 'Peça a um responsável para cancelar este Pix' : 'Para cancelar este Pix, chame o dono ou gerente.'}</p>
+        : online.pix.map((pix) => (
+          <ReasonButton
+            key={pix.id} establishmentId={establishmentId} body={{ kind: 'cancel-pix', id: pix.id }} className="w-full" onResult={setResult}
+            question={`Cancelar o Pix de ${formatPrice(pix.cents)} de ${spot}?`}
+            warning="O valor só é liberado quando o Mercado Pago confirmar. Avise o cliente para não pagar o código antigo."
+          >
+            Cancelar Pix de {formatPrice(pix.cents)}
+          </ReasonButton>
+        ))}
+      {outcome}
+    </div>
+  )
+}
+
 /** Escolhe de quem ou quanto (já vem "Tudo") e toca em como a pessoa pagou. Em dinheiro, o troco sai pronto. */
-export function Pay({ establishmentId, tabId, spot, paid, due, people }: {
-  establishmentId: string; tabId: string; spot: string; paid: number; due: number; people: TabPerson[]
+export function Pay({ establishmentId, tabId, spot, paid, due, people, online }: {
+  establishmentId: string; tabId: string; spot: string; paid: number; due: number; people: TabPerson[]; online: OnlineNotice
 }) {
   const { send: act, busy, error: failed } = useAct(establishmentId)
   const [payer, setPayer] = useState<string | null>(null)
@@ -56,6 +102,7 @@ export function Pay({ establishmentId, tabId, spot, paid, due, people }: {
   const owing = people.filter((p) => p.due > 0)
   return (
     <div className="space-y-3">
+      <Verifying establishmentId={establishmentId} spot={spot} online={online} total={paid + due} paid={paid} />
       {owing.length > 0 && people.filter((p) => p.cents > 0).length > 1 && (
         <div role="group" aria-label="De quem" className="flex flex-wrap gap-2">
           {[null, ...owing].map((p) => {

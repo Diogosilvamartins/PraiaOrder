@@ -61,6 +61,8 @@ export function Bill({ tab }: { tab: CustomerTab }) {
         {tab.paid > 0 && line('Já pago', tab.paid)}
         <div className="flex justify-between gap-3 text-2xl font-bold"><dt>Falta</dt><dd>{formatPrice(due)}</dd></div>
       </dl>
+      {/* Desligado o pagamento pelo celular, o que já foi enviado continua à vista. */}
+      {!tab.selfPay && tab.attempt && <Pay due={due} payment={tab} charge={tab.charge} pix={false} publicKey={null} />}
       {!tab.selfPay ? due > 0 && (
         <div className="space-y-2">
           <Button type="button" disabled={tab.billRequested || state === 'sending'} onClick={() => void ask(null)}>
@@ -70,12 +72,12 @@ export function Bill({ tab }: { tab: CustomerTab }) {
         </div>
       ) : (
         <>
-          {due > 0 && cash === null && <Pay due={due} mine={mine?.due} charge={tab.charge} pix={tab.pix} publicKey={tab.pix ? tab.publicKey : null} onMachine={(cents) => void ask(null, true, cents)} onCash={setCash} />}
+          {(due > 0 || tab.attempt) && cash === null && <Pay due={due} mine={mine?.due} payment={tab} charge={tab.charge} pix={tab.pix} publicKey={tab.pix ? tab.publicKey : null} onMachine={(cents) => void ask(null, true, cents)} onCash={setCash} />}
           {tab.wantsCard && due > 0 && <p role="status" className="rounded-control bg-good-soft p-4 font-bold text-good">Espere o garçom com a maquininha.</p>}
           {tab.cashFor !== null && cash === null && (
             <div className="space-y-2 rounded-control bg-good-soft p-4">
               <p role="status" className="font-bold text-good">Espere o garçom para pagar em dinheiro{tab.cashFor > 0 ? `, com troco para ${formatPrice(tab.cashFor)}` : ', sem troco'}.</p>
-              <button type="button" className="min-h-12 font-bold text-brand underline" onClick={() => setCash(mine?.due || due)}>Mudar o troco</button>
+              <button type="button" className="min-h-12 font-bold text-brand underline" onClick={() => setCash(Math.min(mine?.due || due, tab.available || due))}>Mudar o troco</button>
             </div>
           )}
           {cash !== null && (

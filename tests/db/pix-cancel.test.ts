@@ -624,8 +624,11 @@ describe('cancelamento no Mercado Pago', () => {
 
   it('não existe rota de cliente que cancele Pix', () => {
     const routes = readdirSync('src/app', { recursive: true, encoding: 'utf8' }).filter((f) => /\.tsx?$/.test(f))
-    const callers = routes.filter((f) => /cancelPix|cancel-pix|moneyAct|begin_pix_cancel/.test(readFileSync(`src/app/${f}`, 'utf8')))
+    const callers = routes.filter((f) => /cancelPix|moneyAct|begin_pix_cancel/.test(readFileSync(`src/app/${f}`, 'utf8')))
     expect(callers).toEqual(['e/[establishmentId]/pagamentos/acao/route.ts'])
+    // Somente a interface de comandas da equipe pode solicitar esta ação.
+    const buttons = routes.filter((f) => /cancel-pix/.test(readFileSync(`src/app/${f}`, 'utf8')))
+    expect(buttons).toEqual(['e/[establishmentId]/comandas/pay.tsx'])
   })
 
   it('sem a chave da conta que gerou o Pix, nada é chamado e o valor continua reservado', async () => {

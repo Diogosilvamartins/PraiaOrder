@@ -43,10 +43,12 @@ export async function openSession(qr: string, token: string): Promise<'new' | 'k
 /**
  * A tentativa da própria sessão ainda sem resultado, o que ainda se pode pagar e se há outro pagamento em
  * confirmação, sem dizer de quem. Com a proteção desligada, `attempt` é nulo e `otherPayment`, falso.
+ * `ended`: como terminou a última tentativa, enquanto não houver outra depois dela.
  */
 export type PaymentView = {
   attempt: { kind: ChargeKind; cents: number; state: 'creating' | 'waiting_pix' | 'in_review' | 'uncertain'; manual: boolean } | null
   available: number; otherPayment: boolean
+  ended: { id: string; kind: ChargeKind; cents: number; state: 'refused' | 'cancelled' | 'expired' } | null
 }
 
 /** Sem sessão válida, a rota responde sem os campos de pagamento. */

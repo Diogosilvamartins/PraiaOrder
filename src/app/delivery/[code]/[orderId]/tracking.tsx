@@ -79,11 +79,14 @@ export function Tracking({ code, order, feed, updated }: { code: string; order: 
           <p className="text-muted">{order.time}</p>
         </section>
 
-        {!cancelled && order.due > 0 && order.pay === 'online' && (
+        {!cancelled && (order.due > 0 || order.attempt) && order.pay === 'online' && (
           <Card title={`Falta pagar ${formatPrice(order.due)}`} icon="money">
             {order.status === 'pending' && <p>O preparo começa quando o pagamento cair.</p>}
             {order.online
-              ? <Pay due={order.due} charge={order.charge} pix publicKey={order.publicKey} url={`/delivery/${code}/${order.id}/pagar`} split={false} help="fale com o estabelecimento" />
+              ? <Pay
+                  due={order.due} payment={order} charge={order.charge} pix publicKey={order.publicKey} url={`/delivery/${code}/${order.id}/pagar`} split={false}
+                  help="fale com o estabelecimento" manager="fale com o dono ou gerente do estabelecimento"
+                />
               : <Notice message="O pagamento pelo celular está desligado. Fale com o estabelecimento." />}
           </Card>
         )}

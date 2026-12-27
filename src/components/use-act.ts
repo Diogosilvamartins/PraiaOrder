@@ -11,6 +11,9 @@ const ERRORS: Record<string, string> = {
   locked: 'Já há pagamento nesta comanda. A divisão não muda mais.',
   unpaid: 'Falta dizer como a pessoa pagou.',
   busy: 'A outra parte deste pedido já ficou pronta. Volte ela primeiro.',
+  // Cancelamento de Pix.
+  waiting: 'Cancelamento não confirmado. O valor continua reservado.',
+  paid: 'Este Pix já foi pago. Confira os valores.',
 }
 
 /** Muda o estado de um pedido ou chamada. Trava enquanto envia; sem resposta, deixa tentar de novo. */
@@ -25,9 +28,11 @@ export function useAct(establishmentId: string, errors?: Record<string, string>)
     setSending(true)
     setError('')
     navigator.vibrate?.(30)
+    // Cancelar Pix é ação financeira: vai pela outra rota e espera a resposta do Mercado Pago.
+    const money = body.kind === 'cancel-pix'
     try {
-      const response = await fetch(`/e/${establishmentId}/acao`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10_000),
+      const response = await fetch(`/e/${establishmentId}/${money ? 'pagamentos/acao' : 'acao'}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(money ? 60_000 : 10_000),
       })
       if (response.status === 401) { window.location.reload(); return undefined }
       if (!response.ok) throw new Error(`http ${response.status}`)

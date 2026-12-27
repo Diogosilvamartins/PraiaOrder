@@ -65,3 +65,26 @@ export async function signIn(page: Page, username: string, password = PASSWORD, 
   await page.getByRole('button', { name: 'Entrar' }).click()
   await expect(page).not.toHaveURL(/\/entrar$/)
 }
+
+/** Liga a proteção contra cobrança duplicada. A aplicação não tem função que faça isso. */
+export async function protectPayments(establishmentId: string, level: 'online' | 'completa') {
+  await root`insert into public.payment_protection (establishment_id, level) values (${establishmentId}, ${level})
+    on conflict (establishment_id) do update set level = excluded.level, changed_at = now()`
+}
+
+/** O dono conecta a conta, como na tela. O Mercado Pago de mentira precisa estar de pé. */
+export async function connectMercadoPago(page: Page, place: { id: string; user: { username: string } }) {
+  await signIn(page, place.user.username)
+  // O redirecionamento é parado na origem: o Playwright não intercepta o destino dele.
+  let state: string | null = null
+  await page.route('**/mercado-pago/conectar?*', async (route) => {
+    const response = await route.fetch({ maxRedirects: 0 })
+    state = new URL(response.headers().location).searchParams.get('state')
+    await route.fulfill({ status: 200, contentType: 'text/html', body: 'Mercado Pago', headers: { 'Set-Cookie': response.headers()['set-cookie'] } })
+  })
+  await page.goto(`/e/${place.id}/configuracoes?aba=pagamentos`)
+  await page.getByRole('link', { name: 'Conectar Mercado Pago' }).click()
+  await expect(page.getByText('Mercado Pago', { exact: true })).toBeVisible()
+  await page.goto(`/mercado-pago/retorno?code=abc&state=${state}`)
+  await expect(page.getByText('Mercado Pago conectado. Os clientes já podem')).toBeVisible()
+}

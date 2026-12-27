@@ -13,6 +13,7 @@ import { agoLabel, distanceLabel, meters, routeUrl, STALE_SECONDS, type Position
 import type { Delivery, DeliveryBoard } from '@/features/delivery/types'
 import { formatPrice } from '@/features/money'
 import { line } from '@/features/orders/line'
+import { Verifying } from '../comandas/pay'
 
 const EVERY_MS = 5_000
 const PAID_WITH = [['cash', 'Dinheiro'], ['card', 'Cartão'], ['pix', 'Pix']] as const
@@ -35,6 +36,7 @@ export function Deliveries({ establishmentId, name, role, enabled, orders, board
   const out = board.deliveries.filter((d) => d.status === 'out')
   const done = board.deliveries.filter((d) => d.status === 'done').reverse()
   const carrying = out.some((d) => d.mine)
+  const till = { establishmentId, courier: role === 'courier' }
   const gps = useCourier(establishmentId, carrying)
 
   // Quem leva vários pedidos aparece uma vez só no mapa.
@@ -55,11 +57,11 @@ export function Deliveries({ establishmentId, name, role, enabled, orders, board
 
       {out.length > 0 && (
         <Section title="A caminho" icon="delivery" count={out.length}>
-          {out.map((d) => <Card key={d.id} delivery={d}><OnTheWay establishmentId={establishmentId} delivery={d} position={positions[d.id]} /></Card>)}
+          {out.map((d) => <Card key={d.id} delivery={d} {...till}><OnTheWay establishmentId={establishmentId} delivery={d} position={positions[d.id]} /></Card>)}
         </Section>
       )}
       <Section title="Prontos para entrega" icon="check" count={ready.length} empty={board.preparing > 0 ? 'Nada pronto ainda.' : 'Nenhum pedido esperando entrega.'}>
-        {ready.map((d) => <Card key={d.id} delivery={d}><Leave establishmentId={establishmentId} delivery={d} couriers={role === 'courier' ? [] : board.couriers} /></Card>)}
+        {ready.map((d) => <Card key={d.id} delivery={d} {...till}><Leave establishmentId={establishmentId} delivery={d} couriers={role === 'courier' ? [] : board.couriers} /></Card>)}
       </Section>
       {orders && board.preparing > 0 && (
         <p><Link href={`/e/${establishmentId}/pedidos`} className="inline-flex min-h-12 items-center gap-2 font-bold text-brand underline">
@@ -92,7 +94,7 @@ function Section({ title, icon, count, empty, children }: { title: string; icon:
   )
 }
 
-function Card({ delivery: d, children }: { delivery: Delivery; children: ReactNode }) {
+function Card({ delivery: d, establishmentId, courier, children }: { delivery: Delivery; establishmentId: string; courier: boolean; children: ReactNode }) {
   return (
     <li data-testid={`delivery-${d.number}`} className="card space-y-3 border-2 border-good! bg-good-soft!">
       <div className="flex items-start justify-between gap-3">
@@ -108,6 +110,7 @@ function Card({ delivery: d, children }: { delivery: Delivery; children: ReactNo
         <Badge tone={d.due === 0 ? 'good' : 'warn'}>{d.due === 0 ? 'Pago' : d.pay === 'cash' ? 'Receber em dinheiro' : d.pay === 'card' ? 'Receber no cartão' : 'Ainda não pago'}</Badge>
       </p>
       {d.due > 0 && d.pay === 'cash' && d.changeFor && <p className="font-semibold">Troco para {formatPrice(d.changeFor)}: leve {formatPrice(d.changeFor - d.due)}</p>}
+      <Verifying establishmentId={establishmentId} spot={`Pedido ${d.number}`} online={d} courier={courier} />
       {children}
     </li>
   )

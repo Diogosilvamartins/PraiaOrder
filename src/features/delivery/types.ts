@@ -1,5 +1,6 @@
 import type { CustomerTab, CustomerView, PaymentView } from '@/features/customer/session'
 import type { CancelStatus } from '@/features/orders/cancel'
+import type { OnlineNotice } from '@/features/service/staff'
 import type { NextOpening } from '@/features/settings/hours'
 import type { About } from '@/features/profile/about'
 import type { Point, Position } from './geo'
@@ -29,7 +30,7 @@ export type Track = PaymentView & {
 export type TrackFeed = { rev: string; courier: Position | null }
 
 /** `customer` e `whatsapp` somem um dia depois; para o entregador, o número só vem com o pedido na mão. */
-export type Delivery = {
+export type Delivery = OnlineNotice & {
   id: string; number: number; status: 'waiting' | 'out' | 'done'; note: string; time: string; leftAt: string | null; doneAt: string | null
   customer: string | null; whatsapp: string | null; address: string; reference: string; to: Point | null
   totalCents: number; due: number; pay: DeliveryPay; changeFor: number | null

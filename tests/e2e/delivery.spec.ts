@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { addStaff, newPlace, root, signIn } from './helpers'
+import { addStaff, newPlace, protectPayments, root, signIn } from './helpers'
 
 const STORE = { latitude: -14.277, longitude: -38.996 }
 const HOME = { latitude: -14.281, longitude: -38.992 }
@@ -189,4 +190,40 @@ test('endereço digitado com CEP, localização negada e área de entrega', asyn
 
   await page.goto(`/delivery/${'0'.repeat(32)}`)
   await expect(page.getByRole('heading', { name: 'Este endereço não vale mais' })).toBeVisible()
+})
+
+test('com Pix em verificação, o entregador é avisado e não tem como cancelar', async ({ browser }) => {
+  const place = await newPlace()
+  await root`update public.establishments set delivery_enabled = true where id = ${place.id}`
+  const [c] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'x') returning id`
+  const [product] = await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${c.id}, 'Isca', 4000) returning id`
+  await root`insert into public.payment_accounts (establishment_id, mp_user_id, access_token, refresh_token, expires_at, connected_by)
+    values (${place.id}, '9001', 'cifrado', 'cifrado', now() + interval '90 days', ${place.user.id})`
+  await protectPayments(place.id, 'online')
+  const courierUser = await addStaff(place.id, 'courier')
+  const [{ queue_code: code }] = await root`select queue_code from public.establishments where id = ${place.id}`
+  const hash = randomUUID()
+  const dest = { name: 'Ana', whatsapp: '5573999990000', address: 'Rua do Porto, 12', pay: 'online' }
+  const [{ r: made }] = await root`select private.place_delivery(${code}, ${hash}, ${randomUUID()}::uuid, ${root.json(dest)},
+    ${root.json([{ productId: product.id, quantity: 1, optionIds: [] }])}, '') as r`
+  const [{ r: charge }] = await root`select private.start_charge(${hash}, 1, 'pix', ${made.id}::uuid, 4000) as r`
+  await root`select private.move_charge(${charge.id}, 'waiting_pix', 'send', null, ${`ORD-${charge.id}`}, 'codigo-do-pix')`
+  await root`update public.orders set status = 'ready' where id = ${made.id}`
+  await root`update public.deliveries set status = 'out', courier_id = ${courierUser.id}, left_at = now() where order_id = ${made.id}`
+
+  const courier = await (await device(browser)).newPage()
+  await signIn(courier, courierUser.username)
+  await courier.goto(`/e/${place.id}/entregas`)
+  const card = courier.getByTestId('delivery-1')
+  await expect(card).toContainText('Pagamento online em verificação. Não cobre de novo: fale com um responsável')
+  await expect(card).toContainText('Peça a um responsável para cancelar este Pix')
+  await expect(card.getByRole('button', { name: /Cancelar Pix/ })).toHaveCount(0)
+  expect(await courier.content()).not.toContain('codigo-do-pix')
+  expect(await courier.content()).not.toContain(charge.id)
+
+  const owner = await (await device(browser)).newPage()
+  await signIn(owner, place.user.username)
+  await owner.goto(`/e/${place.id}/entregas`)
+  await expect(owner.getByTestId('delivery-1').getByRole('button', { name: 'Cancelar Pix de R$ 40,00' })).toBeVisible()
+  expect(await owner.content()).not.toContain('codigo-do-pix')
 })

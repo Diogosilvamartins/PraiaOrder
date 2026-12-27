@@ -72,9 +72,15 @@ function call(a: z.infer<typeof input>): SQL {
   }
 }
 
+/**
+ * O que está em confirmação numa comanda. `pix`: os Pix que dá para cancelar, sem o código; nulo para quem não é
+ * dono nem gerente.
+ */
+export type OnlineNotice = { reserved: number; available: number; pixOpen: boolean; pix: { id: string; cents: number }[] | null }
+
 /** `cents` é o consumo da pessoa, `due` o que falta ela pagar com a taxa. `cashFor` 0 é dinheiro sem troco. */
 export type TabPerson = { id: string; name: string; cents: number; service: number; paid: number; due: number; cashFor: number | null; /** Quer pagar na maquininha. */ card: boolean; /** Quanto disse que vai pagar. */ wants: number | null }
-export type Tab = {
+export type Tab = OnlineNotice & {
   id: string; spot: string; status: 'open' | 'closed'; waived: boolean; billRequested: boolean; opened: string
   subtotal: number; service: number; total: number; paid: number
   /** Com pagamento feito, a divisão não muda mais. */

@@ -13,9 +13,10 @@ const ERRORS = {
  * Ação que só dono ou gerente autoriza: o toque abre a confirmação, e nada é enviado sem a justificativa.
  * Quem decide se pode é o banco.
  */
-export function ReasonButton({ establishmentId, body, question, warning, variant = 'danger', className, label, children }: {
+export function ReasonButton({ establishmentId, body, question, warning, variant = 'danger', className, label, onResult, children }: {
   establishmentId: string; body: Record<string, string | boolean>; question: string; /** O que a pessoa precisa saber antes. */ warning?: string
   variant?: Variant; className?: string; /** Nome do botão para leitor de tela. */ label?: string; children: ReactNode
+  /** O que o servidor respondeu, para quem precisa mostrar depois que a confirmação fecha. */ onResult?: (result: string) => void
 }) {
   const { send, sending, busy, error } = useAct(establishmentId, ERRORS)
   const [open, setOpen] = useState(false)
@@ -27,6 +28,7 @@ export function ReasonButton({ establishmentId, body, question, warning, variant
   const confirm = async (event: FormEvent) => {
     event.preventDefault()
     const result = await send({ ...body, reason })
+    if (result) onResult?.(result)
     // Outra pessoa fez antes: a tela já se atualiza.
     if (result === 'ok' || result === 'closed' || result === 'stale') dialog.current?.close()
   }

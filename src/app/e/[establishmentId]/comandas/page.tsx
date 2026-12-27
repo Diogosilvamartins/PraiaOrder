@@ -77,7 +77,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
                 <p key={p.id} className="rounded-control bg-warn-soft p-3 font-semibold text-warn">{p.name} vai pagar {p.wants ? `${formatPrice(p.wants)} ` : ''}no cartão. Leve a maquininha.</p>
               ))}
               {tab.total > tab.paid
-                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} />
+                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} online={tab} />
                 : <ActionButton establishmentId={place.id} body={{ kind: 'close', id: tab.id }}>Fechar comanda</ActionButton>}
               {tab.releasable && <Release establishmentId={place.id} tabId={tab.id} spot={tab.spot} cents={tab.total - tab.paid} />}
               {(tab.service > 0 || tab.waived) && (

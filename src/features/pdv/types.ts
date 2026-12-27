@@ -1,7 +1,8 @@
 import type { CustomerView } from '@/features/customer/session'
+import type { OnlineNotice } from '@/features/service/staff'
 
 export type PayMethod = 'cash' | 'pix' | 'credit' | 'debit'
-export type PdvSpot = { id: string; name: string; sector: string; status: 'open' | 'free' | 'occupied' | 'reserved' | 'paid'; waived: boolean }
+export type PdvSpot = OnlineNotice & { id: string; name: string; sector: string; status: 'open' | 'free' | 'occupied' | 'reserved' | 'paid'; waived: boolean }
 export type PdvView = { servicePercent: number; menu: CustomerView['menu']; spots: PdvSpot[] }
 
 export type CashOpen = {

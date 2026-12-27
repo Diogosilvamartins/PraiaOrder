@@ -13,6 +13,7 @@ import { billsFor, serviceOn } from '@/features/pdv/math'
 import type { PayMethod, PdvSpot, PdvView, SaleResult } from '@/features/pdv/types'
 import { Paper, type Sold } from './print'
 import { send } from './send'
+import { Verifying } from '../comandas/pay'
 
 const METHODS: [PayMethod, string][] = [['cash', 'Dinheiro'], ['pix', 'Pix'], ['credit', 'Crédito'], ['debit', 'Débito']]
 const STATUS: Record<PdvSpot['status'], string> = { open: 'comanda aberta', free: 'livre', occupied: 'ocupada', reserved: 'reservada', paid: 'paga' }
@@ -264,6 +265,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table }: 
                 )}
               </fieldset>
 
+              {!table && spot && <Verifying key={spot.id} establishmentId={establishmentId} spot={spot.name} online={spot} />}
               {error && <p role="alert" className="font-semibold text-price">{error}</p>}
               {missing && <p role="alert" className="font-semibold text-price">Um item saiu do cardápio. Tire da venda para continuar.</p>}
               {draft.sent && !sending ? (

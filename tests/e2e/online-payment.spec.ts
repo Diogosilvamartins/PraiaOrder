@@ -59,12 +59,17 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     await bill.getByRole('button', { name: 'Dividir a conta' }).click({ timeout: 20_000 })
     await expect(bill.getByLabel('Valor a pagar')).toHaveValue(/20,00/)
     if (process.env.SHOTS) await customer.screenshot({ path: `${process.env.SHOTS}/conta-dividir.png`, fullPage: true })
+    const keys: string[] = []
+    customer.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/mesa/pagar')) keys.push(r.postDataJSON().key) })
     mp.state.refuseOrders = true
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await expect(bill.getByText('O Mercado Pago recusou o Pix. Pague de outro jeito ou chame o garçom.')).toBeVisible()
     mp.state.refuseOrders = false
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await expect(bill.getByAltText('QR Code do Pix')).toBeVisible()
+    // Cada tentativa leva uma chave, e depois da recusa ela é outra (RF-08).
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(2)
     await bill.getByRole('button', { name: 'Copiar código Pix' }).click()
     await expect(bill.getByRole('button', { name: 'Código copiado' })).toBeVisible()
     expect(await customer.evaluate(() => navigator.clipboard.readText())).toBe(await bill.getByTestId('pix-code').textContent())
