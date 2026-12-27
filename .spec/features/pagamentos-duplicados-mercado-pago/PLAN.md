@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Baseado na SPEC v1.6 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Fases 1 a 6 já registradas na branch local até `a0acfba`. Retomar na Fase 7 depois de P3. A correção da Fase 3 foi registrada manualmente. Conferir o histórico Git antes de retomar.
+Baseado na SPEC v1.7 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Fases 1 a 6 já registradas na branch local até `a0acfba`. Retomar na Fase 7 depois de P3. A correção da Fase 3 foi registrada manualmente. Conferir o histórico Git antes de retomar.
 
 ## Request Summary
 
@@ -267,11 +267,11 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 - **Risk**: Baixo
 - **Dependencies**: T12
 
-### T14 — Autorização de cancelamento e estorno no banco
+### T14 — Autorização de cancelamento e estorno por papel, dia e caixa
 - **Files**: `db/migrations/20261227000005_pix_cancel.sql`, `tests/db/pix-cancel.test.ts`, testes de venda e anulação de pagamento afetados
-- **Change**: mapear funções de venda, pedido, PDV, entrega, anulação de pagamento e devolução manual. Na migration nova, restringir toda autorização financeira a dono ou gerente ativo da barraca do recurso, inclusive caminhos legados. Rever `cancel_order`, `decide_cancel`, `reject_order` quando anula venda, `private.ask_cancel` (só solicita). Preservar assinaturas e ações operacionais sem efeito financeiro. Criar `public.charge_cancels`, `public.begin_pix_cancel` e `private.finish_pix_cancel` restrita ao servidor e à tentativa autorizada. Validar identidade autenticada, papel atual e recurso na transação. Auditar conforme RF-25 e RF-30, inclusive falhas. Nenhuma via de cliente cancela diretamente. Aplicar em todos os níveis.
-- **Covers**: RF-25, RF-30, RF-24, RF-41, RF-45, RNF-05, K1
-- **Tests**: `tests/db/pix-cancel.test.ts` e testes de cada função afetada. Dono e gerente local autorizam. Negar cliente original e vinculado, garçom, caixa, entregador, bar, cozinha, papel revogado e gestores de outra barraca. Conferir acesso direto ao banco, ausência de efeito financeiro e auditoria. Negar cartão e Pix sem ordem nesta via.
+- **Change**: mapear funções de venda, pedido, PDV, entrega, anulação de pagamento e devolução manual. Na migration nova, restringir toda autorização financeira a dono ou gerente ativo da barraca do recurso, inclusive caminhos legados. Rever `cancel_order`, `decide_cancel`, `reject_order` quando anula venda, `private.ask_cancel` (só solicita). Preservar assinaturas e ações operacionais sem efeito financeiro. Criar `public.charge_cancels`, `public.begin_pix_cancel` e `private.finish_pix_cancel` restrita ao servidor e à tentativa autorizada. Validar identidade autenticada, papel atual e recurso na transação. Auditar conforme RF-25 e RF-30, inclusive falhas. Nenhuma via de cliente cancela diretamente. Aplicar em todos os níveis. Implementar K2 no banco. Gerente cancela pedido apenas no dia local da venda. Para estorno ou anulação, exigir o dia local do pagamento e o caixa original aberto e comprovado. Fora desses limites, só dono. Cancelar Pix pendente independe do dia e caixa. Tratar operações combinadas pela interseção das permissões. Serializar com o fechamento e conferir data após travas. Criar `private.safe_text` já aqui conforme RF-45. Justificativa obrigatória inclusive para o dono. Proteger o histórico contra edição e exclusão.
+- **Covers**: RF-25, RF-30, RF-24, RF-41, RF-45, RNF-05, K1, K2
+- **Tests**: `tests/db/pix-cancel.test.ts` e testes de cada função afetada. Dono e gerente local autorizam. Negar cliente original e vinculado, garçom, caixa, entregador, bar, cozinha, papel revogado e gestores de outra barraca. Conferir acesso direto ao banco, ausência de efeito financeiro e auditoria. Cobrir meia-noite local com caixa aberto, fechamento no mesmo dia, caixa substituto ou ausente, data adulterada, fechamento concorrente, dono autorizado, gerente no prazo, Pix pendente de ontem, Pix pago, estorno parcial, motivo ausente e imutabilidade. Negar cartão e Pix sem ordem nesta via.
 - **Aceite**: nenhuma chamada ao provedor ou alteração de saldo em recusa. Duas confirmações simultâneas da mesma operação geram uma única tentativa. Sem aprovação, a solicitação não cancela nada. Atualizar apenas expectativas de permissão que K1 revogou e manter cobertura de compatibilidade.
 - **Risk**: Médio
 - **Dependencies**: T13
@@ -287,8 +287,8 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T16 — Ação financeira exclusiva de dono e gerente
 - **Files**: `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/features/online-payment/resolve.ts`, rotas, ações e telas existentes de venda e estorno afetadas, `tests/db/pix-cancel.test.ts`, `tests/e2e/payments.spec.ts`, `docs/agents/domain_rules.md`
-- **Change**: implementar CT-07 apenas pela ação autenticada da equipe. Não criar cancelamento de Pix para mesa ou delivery do cliente. Nas ações existentes, restringir autorização de cancelamento e estorno segundo K1. Usar a sessão real, conferir origem, papel ativo e estabelecimento no servidor e no banco, sem confiar no corpo. Ocultar os controles para outros papéis, orientar a chamar dono ou gerente e preservar solicitações sem efeito financeiro. Documentar revisão de acessos externos. Não emitir estorno pelo app.
-- **Covers**: RF-25, RF-30, CT-06, CT-07, RF-24, UI-10, K1
+- **Change**: implementar CT-07 apenas pela ação autenticada da equipe. Não criar cancelamento de Pix para mesa ou delivery do cliente. Nas ações existentes, restringir autorização de cancelamento e estorno segundo K1. Usar a sessão real, conferir origem, papel ativo e estabelecimento no servidor e no banco, sem confiar no corpo. Ocultar os controles para outros papéis, orientar a chamar dono ou gerente e preservar solicitações sem efeito financeiro. Exigir `reason` conforme RF-45. Verificar K2 em todas as vias, inclusive chamadas diretas e confirmação em tela antiga. Documentar revisão de acessos externos. Não emitir estorno pelo app.
+- **Covers**: RF-25, RF-30, CT-06, CT-07, RF-24, UI-10, K1, K2
 - **Tests**: origem diferente recebe 403. Cobrir CT-07, chamadas diretas com papel inválido, troca de barraca ou papel após abrir a tela, rotas de cliente ausentes, solicitação sem efeito e autorização válida por cada gestor. Testar as telas com caixa e garçom sem ações financeiras de cancelamento ou estorno.
 - **Aceite**: tentativas sem autorização não chamam o Mercado Pago. Nenhum papel pode decidir em outra barraca. Estorno externo confirmado continua conciliável.
 - **Risk**: Alto — revisar todas as rotas antigas e as permissões de banco.
@@ -296,7 +296,7 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T17 — Decisão manual, registro e proteção da conta conectada
 - **Files**: `db/migrations/20261227000006_charge_resolution.sql`, `tests/db/payment-resolve.test.ts`
-- **Change**: criar `public.money_actions`, só de inclusão, com os campos de RF-45, e `private.safe_text` (10 a 500 caracteres, recusa sequência com formato de cartão, CPF ou CNPJ). Criar `public.resolve_charge(cobrança, decisão, motivo, evidência, estado visto)`: exige marca de resolução manual; `in_review` se a última situação confirmada for em análise; Pix aberto exige cancelamento com resultado gravado; "cobrado" registra 1 pagamento ligado à cobrança; "não cobrado" libera e continua consultável por 30 dias; não reabre comanda. Crédito posterior a "não cobrado" é registrado; crédito posterior a "cobrado" só confirma o pagamento existente. `remove_payment_account` e `save_payment_account` com outro `mp_user_id` respondem `pix_open` se houver cobrança não resolvida ou "não cobrado" em acompanhamento.
+- **Change**: criar `public.money_actions`, só de inclusão, com os campos de RF-45, e reutilizar `private.safe_text` de T14 (10 a 500 caracteres, recusa sequência com formato de cartão, CPF ou CNPJ). Criar `public.resolve_charge(cobrança, decisão, motivo, evidência, estado visto)`: exige marca de resolução manual; `in_review` se a última situação confirmada for em análise; Pix aberto exige cancelamento com resultado gravado; "cobrado" registra 1 pagamento ligado à cobrança; "não cobrado" libera e continua consultável por 30 dias; não reabre comanda. Crédito posterior a "não cobrado" é registrado; crédito posterior a "cobrado" só confirma o pagamento existente. `remove_payment_account` e `save_payment_account` com outro `mp_user_id` respondem `pix_open` se houver cobrança não resolvida ou "não cobrado" em acompanhamento.
 - **Covers**: RF-18, RF-19, RF-22, RF-24, RF-40, RF-45, RNF-05, CT-06
 - **Tests**: `tests/db/payment-resolve.test.ts` — papéis recusados, texto vazio, curto e com número proibido, 2 decisões simultâneas, decisão contra crédito, crédito no 29º dia, reconexão da mesma conta aceita
 - **Aceite**: valores antes e depois são lidos na mesma transação; o registro não pode ser alterado nem apagado.
@@ -305,7 +305,7 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T18 — Fluxo de decisão no app e fim de D7
 - **Files**: `src/features/online-payment/resolve.ts`, `src/features/online-payment/account.ts`, `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/app/mercado-pago/retorno/route.ts`, `src/features/messages.ts`, `tests/db/payment-resolve.test.ts`, `tests/db/payment-duplicates.test.ts`
-- **Change**: tipo `resolve`: confirmar autorização explícita do dono ou gerente da barraca antes de tentar cancelar Pix. Não usar resolução como atalho para cancelar. Depois consultar o Mercado Pago, tentar cancelar se for Pix aberto e só então decidir; prova nova responde `stale`. Mostrar `pix_open` ao conectar outra conta, sem prometer 30 minutos no texto. Converter D7a e D7b em `it`.
+- **Change**: tipo `resolve`: confirmar autorização explícita do dono ou gerente da barraca antes de tentar cancelar Pix. Exigir o motivo também no cancelamento indireto e manter K2. Não usar resolução como atalho para cancelar. Depois consultar o Mercado Pago, tentar cancelar se for Pix aberto e só então decidir; prova nova responde `stale`. Mostrar `pix_open` ao conectar outra conta, sem prometer 30 minutos no texto. Converter D7a e D7b em `it`.
 - **Covers**: RF-18, RF-22, RNF-11, RNF-12, RNF-16, CT-06
 - **Tests**: `tests/db/payment-resolve.test.ts` — prova vence a decisão, consulta que falha não impede a decisão permitida, `in_review` mesmo com o Mercado Pago fora do ar
 - **Aceite**: nenhuma decisão é gravada antes do resultado da consulta ou da falha dela.
@@ -395,7 +395,7 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T28 — Cancelamento de pedido na ordem fixa de travas
 - **Files**: `db/migrations/20261227000010_payment_intents.sql`, `tests/db/tab-locks.test.ts`
-- **Change**: redefinir `cancel_order`, `decide_cancel` e `reject_order` para travar pedido e depois comanda, preservando as restrições de K1 da T14 e as respostas atuais. Conferir que `set_tab_service`, `ask_cancel` e o gatilho da entrega seguem a mesma ordem.
+- **Change**: redefinir `cancel_order`, `decide_cancel` e `reject_order` para travar pedido e depois comanda, preservando as restrições K1 e K2 da T14 e as respostas atuais. Conferir que `set_tab_service`, `ask_cancel` e o gatilho da entrega seguem a mesma ordem.
 - **Covers**: RNF-01, RF-30, RNF-03
 - **Tests**: `tests/db/tab-locks.test.ts` — 100 repetições de cancelamento contra cobrança online e contra recebimento, com 0 deadlocks; manter os testes de autorização de K1 verdes, inclusive nas funções redefinidas
 - **Aceite**: total, pago e reservado terminam coerentes em qualquer ordem dos eventos.
@@ -449,7 +449,7 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T34 — Aviso e cancelamento de Pix nas telas da equipe
 - **Files**: `src/app/e/[establishmentId]/comandas/page.tsx`, `src/app/e/[establishmentId]/comandas/pay.tsx`, `src/app/e/[establishmentId]/pdv/sale.tsx`, `src/app/e/[establishmentId]/entregas/deliveries.tsx`, `src/components/use-act.ts`, `tests/e2e/payments.spec.ts`, `tests/e2e/delivery.spec.ts`
-- **Change**: antes de confirmar recebimento, mostrar "Pagamento online em verificação", reservado, disponível e o alerta de que receber o valor reservado pode cobrar o cliente 2 vezes. Não mudar a sugestão nem recusar. Oferecer "Cancelar Pix", com confirmação, somente a dono e gerente da barraca. Caixa e garçom devem chamar a gestão. O entregador vê "Pagamento online em verificação. Não cobre de novo: fale com um responsável" e "Peça a um responsável para cancelar este Pix".
+- **Change**: antes de confirmar recebimento, mostrar "Pagamento online em verificação", reservado, disponível e o alerta de que receber o valor reservado pode cobrar o cliente 2 vezes. Não mudar a sugestão nem recusar. Oferecer "Cancelar Pix", com justificativa obrigatória e confirmação, somente a dono e gerente da barraca. Caixa e garçom devem chamar a gestão. O entregador vê "Pagamento online em verificação. Não cobre de novo: fale com um responsável" e "Peça a um responsável para cancelar este Pix".
 - **Covers**: UI-03, UI-08, UI-10, RF-25
 - **Tests**: `tests/e2e/payments.spec.ts` — caixa vê o aviso e ainda recebe em online, caixa e garçom não podem cancelar; cancelamento não confirmado mantém o aviso; `tests/e2e/delivery.spec.ts` — entregador sem opção de cancelar
 - **Aceite**: o aviso aparece em qualquer nível quando há valor reservado; o código Pix não aparece para a equipe.
@@ -521,16 +521,16 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 
 ### T42 — Excedente e destinação autorizada
 - **Files**: `db/migrations/20261227000015_tab_excess.sql`, `tests/db/tab-excess.test.ts`, `tests/db/payment-legacy.test.ts`
-- **Change**: criar `public.tab_excess`, `public.tab_excess_moves` e `public.payment_returns` (devolução registrada à mão). Criar `private.sync_excess(comanda)`, chamada depois de pagamento, pedido, cancelamento, taxa e devolução, com no máximo 1 excedente aberto por comanda, e um excedente próprio para cada segunda ordem aprovada. Criar `public.resolve_excess`, que aceita devolvido ou destinado com autorização, com os campos de RF-32. `private.tab_totals` mantém a forma e passa a descontar o devolvido do pago. `adopt_legacy` passa a converter cada comanda já paga acima do total em 1 excedente: origem "legado" se anterior à implantação. `money_watch` deixa de listar o que virou excedente.
+- **Change**: criar `public.tab_excess`, `public.tab_excess_moves` e `public.payment_returns` (devolução registrada à mão). Criar `private.sync_excess(comanda)`, chamada depois de pagamento, pedido, cancelamento, taxa e devolução, com no máximo 1 excedente aberto por comanda, e um excedente próprio para cada segunda ordem aprovada. Criar `public.resolve_excess`, que aceita devolvido ou destinado com autorização, com os campos de RF-32. Em devolução manual, conferir K2 pelo pagamento original e caixa sob trava, sem confiar na data informada. Se o vínculo for ambíguo, só o dono pode registrar. Não filtrar devoluções externas confirmadas. `private.tab_totals` mantém a forma e passa a descontar o devolvido do pago. `adopt_legacy` passa a converter cada comanda já paga acima do total em 1 excedente: origem "legado" se anterior à implantação. `money_watch` deixa de listar o que virou excedente.
 - **Covers**: RF-30, RF-31, RF-32, RF-36, RF-45, RF-24, UI-04, RNF-01, RNF-05
-- **Tests**: `tests/db/tab-excess.test.ts` — R$ 40,00 em dinheiro e cartão tardio, cancelamento de R$ 15,00 com cartão em análise, devolução parcial, destinação sem autorização recusada, consumo novo reduz o excedente; `tests/db/payment-legacy.test.ts` — conversão executada 2 vezes gera 1 excedente
+- **Tests**: `tests/db/tab-excess.test.ts` — R$ 40,00 em dinheiro e cartão tardio, cancelamento de R$ 15,00 com cartão em análise, devolução parcial, limites de K2 inclusive após fechamento e em data retroativa, destinação sem autorização recusada, consumo novo reduz o excedente; `tests/db/payment-legacy.test.ts` — conversão executada 2 vezes gera 1 excedente
 - **Aceite**: nenhuma opção retém valor sem autorização; excedente não entra em gorjeta, taxa ou comissão.
 - **Risk**: Alto — altera a função central de totais
 - **Dependencies**: T41
 
 ### T43 — Ação de excedente e aviso antes de cancelar
 - **Files**: `src/features/online-payment/resolve.ts`, `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/app/e/[establishmentId]/pedidos/detail.tsx`, `src/features/orders/board.ts`, `tests/db/tab-excess.test.ts`
-- **Change**: criar o tipo `resolve-excess` exclusivo de dono e gerente local, com checagem no banco e no servidor e registro auditável. Antes de confirmar cancelamento de pedido em comanda com cobrança não resolvida ou paga, avisar que pode haver valor a devolver.
+- **Change**: criar o tipo `resolve-excess` exclusivo de dono e gerente local, com checagem no banco e no servidor e registro auditável. Aplicar K2 à devolução e indicar quando só o dono pode decidir. Antes de confirmar cancelamento de pedido em comanda com cobrança não resolvida ou paga, avisar que pode haver valor a devolver.
 - **Covers**: RF-30, RF-32, CT-06
 - **Tests**: `tests/db/tab-excess.test.ts` — papéis e campos recusados; 0 deadlocks em 100 repetições de cancelamento contra pagamento
 - **Aceite**: nenhuma destinação vem sugerida.
@@ -831,7 +831,7 @@ Rollback: até a Fase 14, a chave está desligada em todos, e basta voltar o app
 - **Complexidade**: Média — cálculo de prazo e rota nova.
 
 ### Fase 7 — Cancelamento de Pix e autorização da gestão
-- **Depende de**: 5 e 6. **Migration**: `20261227000005_pix_cancel.sql`. Permissões mais restritas em operações existentes por decisão K1. Testar a versão anterior e tratar recusas nas telas.
+- **Depende de**: 5 e 6. **Migration**: `20261227000005_pix_cancel.sql`. Permissões mais restritas em operações existentes por decisões K1 e K2. Testar a versão anterior e tratar recusas nas telas.
 - **Riscos e rollback**: preservar a restrição no banco mesmo ao voltar o app. Uma versão antiga pode exibir ações que passam a ser negadas. Se a API não confirmar o cancelamento, manter a reserva e conciliar.
 - **Complexidade**: Alta — disputa entre pagamento e cancelamento.
 
@@ -992,7 +992,7 @@ node --env-file=.env -e "for (const k of ['DATABASE_URL','AUTH_DATABASE_URL','MP
 
 **Fase 7**
 
-- Antes de publicar, revisar as permissões externas de estorno no Mercado Pago. Conferir que caixa e garçom não têm acesso às credenciais ou sessões da gestão. A aplicação não controla o painel do provedor.
+- Antes de publicar, revisar as permissões externas de estorno no Mercado Pago. Conferir que caixa e garçom não têm acesso às credenciais ou sessões da gestão. A aplicação não controla o painel do provedor. Se ele não aplicar os limites de K2, deixar a execução externa de estornos apenas com o dono.
 
 **Fase 11**
 
@@ -1021,7 +1021,7 @@ Antes de qualquer rollback do app, descer o nível ao que a versão de destino s
 - NC-08 (Fase 26 e P12): os avisos chegam para contas conectadas por OAuth? Provisório: webhook implementado e testado localmente, agendador e telas seguem conciliando, integração não declarada pronta. Se não chegarem, estorno e contestação de cobrança aprovada continuam sem detecção.
 - NC-12 (Fases 18, 25, 26 e P13): significado de `settled` e `reimbursed` e campo do valor. Provisório: "concluída, resultado a conferir"; estorno parcial sem valor não muda saldo.
 
-As demais estão resolvidas na SPEC v1.6: assinatura inválida só no contador agregado (RF-21), contestação sem pagamento com correspondência segura (RF-15), limites do código (RF-46) e entregador sem cancelamento de Pix (RF-25).
+As demais estão resolvidas na SPEC v1.7: assinatura inválida só no contador agregado (RF-21), contestação sem pagamento com correspondência segura (RF-15), limites do código (RF-46) e entregador sem cancelamento de Pix (RF-25).
 
 ## Assumptions
 

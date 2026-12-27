@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: PraiaOrder - pagamentos sem cobrança duplicada
-  version: 1.6.0
+  version: 1.7.0
   description: >-
-    Rotas novas ou alteradas pela SPEC v1.6 de pagamentos-duplicados-mercado-pago.
+    Rotas novas ou alteradas pela SPEC v1.7 de pagamentos-duplicados-mercado-pago.
     Falha de negócio responde HTTP 200 com um código em `result` ou `error`.
     RF-41. A proteção começa desligada. O nível online restringe novas cobranças online.
     O nível completa também restringe recebimentos presenciais e a conclusão da entrega.
@@ -85,6 +85,8 @@ paths:
         CT-06. RF-18, RF-25, RF-27, RF-29, RF-32, RF-33, RF-42, RF-43 e RF-44.
         CT-07. Somente dono ou gerente ativo da barraca do recurso pode autorizar cancelamento ou estorno.
         Conferir a sessão, o papel e a barraca no servidor e no banco. Uma sessão de cliente não autoriza.
+        K2. Gerente cancela venda no dia local da venda. Para estornar, exigir o dia local do pagamento
+        e o caixa original aberto. Fora desses limites, só o dono. Pix pendente segue RF-25.
         O app não emite estornos no provedor.
       security: [{ staffCookie: [] }]
       requestBody:
@@ -407,8 +409,9 @@ components:
       type: object
       description: RF-25 e CT-07. Exclusivo de dono ou gerente local. Sem confirmação externa o valor continua reservado.
       additionalProperties: false
-      required: [kind, id]
+      required: [kind, id, reason]
       properties:
+        reason: { $ref: '#/components/schemas/SafeText' }
         kind: { type: string, const: cancel-pix }
         id: { type: string, format: uuid, description: Cobrança. }
     Resolve:
@@ -468,7 +471,7 @@ components:
         evidence: { $ref: '#/components/schemas/SafeText' }
     ExcessReturned:
       type: object
-      description: RF-32, devolução feita fora do app.
+      description: RF-32 e K2. Devolução externa registrada manualmente. A data informada não estabelece permissão.
       additionalProperties: false
       required: [kind, id, outcome, cents, method, date, reason, evidence]
       properties:
