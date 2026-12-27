@@ -6,6 +6,9 @@ import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled, searchOrders } from './mercado-pago'
 import type { ChargeKind, ChargeState } from './order-state'
 
+/** Quem pediu a consulta, como fica no histórico. */
+type Asked = 'screen' | 'on_demand'
+
 const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
 /** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
 const cents = z.number().int().min(1).max(100_000_000)
@@ -25,7 +28,7 @@ type Started = { error: PayResult } | { error?: undefined; id: string; establish
  * Grava o que se sabe da cobrança. Quem decide se a transição vale é o banco.
  * Estorno parcial ou contestação de cobrança sem pagamento não aprova nem libera: fica incerta e marcada.
  */
-async function move(id: string, state: ChargeState | 'not_sent', origin: 'send' | 'screen',
+async function move(id: string, state: ChargeState | 'not_sent', origin: 'send' | Asked,
   { reason = null, orderId = null, code = null }: { reason?: string | null; orderId?: string | null; code?: string | null } = {}) {
   const flag = state === 'partially_refunded' ? 'partially_refunded' : state === 'disputed' || state === 'dispute_closed' ? 'charged_back' : null
   const to = flag ? 'uncertain' : state
@@ -99,47 +102,74 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   }
 }
 
-type Unresolved = {
+export type Unresolved = {
   id: string; establishment_id: string; order_id: string | null; cents: number; kind: ChargeKind; created_at: string; mp_user_id: string
 }
 
 /** Sem número da ordem: procura pela referência. Nada achado não muda nada. */
-async function search(token: string, c: Unresolved) {
+async function search(token: string, c: Unresolved, origin: Asked) {
   const found = await searchOrders(token, { id: c.id, cents: c.cents, kind: c.kind, createdAt: new Date(c.created_at) })
   if (found.length === 0) return
   const orders = JSON.stringify(found.map((o) => ({ id: o.orderId, state: o.state })))
-  const [row] = await getDb().execute(sql`select private.charge_found(${c.id}, ${orders}::jsonb, 'screen') as r`)
+  const [row] = await getDb().execute(sql`select private.charge_found(${c.id}, ${orders}::jsonb, ${origin}) as r`)
   // Mais de uma ordem para a mesma referência: o banco já decidiu.
   if (row.r === true) return
   const [{ orderId, state, code }] = found
-  await move(c.id, state, 'screen', { orderId, code: state === 'waiting_pix' ? code : null })
+  await move(c.id, state, origin, { orderId, code: state === 'waiting_pix' ? code : null })
 }
 
-/** As cobranças de um estabelecimento, todas com a chave da conta que as gerou. Falha numa não impede as outras. */
-async function ask(charges: Unresolved[]) {
+/**
+ * As cobranças de um estabelecimento, todas com a chave da conta que as gerou. Falha numa não impede as outras.
+ * Devolve quantas falharam.
+ */
+async function ask(charges: Unresolved[], origin: Asked): Promise<number> {
   const [{ establishment_id: establishment, mp_user_id: account }] = charges
   let token: string | null
   try {
     token = await accessToken(establishment, account)
   } catch (error) {
     console.error('Consulta de cobrança sem chave', establishment, safeMessage(error))
-    return
+    return charges.length
   }
-  if (!token) return
+  if (!token) return charges.length
   const checked = (id: string, ok: boolean, retryAfter: number | null = null) =>
     getDb().execute(sql`select private.charge_checked(${id}, ${ok}, ${retryAfter}::integer)`)
+  let failed = 0
   await Promise.all(charges.map(async (c) => {
     try {
       // Prova de recusa, cancelamento ou expiração encerra nesta mesma consulta.
-      if (c.order_id) await move(c.id, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), 'screen')
-      else await search(token, c)
+      if (c.order_id) await move(c.id, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), origin)
+      else await search(token, c, origin)
       await checked(c.id, true)
     } catch (error) {
+      failed++
       console.error('Consulta de cobrança falhou', c.id, safeMessage(error))
       const retryAfter = error instanceof MercadoPagoError ? error.retryAfter : undefined
       await checked(c.id, false, retryAfter ?? null).catch((failure) => console.error('Consulta de cobrança sem registro', c.id, safeMessage(failure)))
     }
   }))
+  return failed
+}
+
+/** Consulta cobranças já separadas pelo banco. Devolve quantas falharam. */
+async function consult(open: Unresolved[], origin: Asked): Promise<number> {
+  const byPlace = Object.values(Object.groupBy(open, (c) => c.establishment_id))
+  const failed = await Promise.all(byPlace.map((charges) => ask(charges!, origin)))
+  return failed.reduce((sum, n) => sum + n, 0)
+}
+
+export type Consulted = { checked: number; resolved: number; failed: number }
+
+/** "Conciliar agora": as cobranças que `claim_now` separou depois de conferir o papel. */
+export async function reconcileNow(claimed: Unresolved[]): Promise<Consulted> {
+  if (!onlineEnabled() || claimed.length === 0) return { checked: 0, resolved: 0, failed: 0 }
+  const failed = await consult(claimed, 'on_demand')
+  const states = await Promise.all(claimed.map(async (c) => {
+    const [row] = await getDb().execute(sql`select private.charge_state(${c.id}) as r`)
+    return row.r as string | null
+  }))
+  const open: (string | null)[] = ['creating', 'waiting_pix', 'in_review', 'uncertain']
+  return { checked: claimed.length, resolved: states.filter((state) => !open.includes(state)).length, failed }
 }
 
 /**
@@ -151,5 +181,5 @@ export async function reconcile(where: { establishmentId: string } | { hash: str
   const [est, hash] = 'hash' in where ? [null, where.hash] : [where.establishmentId, null]
   const open = Array.from(await getDb().execute(sql`
     select * from private.claim_unresolved(${est}::uuid, ${hash}::text, null::uuid, false, 5)`)) as Unresolved[]
-  await Promise.all(Object.values(Object.groupBy(open, (c) => c.establishment_id)).map((charges) => ask(charges!)))
+  await consult(open, 'screen')
 }
