@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
   title: PraiaOrder - pagamentos sem cobrança duplicada
-  version: 1.5.0
+  version: 1.6.0
   description: >-
-    Rotas novas ou alteradas pela SPEC v1.5 de pagamentos-duplicados-mercado-pago.
+    Rotas novas ou alteradas pela SPEC v1.6 de pagamentos-duplicados-mercado-pago.
     Falha de negócio responde HTTP 200 com um código em `result` ou `error`.
     RF-41. A proteção começa desligada. O nível online restringe novas cobranças online.
     O nível completa também restringe recebimentos presenciais e a conclusão da entrega.
@@ -41,31 +41,6 @@ paths:
       requestBody: { $ref: '#/components/requestBodies/Pay' }
       responses:
         '200': { $ref: '#/components/responses/PayResult' }
-        '403': { $ref: '#/components/responses/WrongOrigin' }
-  /mesa/pagar/cancelar:
-    post:
-      tags: [cliente]
-      operationId: cancelTablePix
-      summary: Cancela o Pix em aberto da parcela desta sessão (nova)
-      description: CT-07. RF-25. O corpo não leva valor nem id de cobrança.
-      security: [{ mesaCookie: [] }]
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '200': { $ref: '#/components/responses/CancelResult' }
-        '403': { $ref: '#/components/responses/WrongOrigin' }
-  /delivery/{code}/{orderId}/pagar/cancelar:
-    parameters:
-      - $ref: '#/components/parameters/Code'
-      - $ref: '#/components/parameters/OrderId'
-    post:
-      tags: [cliente]
-      operationId: cancelDeliveryPix
-      summary: Cancela o Pix em aberto do pedido (nova)
-      description: CT-07. RF-25. O corpo não leva valor nem id de cobrança.
-      security: [{ deliveryCookie: [] }]
-      requestBody: { $ref: '#/components/requestBodies/Empty' }
-      responses:
-        '200': { $ref: '#/components/responses/CancelResult' }
         '403': { $ref: '#/components/responses/WrongOrigin' }
   /mesa/pagar/vinculo:
     post:
@@ -108,8 +83,9 @@ paths:
       summary: Ações financeiras da equipe (nova)
       description: >-
         CT-06. RF-18, RF-25, RF-27, RF-29, RF-32, RF-33, RF-42, RF-43 e RF-44.
-        O banco confere papel e estabelecimento. `cancel-pix` aceita dono, gerente, caixa e garçom;
-        os outros tipos, só dono e gerente. O entregador não cancela Pix.
+        CT-07. Somente dono ou gerente ativo da barraca do recurso pode autorizar cancelamento ou estorno.
+        Conferir a sessão, o papel e a barraca no servidor e no banco. Uma sessão de cliente não autoriza.
+        O app não emite estornos no provedor.
       security: [{ staffCookie: [] }]
       requestBody:
         required: true
@@ -313,11 +289,6 @@ components:
               mapping:
                 pix: '#/components/schemas/PayPix'
                 card: '#/components/schemas/PayCard'
-    Empty:
-      required: true
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Empty' }
   responses:
     PayResult:
       description: >-
@@ -335,20 +306,6 @@ components:
               result:
                 type: string
                 enum: [ok, invalid, session, 'off', waiting, paid, too_many, refused, failed, changed, review, unknown]
-    CancelResult:
-      description: >-
-        `ok` liberou o valor; `paid` foi pago antes; `waiting` não confirmou e o valor continua
-        reservado; `stale` não há Pix em aberto na parcela; `session` sem sessão válida.
-      headers:
-        Cache-Control: { $ref: '#/components/headers/NoStore' }
-      content:
-        application/json:
-          schema:
-            type: object
-            additionalProperties: false
-            required: [result]
-            properties:
-              result: { type: string, enum: [ok, paid, waiting, stale, session] }
     RunResult:
       description: Execução concluída. Os 3 valores são 0 se houver outra em andamento, id repetido ou nada a consultar.
       headers:
@@ -448,7 +405,7 @@ components:
         id: { type: string, format: uuid, description: Cobrança. }
     CancelPix:
       type: object
-      description: RF-25.
+      description: RF-25 e CT-07. Exclusivo de dono ou gerente local. Sem confirmação externa o valor continua reservado.
       additionalProperties: false
       required: [kind, id]
       properties:

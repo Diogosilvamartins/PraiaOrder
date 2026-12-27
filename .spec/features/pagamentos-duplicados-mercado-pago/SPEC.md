@@ -2,10 +2,11 @@
 
 ## Metadata
 
-- Source: developer description via /plan; requisitos confirmados em `.spec/features/pagamentos-duplicados-mercado-pago/.handoff/requisitos-confirmados.md`; respostas (prevalecem) em `.handoff/clarifier-answers.md`; agendador em `.handoff/agendador-decisao.md`; fatos oficiais em `.handoff/fatos-oficiais-2.md`; decisões finais F1 a F8 em `.handoff/decisoes-finais.md`; refinamentos G1 a G5 em `.handoff/refinamentos-v1.3.md`; refinamentos H1 e H2 (escopo congelado) em `.handoff/refinamentos-v1.4.md`; refinamentos J1 a J4 (prevalecem sobre todos) em `.handoff/refinamentos-v1.5.md`
+- Source: developer description via /plan; requisitos confirmados em `.spec/features/pagamentos-duplicados-mercado-pago/.handoff/requisitos-confirmados.md`; respostas (prevalecem) em `.handoff/clarifier-answers.md`; agendador em `.handoff/agendador-decisao.md`; fatos oficiais em `.handoff/fatos-oficiais-2.md`; decisões finais F1 a F8 em `.handoff/decisoes-finais.md`; refinamentos G1 a G5 em `.handoff/refinamentos-v1.3.md`; refinamentos H1 e H2 (escopo congelado) em `.handoff/refinamentos-v1.4.md`; refinamentos J1 a J4 (anteriores a K1) em `.handoff/refinamentos-v1.5.md`
 - Service: PraiaOrder (repositório único)
 - Tier: complete
-- Version: 1.5
+- Version: 1.6
+- K1 (prevalece sobre as decisões anteriores). Só dono ou gerente ativo da própria barraca pode autorizar e efetivar cancelamentos de venda, pedido, item ou Pix e estornos voluntários, totais ou parciais. Vale em mesa, PDV e entrega, com a chave em qualquer nível. Solicitar não concede autorização.
 - Architecture references: `AGENTS.md`, `docs/agents/architecture.md`, `docs/agents/domain_rules.md`, `docs/agents/data_model.md`, `docs/agents/api_contracts.md`
 - Init chain: inexistente
 - Situação: NC-01 a NC-07, NC-09 a NC-11, NC-13 e NC-14 resolvidas; NC-08 e NC-12 são verificações técnicas e condições para produção. Ver "Decisões em aberto"
@@ -99,8 +100,8 @@ flowchart LR
   Cliente["Cliente (mesa ou delivery)"] -->|"POST pagar + key"| Pagar["startPayment (alterado)"]
   Equipe["Equipe"] -->|"recebe no local"| AddPay["add_payment (alterado)"]
   Pagar --> Start["start_charge (alterado)"]
-  Pagar -->|"troca de Pix: cancelar antes"| MP
-  Equipe -->|"cancela Pix em aberto"| MP
+  Cliente -->|"pede ajuda, sem efeito financeiro"| Gestao["Dono ou gerente da barraca"]
+  Gestao -->|"autoriza cancelamento de Pix após validação no banco"| MP
   Start --> Parcela["Parcela persistente (nova)"]
   Parcela --> Reserva["Valor reservado (novo)"]
   AddPay --> Reserva
@@ -281,11 +282,12 @@ Fonte das situações: [order-status](https://www.mercadopago.com.br/developers/
   - AC: depois de uma recusa definitiva, a tela usa `key` nova, e outro cartão pode ser tentado.
   - AC: cartão parcial aprovado cuja resposta não chegou ao navegador; a repetição com a mesma `key` devolve `ok` e deixa 1 ordem e 1 pagamento.
   - AC: a mesma `key` em outra sessão não devolve dados da cobrança original.
-- RF-25 [Event-Driven]: Quando uma sessão vinculada à parcela, ou um funcionário com permissão de recebimento, confirmar o cancelamento de um Pix em aberto, o sistema deve pedir o cancelamento da ordem ao Mercado Pago e só liberar o valor após confirmação de cancelamento, expiração ou falha. Permissão de recebimento é a de `add_payment`: dono, gerente, caixa e garçom.
+- RF-25 [Event-Driven]: Só dono ou gerente da barraca da cobrança pode confirmar o cancelamento de Pix em aberto. A permissão de receber não concede essa autoridade. A aplicação envia o cancelamento ao Mercado Pago apenas depois da autorização e só libera o valor após confirmação de cancelamento, expiração ou falha.
+  - AC: validar sessão autenticada, papel ativo e vínculo do recurso à barraca no servidor e no banco antes de iniciar a operação. A identidade vem da sessão. Revalidar ao confirmar, inclusive após revogação de papel. Uma permissão vale para uma operação específica, sem aprovação reutilizável.
   - AC: cartão ou Pix de outro valor, pedido com Pix da mesma parcela em aberto, só cria ordem depois dessa confirmação.
   - AC: resposta `canceled` encerra o Pix e libera o valor para nova cobrança ou recebimento presencial.
-  - AC: cada pedido grava na auditoria quem pediu (funcionário, ou "cliente" com o id interno da sessão), horário, valor, valores anteriores e posteriores e resultado, inclusive quando falha.
-  - AC: entregador (inclusive na própria entrega), cozinha, bar, sessão não vinculada e usuário de outro estabelecimento são recusados pelo banco, e nenhum pedido vai ao Mercado Pago.
+  - AC: registrar em histórico protegido a barraca, operação, venda ou cobrança, solicitante quando conhecido, autorizador, horário, valor, situação anterior e posterior e resultado, inclusive falhas, sem credenciais ou dados do Pix.
+  - AC: cliente (inclusive outro aparelho), garçom, caixa, entregador, cozinha, bar, sessão revogada e gestores de outra barraca não podem cancelar. A recusa não altera a venda, o saldo, o estoque ou a reserva e não aciona o provedor.
   - AC: cartão, em qualquer estado, não é cancelado por esta via. Pix incerto sem número da ordem só pode ser cancelado depois de encontrado.
   - AC: o app não cancela Pix sozinho por decurso de tempo.
   - AC: 409 `order_already_canceled` leva a uma consulta da ordem, e a liberação depende do resultado dela.
@@ -330,7 +332,7 @@ Fonte das situações: [order-status](https://www.mercadopago.com.br/developers/
   - AC: ordem com referência ou valor diferente não altera a cobrança.
   - AC: duas ordens com a mesma referência, sem as duas aprovadas, marcam a cobrança para resolução manual, e as duas ficam no histórico.
   - AC: se as duas estiverem aprovadas, 1 pagamento é registrado, e a segunda gera excedente pelo valor dela (RF-31) e alerta de duplicidade (RF-38).
-  - AC: Pix encontrado em aberto passa a aguardando Pix. Se a resposta não trouxer o código, a tela informa isso, e o cliente pode cancelar pela RF-25.
+  - AC: Pix encontrado em aberto passa a aguardando Pix. Se a resposta não trouxer o código, a tela informa isso, e o cliente é orientado a chamar o dono ou gerente (RF-25).
 - RF-11 [Unwanted]: Se a busca não trouxer resultado, o sistema não deve concluir que não houve cobrança.
   - AC: após várias buscas vazias, antes e depois do prazo de RF-17, a cobrança segue incerta e reservada; só a marca de resolução manual muda.
 - RF-12 [Event-Driven]: Quando houver prova de não cobrança, o sistema deve encerrar a cobrança e liberar o valor na mesma conciliação.
@@ -430,13 +432,15 @@ Fonte das situações: [order-status](https://www.mercadopago.com.br/developers/
 - RF-29 [State-Driven]: Enquanto o pagamento online de uma entrega não estiver resolvido, o sistema não deve concluí-la, salvo autorização de dono ou gerente com justificativa.
   - AC: este requisito vale só no nível `completa` (RF-41). No nível `online`, `done` segue a regra atual, e Entregas mostra o aviso de UI-08; a saída é cancelar o Pix, conciliar agora ou resolver a cobrança.
   - AC: `delivery_step('done')` com cobrança não resolvida responde `pending_online` e não grava pagamento nem entrega.
-  - AC: a tela do entregador mostra "Pagamento online em confirmação. Não cobre de novo", sem formas de recebimento para o valor reservado e sem opção de cancelar o Pix. Ela orienta a pedir ajuda a dono, gerente, caixa ou garçom.
+  - AC: a tela do entregador mostra "Pagamento online em confirmação. Não cobre de novo", sem formas de recebimento para o valor reservado e sem opção de cancelar o Pix. Ela orienta a pedir ajuda a dono ou gerente.
   - AC: com saldo por estorno na entrega, a tela mostra o valor em separado e orienta o entregador a falar com dono ou gerente antes de cobrar; eles podem autorizar a entrega com pendência nesse valor.
   - AC: com autorização, a entrega é concluída com pendência financeira na comanda original, e autor, data, horário e justificativa ficam registrados.
   - AC: entrega sem cobrança online não resolvida e sem saldo por estorno continua recebendo na porta como hoje.
-- RF-30 [Event-Driven]: Quando um pedido for cancelado ou a taxa de serviço for retirada, o sistema deve manter as permissões atuais, recalcular total e disponível e registrar o excedente, se o pago passar do total.
+- RF-30 [Event-Driven]: Só dono ou gerente da própria barraca pode efetivar cancelamento de venda, pedido ou item e autorizar estorno voluntário. Recalcular total e disponível após cancelamento ou retirada da taxa de serviço, mantendo as permissões da taxa. Registrar excedente quando o pago superar o total.
+  - AC: todos os caminhos que anulam venda ou pagamento passam pela mesma autorização de RF-25, incluindo aprovação de solicitação, rejeição que anula venda e anulação de recebimento. Solicitações sem aprovação não mudam consumo, estoque, pagamento nem reserva. Cada decisão financeira tem auditoria conforme RF-25.
+  - AC: estorno voluntário no Mercado Pago continua externo. O responsável restringe os acessos externos antes de operar. Registrar devolução manual no app exige dono ou gerente. Conciliar uma devolução já confirmada ou uma contestação externa independe de aprovação e não inicia outra devolução.
   - AC: comanda de R$ 40,00 com cartão de R$ 40,00 em análise; cancelar R$ 15,00 é aceito, o disponível fica em zero, e a aprovação posterior gera excedente de R$ 15,00.
-  - AC: antes de confirmar o cancelamento, a equipe vê que pode haver valor a devolver.
+  - AC: antes de confirmar o cancelamento, o dono ou gerente vê que pode haver valor a devolver.
   - AC: cancelamento simultâneo a nova cobrança ou recebimento termina com total, pago e reservado coerentes.
   - AC: retirar a taxa quando o pago já passaria do novo total continua recusado, como hoje.
 - RF-31 [Event-Driven]: Quando o pago, menos o devolvido e o já destinado, passar do total da comanda, ou houver uma segunda ordem aprovada para a mesma cobrança, o sistema deve registrar o excedente em separado do pagamento e do faturamento, com pendência, e alertar dono e gerente.
@@ -546,7 +550,7 @@ Fonte das situações: [order-status](https://www.mercadopago.com.br/developers/
   - Quantidade marcada para resolução manual e tempo até a resolução.
   - Suspeitas de duplicidade: mais de 1 ordem aprovada na mesma referência, ou mais de 1 crédito na mesma parcela.
   - Pendências financeiras e excedentes abertos, prejuízo, cortesia e recuperação, em separado e com valor.
-  - Pix cancelados, por cliente e por funcionário, e cancelamentos sem confirmação.
+  - Pix cancelados por dono ou gerente e cancelamentos sem confirmação.
   - Última conciliação com sucesso e falhas de consulta.
   - Do webhook, só para a plataforma, sem separar por estabelecimento: avisos recusados por janela (contador agregado de RF-21) e avisos autênticos sem cobrança correspondente.
   - Do agendamento global, sem separar por estabelecimento: início, fim, duração e resultado da última execução, última com sucesso, falhas e pendências que ficaram para a próxima.
@@ -613,11 +617,11 @@ Fonte das situações: [order-status](https://www.mercadopago.com.br/developers/
 - UI-11 [State-Driven]: Enquanto a sessão da mesa tiver parcela não resolvida, a tela do cliente deve oferecer "Continuar em outro aparelho", com o código de vínculo e sua validade.
   - AC: a tela avisa para mostrar o código só no próprio aparelho; o código não aparece em endereço de página enviado ao servidor, log ou histórico.
   - AC: o aparelho original pode gerar novo código, e a tela avisa que o anterior deixa de valer. Se o código foi invalidado por erros, a tela informa isso; no limite da parcela, informa quando tentar de novo.
-- UI-10 [Event-Driven]: Quando o cliente, ou a equipe em Comandas, PDV ou Entregas, pedir o cancelamento de um Pix em aberto, a tela deve pedir confirmação e mostrar o resultado.
-  - AC: só dono, gerente, caixa e garçom veem a ação na tela da equipe, com o valor do Pix e sem o código dele.
+- UI-10 [Event-Driven]: Só dono ou gerente da barraca vê e confirma “Cancelar Pix”. Mostrar o resultado ao responsável. Ao cliente e aos demais papéis, orientar que solicitem a intervenção do dono ou gerente.
+  - AC: na confirmação mostrar a venda e o valor do Pix, sem o código. Ocultar ações de autorização de cancelamento ou estorno para todos os demais papéis.
   - AC: a tela só libera o recebimento depois da confirmação do Mercado Pago; sem ela, mostra "Cancelamento não confirmado. O valor continua reservado".
   - AC: enquanto o cancelamento não for confirmado, Pix e Cartão ficam indisponíveis, e a tela diz para não pagar o código antigo.
-  - AC: a seta Voltar do Pix em aberto não leva a nova cobrança sem passar por essa confirmação.
+  - AC: voltar da tela ou trocar o meio de pagamento não cancela Pix nem constitui autorização.
 
 ### Contracts
 
@@ -664,16 +668,17 @@ As rotas e variáveis marcadas "(novo)" não existem no repositório; a busca em
   | `claim_charges` | Continua devolvendo só cobrança com número da ordem. A busca nova usa outra função |
   | `start_charge` | Códigos atuais; novo parâmetro opcional para `key` |
 
-  Resolver, reverter, conciliar agora, liberar mesa, autorizar entrega, baixar, receber pendência, resolver excedente e cancelar Pix pela equipe são ações novas e respondem `ok`, `stale`, `forbidden` ou `bad`. A decisão manual também responde `in_review` quando o Mercado Pago confirma a análise. Falta de motivo, ou baixa sem classificação válida, responde `bad`; falta de referência da evidência também, salvo em liberar mesa e autorizar entrega (RF-45). No cancelamento de Pix, basta a confirmação. O cancelamento pela equipe também usa os resultados de CT-07.
-- CT-07: cancelamento de Pix pelo cliente, em `POST /mesa/pagar/cancelar` e `POST /delivery/[code]/[orderId]/pagar/cancelar` (novos). Exige a mesma origem e a sessão do cliente; o corpo não leva valor nem id de cobrança.
+  Resolver, reverter, conciliar agora, liberar mesa, autorizar entrega, baixar, receber pendência, resolver excedente e cancelar Pix pela equipe são ações novas e respondem `ok`, `stale`, `forbidden` ou `bad`. A decisão manual também responde `in_review` quando o Mercado Pago confirma a análise. Falta de motivo, ou baixa sem classificação válida, responde `bad`; falta de referência da evidência também, salvo em liberar mesa e autorizar entrega (RF-45). Cancelar Pix exige confirmação do dono ou gerente da barraca. O cancelamento pela equipe também usa os resultados de CT-07.
+- CT-07: somente a ação autenticada `cancel-pix` em `POST /e/{establishmentId}/pagamentos/acao` recebe o identificador da cobrança. Não existem rotas de cancelamento de Pix pelo cliente. Validar origem, sessão, papel e estabelecimento. Não aceitar valor nem identidade do autorizador fornecidos no corpo.
 
   | `result` | Quando |
   | --- | --- |
   | `ok` | Cancelamento, expiração ou falha confirmados; valor liberado |
   | `paid` | O Pix foi pago antes do cancelamento |
   | `waiting` | Sem confirmação; valor continua reservado |
-  | `stale` | Não há Pix em aberto na parcela desta sessão |
-  | `session` | Sessão ausente ou encerrada |
+  | `stale` | Não há Pix em aberto elegível para a ação |
+  | `forbidden` | Papel ou estabelecimento não autorizado |
+  | `bad` | Entrada inválida |
 
 - CT-08: `POST /mesa/pagar/vinculo` (novo), só na mesa. Sem código, gera um para a parcela da sessão; com `code`, vincula a sessão. Responde `ok`, `invalid` (código errado, vencido, usado, invalidado, desconhecido ou de outra comanda), `session` ou `too_many`. Limites: 5 tentativas incorretas por código, que o invalidam; 10 tentativas por sessão em 10 min, com `too_many` acima disso; 15 incorretas por parcela em 10 min, com `invalid` para quem apresenta e `too_many` para quem gera. A resposta a quem apresenta não diz quantas tentativas restam.
 
@@ -690,7 +695,7 @@ As rotas e variáveis marcadas "(novo)" não existem no repositório; a busca em
 - RNF-09 (Fase 1): a primeira fase altera só arquivos em `tests/` e reproduz H1 e H2 com a suíte verde. AC: a diferença da fase não tem arquivo fora de `tests/`.
 - RNF-10 (qualidade das falhas esperadas): cada `it.fails` cobre 1 defeito e falha só na asserção final desse defeito. AC: se a preparação do cenário quebrar, o teste fica vermelho; um teste normal irmão confirma o cenário; a mensagem ou o valor observado identifica o defeito. Teste de corrida usa barreira no servidor local, que segura a primeira resposta até a segunda requisição chegar, e dá o mesmo resultado em 20 execuções seguidas.
 - RNF-11 (conversão): a fase que corrige um defeito troca o `it.fails` correspondente por `it`, sem afrouxar a asserção. AC: ao fim da última fase aplicável, restam 0 `it.fails` desta feature.
-- RNF-12 (cobertura): há testes automatizados de timeout, resposta tardia, indisponibilidade do gateway, requisições simultâneas entre sessões, cancelamento de Pix concorrente ao pagamento, cancelamento simultâneo por cliente e funcionário, uso simultâneo do código de vínculo, decisão manual ou baixa concorrente ao crédito, estorno concorrente a recebimento e execuções sobrepostas do agendador, todos contra o servidor local. AC: nenhum teste acessa o Mercado Pago real ou banco remoto.
+- RNF-12 (cobertura): há testes automatizados de timeout, resposta tardia, indisponibilidade do gateway, requisições simultâneas entre sessões, cancelamento de Pix concorrente ao pagamento, cancelamento simultâneo por dono e gerente, recusa ao cliente e ao caixa, uso simultâneo do código de vínculo, decisão manual ou baixa concorrente ao crédito, estorno concorrente a recebimento e execuções sobrepostas do agendador, todos contra o servidor local. AC: nenhum teste acessa o Mercado Pago real ou banco remoto.
 - RNF-13 (fases): cada fase pode ser entregue sozinha e tem testes, riscos e rollback próprios. O webhook é a última fase, e nenhuma outra depende dele. Nenhuma migração ativa bloqueio novo antes de a saída manual estar em produção; quem ativa é a mudança de nível de RF-41. O nível `online` é liberado antes das fases que só servem ao nível `completa`. AC: com o webhook desligado, todos os requisitos continuam atendidos, menos RF-21 e a detecção de estorno e contestação de cobrança aprovada (RF-15, RF-35).
 - RNF-14 (rollback): voltar o app à versão anterior não exige desfazer migração nem apagar cobranças ou histórico. AC: cada fase descreve o passo de volta e o risco que reaparece. O primeiro passo é descer a chave de RF-41 ao nível que a versão de destino suporta: `online`, se ela tiver todas as condições desse nível; `desligada`, nos demais casos. O rollback na Vercel restaura os agendamentos do deploy anterior e apaga o que ele não declara; a fase do agendador diz como conferir isso.
 - RNF-15 (agendador): há 1 agendamento, declarado em um só lugar e alterável por configuração. AC: a configuração inicial gera até 2.976 execuções por mês, abaixo de 5.000; o teste da configuração falha se houver mais de 1 agendamento de conciliação ou frequência acima do limite do plano escolhido.
@@ -760,7 +765,7 @@ Limites que esta feature não elimina:
 
 - No nível `online`, a cobrança dupla entre celular e caixa, entregador ou PDV continua possível: o app avisa, mas não impede. Só o nível `completa` impede.
 - O app não identifica pessoas. Quem usar outro navegador ou aparelho sem o código de vínculo é tratado como outra pessoa e pode pagar também o saldo disponível, que seria de outro cliente. A garantia firme é o total: pago líquido + reservado não passa do total por causa de nova cobrança ou recebimento.
-- Quem perder o aparelho ou os dados do navegador antes de gerar o código não se liga mais à parcela. A reserva continua, e a equipe pode cancelar o Pix ou, sendo dono ou gerente, resolver o caso.
+- Quem perder o aparelho ou os dados do navegador antes de gerar o código não se liga mais à parcela. A reserva continua, e só o dono ou gerente pode cancelar o Pix ou resolver o caso.
 - O app registra a autorização do cliente sobre o excedente, mas não verifica a identidade de quem autorizou. A responsabilidade fica com quem registrou.
 - Sem telas, sem agendador e sem webhook, nada é consultado nem avisado.
 
@@ -768,6 +773,7 @@ Limites que esta feature não elimina:
 
 | Teste | O que fixa hoje | Efeito esperado |
 | --- | --- | --- |
+| Casos que autorizavam cancelamento ou estorno por outros papéis | Permissão anterior a K1 | Listar os casos afetados na revisão. Trocar apenas a expectativa revogada por recusa ou solicitação sem efeito e conservar o cenário positivo com dono e gerente |
 | `tests/db/online-payment.test.ts:87` | Equipe recebe R$ 40,01 em dinheiro com Pix aberto do mesmo valor | Conflita com RF-06: o recebimento passa a ser recusado no nível `completa`; nos outros níveis, o teste continua válido. O crédito tardio em comanda fechada passa a ser testado após "não cobrado" manual (RF-14, RF-31) |
 | `tests/db/online-payment.test.ts:107` | Pix com HTTP 500 responde `failed` e a nova tentativa imediata cria cobrança | Conflita com RF-03 e RF-09: 500 não prova que a ordem não foi criada. A nova tentativa espera a conciliação |
 | `tests/db/online-payment.test.ts:78` | Terceira pessoa recebe `waiting` com o total reservado | Continua válido, agora sem limite de 10 min |
@@ -789,10 +795,10 @@ Limites que esta feature não elimina:
 | Devolver excedente de um pagamento em contestação | O estabelecimento perde o valor 2 vezes | O excedente mostra que o pagamento está em contestação (RF-35) |
 | Volume alto de avisos falsos no webhook | Custo de banco e de logs | Conferência antes de qualquer consulta ao Mercado Pago, contador agregado com teto e log limitado (RF-21) |
 | Cobrança incerta cobre a comanda inteira, no nível `completa` | Ninguém paga até resolver | Conciliar agora, prazo de RF-17, resolução manual e liberação da mesa (RF-27) |
-| Cliente gera Pix da conta toda e desiste | Equipe não recebe em dinheiro até o Pix ser encerrado; alguém com o QR da mesa pode repetir isso de propósito | Cancelamento pelo cliente ou pela equipe, com auditoria (RF-25), e métrica de cancelamentos (RF-37) |
+| Cliente gera Pix da conta toda e desiste | Equipe não recebe em dinheiro até o Pix ser encerrado; alguém com o QR da mesa pode repetir isso de propósito | Cancelamento por dono ou gerente da barraca, com auditoria (RF-25), e métrica de cancelamentos (RF-37) |
 | Pix pago enquanto a equipe cancela | Cliente paga online e em dinheiro | O valor só é liberado com confirmação do Mercado Pago; crédito posterior vira excedente |
 | Cliente usa outro aparelho sem vínculo | Paga também o saldo de outra pessoa | Aviso na tela (UI-07), código de vínculo e limite pelo total |
-| Código de vínculo mostrado a outra pessoa | Ela vê ou cancela o Pix daquela parcela | Uso único, 10 min, só na mesma comanda e só dados da parcela |
+| Código de vínculo mostrado a outra pessoa | Ela vê o Pix daquela parcela sem poder cancelá-lo | Uso único, 10 min, só na mesma comanda e só dados da parcela |
 | Estorno por cortesia em comanda aberta | O saldo volta a ser devido, e a equipe pode cobrar o cliente de novo | Saldo por estorno em separado, sem cobrança automática; dono ou gerente libera com pendência e baixa, sem mexer em consumo nem estoque |
 | Alguém da mesma comanda conhece o identificador do código e esgota as tentativas | O dono da parcela não consegue usar o segundo aparelho por até 10 min | Gerar outro código; reserva, pagamento no aparelho original e atendimento pela equipe não são afetados |
 | Classificação errada na baixa (prejuízo ou cortesia) | Relatório mostra o motivo comercial errado | Escolha sem opção marcada, texto explicativo e correção por reversão, com histórico |
@@ -867,12 +873,12 @@ Limites que esta feature não elimina:
 | RF-22 | Conta não muda com cobrança não resolvida | Sim, `test:db` |
 | RF-23 | Divisão travada enquanto houver cobrança não resolvida | Sim, `test:db` |
 | RF-24 | Nenhum efeito entre estabelecimentos | Sim, `test:db` |
-| RF-25 | Cliente ou equipe cancela Pix; valor só volta com confirmação | Sim, `test:db`; inclui recusa ao entregador |
+| RF-25 | Só dono ou gerente local cancela Pix. Liberar só com confirmação | Sim, `test:db` e `test:e2e` |
 | RF-26 | Parcela persistente e única por estabelecimento e comanda | Sim, `test:db` |
 | RF-27 | Mesa liberada com pendência na comanda original | Sim, `test:db` |
 | RF-28 | Próxima ocupação sem dados da anterior | Sim, `test:db` |
 | RF-29 | Entrega não conclui sem confirmação, salvo autorização, no nível `completa` | Sim, `test:db` e `test:e2e` |
-| RF-30 | Cancelamento recalcula e aponta excedente | Sim, `test:db` |
+| RF-30 | Só a gestão local autoriza cancelamento de venda e estorno. Recalcular e apontar excedente | Sim, `test:db` e `test:e2e` |
 | RF-31 | Excedente separado, com pendência e alerta | Sim, `test:db` |
 | RF-32 | Excedente só encerra com devolução ou autorização do cliente | Sim, `test:db` |
 | RF-33 | Decisão manual reversível | Sim, `test:db` |
@@ -973,8 +979,9 @@ Limites que esta feature não elimina:
 | J2 | RF-15, RF-35 |
 | J3 | RF-46, CT-08 (limites 5, 10 e 15 aprovados) |
 | J4 | RF-41, RF-05, RF-06, RF-07, RF-26, RF-29, RF-36, RF-38, UI-03, UI-04, UI-07, UI-08, RNF-01, RNF-03, RNF-13, RNF-14, "Estado intermediário e ativação", ordem sugerida das fases |
+| K1 | RF-25, RF-30, RF-45, UI-10, CT-06 e CT-07. Revoga permissões conflitantes das decisões anteriores |
 
-T-17: `private.split_locked` também decide se o cliente cancela o pedido na hora (`private.ask_cancel`). Com RF-23, esse cancelamento passa a depender da equipe enquanto houver cobrança não resolvida, e não só por 10 min.
+T-17: `private.ask_cancel` pode registrar solicitação, sem cancelar o pedido diretamente. A autorização é exclusiva de dono ou gerente da barraca, independentemente de `private.split_locked`.
 
 ## Distribution by Repo (if multi-repo)
 

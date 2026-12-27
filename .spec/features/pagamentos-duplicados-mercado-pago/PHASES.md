@@ -1,6 +1,6 @@
 # Phases: pagamentos-duplicados-mercado-pago
 
-SPEC v1.5 e PLAN.md. 26 fases e 65 tarefas. As fases 1 a 6 são histórico local. Confira P1 a P4 e a seção “Execução com o Ralph” antes de retomar.
+SPEC v1.6 e PLAN.md. 26 fases e 65 tarefas. As fases 1 a 6 são histórico local. Confira P1 a P4 e a seção “Execução com o Ralph” antes de retomar.
 
 ## Phase 1: Reprodução dos defeitos em testes
 
@@ -173,23 +173,23 @@ Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citad
       Dependências: T12
       Risco: Baixo
 
-## Phase 7: Cancelamento de Pix
+## Phase 7: Cancelamento de Pix e autorização da gestão
 
 Depende de: 5 e 6.
-Migration: `20261227000005_pix_cancel.sql`. Tabela e funções novas; nenhuma função atual muda. A Fase 13 adiciona o botão de cancelamento para a equipe.
-Riscos e rollback: API não aceitar cancelar Pix; a reserva permanece e resta a resolução manual. Voltar o app remove as rotas.
+Migration: `20261227000005_pix_cancel.sql`. Permissões mais restritas em operações existentes por decisão K1. Testar a versão anterior e tratar recusas nas telas.
+Riscos e rollback: preservar a restrição no banco mesmo ao voltar o app. Uma versão antiga pode exibir ações que passam a ser negadas. Se a API não confirmar o cancelamento, manter a reserva e conciliar.
 Complexidade: Alta — disputa entre pagamento e cancelamento.
 
 Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citados de SPEC.md e as tarefas desta fase em PLAN.md. Siga AGENTS.md. Use apenas serviços locais e o Mercado Pago simulado. Aplique migrations só em banco local confirmado. Não publique nem ative a proteção.
 
 Pré-requisito humano P3. A validação externa da busca e do cancelamento de Pix é separada dos testes simulados. Não execute operações externas pelo Ralph.
 
-- [ ] T14 — Pedido de cancelamento de Pix no banco
-      Arquivos: `db/migrations/20261227000005_pix_cancel.sql`, `tests/db/pix-cancel.test.ts`
-      Mudança: criar `public.charge_cancels` (cobrança, quem pediu, chave de idempotência própria, valores antes e depois, resultado). Criar `private.begin_pix_cancel` (cliente, pela sessão que criou a cobrança), `public.begin_pix_cancel` (dono, gerente, caixa e garçom) e `private.finish_pix_cancel`, que grava o resultado inclusive na falha. O cancelamento não depende do nível da chave.
-      Cobre: RF-25, RF-24, RF-41, RF-45, RNF-05
-      Acceptance criteria: pedido recusado não gera chamada ao Mercado Pago; 2 pedidos simultâneos usam a mesma tentativa.
-      Testes: `tests/db/pix-cancel.test.ts` — funciona com a chave desligada; entregador (inclusive na própria entrega), cozinha, bar, outra sessão e outro estabelecimento recusados; cartão recusado; Pix sem ordem recusado
+- [ ] T14 — Autorização de cancelamento e estorno no banco
+      Arquivos: `db/migrations/20261227000005_pix_cancel.sql`, `tests/db/pix-cancel.test.ts`, testes de venda e anulação de pagamento afetados
+      Mudança: mapear funções de venda, pedido, PDV, entrega, anulação de pagamento e devolução manual. Na migration nova, restringir toda autorização financeira a dono ou gerente ativo da barraca do recurso, inclusive caminhos legados. Rever `cancel_order`, `decide_cancel`, `reject_order` quando anula venda, `private.ask_cancel` (só solicita). Preservar assinaturas e ações operacionais sem efeito financeiro. Criar `public.charge_cancels`, `public.begin_pix_cancel` e `private.finish_pix_cancel` restrita ao servidor e à tentativa autorizada. Validar identidade autenticada, papel atual e recurso na transação. Auditar conforme RF-25 e RF-30, inclusive falhas. Nenhuma via de cliente cancela diretamente. Aplicar em todos os níveis.
+      Cobre: RF-25, RF-30, RF-24, RF-41, RF-45, RNF-05, K1
+      Acceptance criteria: nenhuma chamada ao provedor ou alteração de saldo em recusa. Duas confirmações simultâneas da mesma operação geram uma única tentativa. Sem aprovação, a solicitação não cancela nada. Atualizar apenas expectativas de permissão que K1 revogou e manter cobertura de compatibilidade.
+      Testes: `tests/db/pix-cancel.test.ts` e testes de cada função afetada. Dono e gerente local autorizam. Negar cliente original e vinculado, garçom, caixa, entregador, bar, cozinha, papel revogado e gestores de outra barraca. Conferir acesso direto ao banco, ausência de efeito financeiro e auditoria. Negar cartão e Pix sem ordem nesta via.
       Dependências: T13
       Risco: Médio
 
@@ -198,18 +198,18 @@ Pré-requisito humano P3. A validação externa da busca e do cancelamento de Pi
       Mudança: criar `cancelOrder` (`POST /v1/orders/{id}/cancel`, com `X-Idempotency-Key` própria) e o fluxo começar, chamar fora de transação e concluir. Cancelada, expirada ou recusada libera. `order_already_canceled` leva a uma consulta. `cannot_cancel_order`, 404, timeout, 5xx e resposta desconhecida mantêm a reserva. Consulta que mostre crédito registra o pagamento e responde `paid`.
       Cobre: RF-25, RF-14, RF-16, RNF-02, RNF-06, RNF-12, CT-05
       Acceptance criteria: nenhum valor é liberado sem confirmação; o app não cancela Pix sozinho por tempo.
-      Testes: `tests/db/pix-cancel.test.ts` — cada resposta de CT-05, inclusive 409 `idempotency_key_already_used` sem liberar por suposição, Pix pago durante o cancelamento, cliente e funcionário ao mesmo tempo
+      Testes: `tests/db/pix-cancel.test.ts` — cada resposta de CT-05, inclusive 409 `idempotency_key_already_used` sem liberar por suposição, Pix pago durante o cancelamento, dono e gerente simultâneos, cliente e funcionário sem permissão recusados
       Dependências: T14
       Risco: Alto — API não cita Pix de forma expressa (passo P3)
 
-- [ ] T16 — Rotas de cancelamento do cliente e da equipe
-      Arquivos: `src/app/mesa/pagar/cancelar/route.ts`, `src/app/delivery/[code]/[orderId]/pagar/cancelar/route.ts`, `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/features/online-payment/resolve.ts`, `src/middleware.ts`, `tests/db/pix-cancel.test.ts`
-      Mudança: criar as 2 rotas do cliente com os resultados de CT-07 e o tipo `cancel-pix` na rota da equipe. Incluir `/mesa/pagar/cancelar` nos caminhos públicos do middleware; `/delivery/` já é público.
-      Cobre: RF-25, CT-07, RF-24
-      Acceptance criteria: o corpo do cliente não aceita valor nem id de cobrança.
-      Testes: `tests/db/pix-cancel.test.ts` — origem diferente recebe 403, sem sessão `session`, resultados `ok`, `paid`, `waiting` e `stale`
+- [ ] T16 — Ação financeira exclusiva de dono e gerente
+      Arquivos: `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/features/online-payment/resolve.ts`, rotas, ações e telas existentes de venda e estorno afetadas, `tests/db/pix-cancel.test.ts`, `tests/e2e/payments.spec.ts`, `docs/agents/domain_rules.md`
+      Mudança: implementar CT-07 apenas pela ação autenticada da equipe. Não criar cancelamento de Pix para mesa ou delivery do cliente. Nas ações existentes, restringir autorização de cancelamento e estorno segundo K1. Usar a sessão real, conferir origem, papel ativo e estabelecimento no servidor e no banco, sem confiar no corpo. Ocultar os controles para outros papéis, orientar a chamar dono ou gerente e preservar solicitações sem efeito financeiro. Documentar revisão de acessos externos. Não emitir estorno pelo app.
+      Cobre: RF-25, RF-30, CT-06, CT-07, RF-24, UI-10, K1
+      Acceptance criteria: tentativas sem autorização não chamam o Mercado Pago. Nenhum papel pode decidir em outra barraca. Estorno externo confirmado continua conciliável.
+      Testes: origem diferente recebe 403. Cobrir CT-07, chamadas diretas com papel inválido, troca de barraca ou papel após abrir a tela, rotas de cliente ausentes, solicitação sem efeito e autorização válida por cada gestor. Testar as telas com caixa e garçom sem ações financeiras de cancelamento ou estorno.
       Dependências: T15
-      Risco: Baixo
+      Risco: Alto — revisar todas as rotas antigas e as permissões de banco.
 
 ## Phase 8: Resolução manual e conta conectada
 
@@ -231,7 +231,7 @@ Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citad
 
 - [ ] T18 — Fluxo de decisão no app e fim de D7
       Arquivos: `src/features/online-payment/resolve.ts`, `src/features/online-payment/account.ts`, `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/app/mercado-pago/retorno/route.ts`, `src/features/messages.ts`, `tests/db/payment-resolve.test.ts`, `tests/db/payment-duplicates.test.ts`
-      Mudança: tipo `resolve`: consultar o Mercado Pago, tentar cancelar se for Pix aberto e só então decidir; prova nova responde `stale`. Mostrar `pix_open` ao conectar outra conta, sem prometer 30 minutos no texto. Converter D7a e D7b em `it`.
+      Mudança: tipo `resolve`: confirmar autorização explícita do dono ou gerente da barraca antes de tentar cancelar Pix. Não usar resolução como atalho para cancelar. Depois consultar o Mercado Pago, tentar cancelar se for Pix aberto e só então decidir; prova nova responde `stale`. Mostrar `pix_open` ao conectar outra conta, sem prometer 30 minutos no texto. Converter D7a e D7b em `it`.
       Cobre: RF-18, RF-22, RNF-11, RNF-12, RNF-16, CT-06
       Acceptance criteria: nenhuma decisão é gravada antes do resultado da consulta ou da falha dela.
       Testes: `tests/db/payment-resolve.test.ts` — prova vence a decisão, consulta que falha não impede a decisão permitida, `in_review` mesmo com o Mercado Pago fora do ar
@@ -359,10 +359,10 @@ Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citad
 
 - [ ] T28 — Cancelamento de pedido na ordem fixa de travas
       Arquivos: `db/migrations/20261227000010_payment_intents.sql`, `tests/db/tab-locks.test.ts`
-      Mudança: redefinir `cancel_order`, `decide_cancel` e `reject_order` para travar pedido e depois comanda, sem mudar permissões nem respostas. Conferir que `set_tab_service`, `ask_cancel` e o gatilho da entrega seguem a mesma ordem.
+      Mudança: redefinir `cancel_order`, `decide_cancel` e `reject_order` para travar pedido e depois comanda, preservando as restrições de K1 da T14 e as respostas atuais. Conferir que `set_tab_service`, `ask_cancel` e o gatilho da entrega seguem a mesma ordem.
       Cobre: RNF-01, RF-30, RNF-03
       Acceptance criteria: total, pago e reservado terminam coerentes em qualquer ordem dos eventos.
-      Testes: `tests/db/tab-locks.test.ts` — 100 repetições de cancelamento contra cobrança online e contra recebimento, com 0 deadlocks; testes atuais de cancelamento verdes sem edição
+      Testes: `tests/db/tab-locks.test.ts` — 100 repetições de cancelamento contra cobrança online e contra recebimento, com 0 deadlocks; manter os testes de autorização de K1 verdes, inclusive nas funções redefinidas
       Dependências: T27
       Risco: Médio — altera função usada pela cozinha e pelo salão
 
@@ -404,7 +404,7 @@ Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citad
 
 - [ ] T32 — Telas do cliente sem segunda cobrança
       Arquivos: `src/app/mesa/pay.tsx`, `src/app/mesa/bill.tsx`, `src/app/mesa/page.tsx`, `src/app/delivery/[code]/[orderId]/tracking.tsx`, `tests/e2e/uncertain-payment.spec.ts`, `tests/e2e/online-payment.spec.ts`
-      Mudança: enviar `key` por tentativa e trocá-la após recusa definitiva. Mostrar incerto, em análise e resolução manual sem opção de pagar online. Voltar do cartão em análise não reabre opções; voltar do Pix pede confirmação e cancela. Mostrar disponível como limite e sugestão, e aviso de outro pagamento sem dizer quem, com orientação de chamar a equipe se for da própria pessoa. Motivos diferentes para recusado e expirado. Com a chave desligada, manter o caminho atual, mais a opção de cancelar o Pix.
+      Mudança: enviar `key` por tentativa e trocá-la após recusa definitiva. Mostrar incerto, em análise e resolução manual sem opção de pagar online. Voltar do cartão em análise não reabre opções; voltar do Pix não cancela e orienta a chamar dono ou gerente. Mostrar disponível como limite e sugestão, e aviso de outro pagamento sem dizer quem, com orientação de chamar a equipe se for da própria pessoa. Motivos diferentes para recusado e expirado. Com a chave desligada, manter o caminho atual, sem cancelamento pelo cliente.
       Cobre: UI-01, UI-02, UI-06, UI-07, UI-10, RF-04, RF-08, RF-25, RNF-16
       Acceptance criteria: nenhum texto promete prazo de confirmação nem cita o código entre aparelhos antes da T51.
       Testes: `tests/e2e/uncertain-payment.spec.ts` — recarregar mantém o aviso, nenhum botão Pix ou Cartão, cancelamento não confirmado, R$ 20,01 recusado com R$ 20,00 disponíveis
@@ -413,19 +413,19 @@ Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citad
 
 - [ ] T33 — Leitura do reservado para a equipe
       Arquivos: `db/migrations/20261227000011_staff_notice.sql`, `src/features/service/staff.ts`, `src/features/pdv/types.ts`, `src/features/delivery/board.ts`, `src/features/delivery/types.ts`, `tests/db/staff-notice.test.ts`
-      Mudança: `list_tabs`, `pdv_view` e `delivery_board` ganham reservado, disponível e, para dono, gerente, caixa e garçom, o id e o valor do Pix cancelável, sem o código. Só leitura; nenhum recebimento muda.
+      Mudança: `list_tabs`, `pdv_view` e `delivery_board` ganham reservado, disponível e, apenas para dono ou gerente, o id e o valor do Pix cancelável, sem o código. Só leitura; nenhum recebimento muda.
       Cobre: UI-03, UI-08, RF-24, RNF-03, RNF-05
       Acceptance criteria: `payment-compat.test.ts` fica verde e nenhuma função de gravação é redefinida.
-      Testes: `tests/db/staff-notice.test.ts` — valores por papel, entregador sem id do Pix, outro estabelecimento recusado, campos atuais iguais
+      Testes: `tests/db/staff-notice.test.ts` — valores por papel, caixa, garçom e entregador sem id do Pix, outro estabelecimento recusado, campos atuais iguais
       Dependências: T32
       Risco: Baixo
 
 - [ ] T34 — Aviso e cancelamento de Pix nas telas da equipe
       Arquivos: `src/app/e/[establishmentId]/comandas/page.tsx`, `src/app/e/[establishmentId]/comandas/pay.tsx`, `src/app/e/[establishmentId]/pdv/sale.tsx`, `src/app/e/[establishmentId]/entregas/deliveries.tsx`, `src/components/use-act.ts`, `tests/e2e/payments.spec.ts`, `tests/e2e/delivery.spec.ts`
-      Mudança: antes de confirmar recebimento, mostrar "Pagamento online em verificação", reservado, disponível e o alerta de que receber o valor reservado pode cobrar o cliente 2 vezes. Não mudar a sugestão nem recusar. Oferecer "Cancelar Pix", com confirmação, a dono, gerente, caixa e garçom. O entregador vê "Pagamento online em verificação. Não cobre de novo: fale com um responsável" e "Peça a um responsável para cancelar este Pix".
+      Mudança: antes de confirmar recebimento, mostrar "Pagamento online em verificação", reservado, disponível e o alerta de que receber o valor reservado pode cobrar o cliente 2 vezes. Não mudar a sugestão nem recusar. Oferecer "Cancelar Pix", com confirmação, somente a dono e gerente da barraca. Caixa e garçom devem chamar a gestão. O entregador vê "Pagamento online em verificação. Não cobre de novo: fale com um responsável" e "Peça a um responsável para cancelar este Pix".
       Cobre: UI-03, UI-08, UI-10, RF-25
       Acceptance criteria: o aviso aparece em qualquer nível quando há valor reservado; o código Pix não aparece para a equipe.
-      Testes: `tests/e2e/payments.spec.ts` — caixa vê o aviso e ainda recebe; cancelamento não confirmado mantém o aviso; `tests/e2e/delivery.spec.ts` — entregador sem opção de cancelar
+      Testes: `tests/e2e/payments.spec.ts` — caixa vê o aviso e ainda recebe em online, caixa e garçom não podem cancelar; cancelamento não confirmado mantém o aviso; `tests/e2e/delivery.spec.ts` — entregador sem opção de cancelar
       Dependências: T33
       Risco: Médio — é a única barreira contra D2 no nível `online`
 
@@ -545,7 +545,7 @@ Antes de qualquer rollback, siga a regra de níveis de “Execution Phases” em
 
 - [ ] T43 — Ação de excedente e aviso antes de cancelar
       Arquivos: `src/features/online-payment/resolve.ts`, `src/app/e/[establishmentId]/pagamentos/acao/route.ts`, `src/app/e/[establishmentId]/pedidos/detail.tsx`, `src/features/orders/board.ts`, `tests/db/tab-excess.test.ts`
-      Mudança: criar o tipo `resolve-excess`. Antes de confirmar cancelamento de pedido em comanda com cobrança não resolvida ou paga, avisar que pode haver valor a devolver.
+      Mudança: criar o tipo `resolve-excess` exclusivo de dono e gerente local, com checagem no banco e no servidor e registro auditável. Antes de confirmar cancelamento de pedido em comanda com cobrança não resolvida ou paga, avisar que pode haver valor a devolver.
       Cobre: RF-30, RF-32, CT-06
       Acceptance criteria: nenhuma destinação vem sugerida.
       Testes: `tests/db/tab-excess.test.ts` — papéis e campos recusados; 0 deadlocks em 100 repetições de cancelamento contra pagamento
@@ -643,7 +643,7 @@ Antes de qualquer rollback, siga a regra de níveis de “Execution Phases” em
 
 - [ ] T49 — Código de vínculo com limites atômicos
       Arquivos: `db/migrations/20261227000018_intent_links.sql`, `tests/db/payment-link.test.ts`
-      Mudança: criar `private.intent_codes` (identificador público, hash da parte secreta, validade, erros, uso) e `private.intent_code_tries`. Criar `private.new_intent_code` (só a sessão que criou a parcela; invalida o anterior) e `private.use_intent_code`. A função conta a tentativa, valida e vincula na mesma transação e devolve o resultado sem lançar exceção; falha inesperada no vínculo é contida em bloco interno, para a contagem ficar gravada. Travar na ordem comanda, sessão, parcela e código. Limites: 5 erros por código, fixo; 10 tentativas por sessão e 15 erros por parcela em 10 min, em uma só função de parâmetros. `begin_pix_cancel` e as leituras do cliente passam a aceitar a sessão vinculada, com dados só daquela parcela. Vale em `online` e `completa`.
+      Mudança: criar `private.intent_codes` (identificador público, hash da parte secreta, validade, erros, uso) e `private.intent_code_tries`. Criar `private.new_intent_code` (só a sessão que criou a parcela; invalida o anterior) e `private.use_intent_code`. A função conta a tentativa, valida e vincula na mesma transação e devolve o resultado sem lançar exceção; falha inesperada no vínculo é contida em bloco interno, para a contagem ficar gravada. Travar na ordem comanda, sessão, parcela e código. Limites: 5 erros por código, fixo; 10 tentativas por sessão e 15 erros por parcela em 10 min, em uma só função de parâmetros. Somente as leituras do cliente passam a aceitar a sessão vinculada. O vínculo não permite cancelar ou estornar. A leitura fica restrita à parcela da sessão. Vale em `online` e `completa`.
       Cobre: RF-46, RF-05, RF-25, RF-24, RNF-05, RNF-12
       Acceptance criteria: código errado, vencido, usado, invalidado e de outra comanda têm a mesma resposta; o banco guarda só o hash.
       Testes: `tests/db/payment-link.test.ts` — 2 apresentações simultâneas em 100 repetições, 10 erros simultâneos contam 5, acerto contra a 5ª falha, 11 tentativas da mesma sessão, 15 erros da parcela somando códigos, 2 gerações simultâneas, prazo pelo relógio do banco, contagem mantida após recusa, 10 pedidos simultâneos de 2 sessões vinculadas
