@@ -19,6 +19,7 @@ const TEXTS: Record<string, string> = {
   novo: 'Novo pedido', chamada: 'Chamando o garçom', conta: 'Uma mesa pediu a conta', dinheiro: 'Pagamento em dinheiro na mesa',
   maquininha: 'Levar a maquininha', cancelar: 'Pedido de cancelamento', espera: 'Alguém entrou na fila', pronto: 'Pedido pronto',
   preparar: 'Pedido para preparar', levar: 'Entrega esperando', entrega: 'Sua entrega mudou',
+  resolver: 'Cobrança para resolver',
 }
 
 /** O texto do aviso não leva nome, mesa nem valor: aparece na tela bloqueada. */

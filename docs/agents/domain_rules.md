@@ -141,13 +141,19 @@ Em `db/migrations/20261227000005_pix_cancel.sql`; vale em todos os níveis de pr
 
 #### Decidir cobrança sem prova
 
-Em `db/migrations/20261227000006_charge_resolution.sql`; só dono ou gerente, pela ação `resolve` (ainda sem tela).
+Em `db/migrations/20261227000006_charge_resolution.sql`; só dono ou gerente, pela ação `resolve`, na tela Pagamentos (`/e/{establishmentId}/pagamentos`).
 
 - Exige a marca de resolução manual, o estado que a pessoa viu, justificativa e referência da evidência (`private.safe_text`).
 - Antes de gravar, o app consulta o Mercado Pago; prova nova vale e a decisão responde `stale`. Falha na consulta não impede a decisão.
 - "Não cobrado" é recusado (`in_review`) se a última situação confirmada for em análise. Em Pix aberto, o app tenta antes cancelar a ordem, e o banco exige a tentativa com resultado gravado.
 - "Cobrado" registra 1 pagamento ligado à cobrança. "Não cobrado" libera o valor, e a cobrança segue consultada por 30 dias: crédito achado é registrado. Nenhuma das duas reabre comanda.
 - Cada decisão vai para `money_actions`, que não se altera nem se apaga, com os valores da comanda antes e depois.
+
+#### Tela Pagamentos e aviso
+
+- Só dono e gerente (`payments.resolve`); para os demais a tela responde 404 e o banco devolve listas vazias. Não é uma área que o dono esconda.
+- Lista as cobranças marcadas, com histórico, "Conciliar agora" e a decisão, mostrando total, pago, reservado e disponível antes e depois (`public.payment_case_values`, em `db/migrations/20261227000007_payment_alert.sql`).
+- Enquanto houver cobrança marcada, `staff_feed` devolve 1 chave `resolver:<cobrança>` a dono e gerente: som, push sem nome, mesa ou valor e uma faixa nas telas da equipe, com link para Pagamentos. A marca por prazo depende de uma leitura; sem tela aberta nem outro disparo, não há push.
 
 #### Acessos fora do app
 

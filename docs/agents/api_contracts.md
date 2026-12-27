@@ -281,6 +281,7 @@ Não existe fila nem tópico. Saem do servidor o push da equipe, depois da respo
 | `cancelar` | Pedido de cancelamento |
 | `espera` | Alguém entrou na fila |
 | `levar`, `entrega` | Entrega esperando; a própria entrega mudou |
+| `resolver` | Cobrança online para resolver, só para dono e gerente |
 
 **Corpo do Web Push** (`tests/db/push.test.ts`); `url` é `/e/<establishmentId>`:
 

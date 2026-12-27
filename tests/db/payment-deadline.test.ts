@@ -220,6 +220,57 @@ describe('prazo de resolução manual', () => {
   })
 })
 
+describe('aviso de cobrança a resolver', () => {
+  type Feed = { rev: string; alerts: string[] }
+  const feed = async (user: string, est: string) => (await asUser(user, sql`select public.staff_feed(${est}::uuid) as r`))[0].r as Feed
+  const warned = async (user: string, est: string) => (await feed(user, est)).alerts.filter((a) => a.startsWith('resolver:'))
+
+  it('dono e gerente recebem 1 chave estável por cobrança, que some ao resolver', async () => {
+    const p = await place()
+    const manager = await member(p.id, 'manager')
+    const id = await charge(p, 'card', 'uncertain')
+    const before = await feed(p.owner, p.id)
+    expect(before.alerts.filter((a) => a.startsWith('resolver:'))).toEqual([])
+    await age(id, { created: 6 })
+    // Vencer o prazo muda `rev`, e a tela aberta se atualiza.
+    const after = await feed(p.owner, p.id)
+    expect(after.rev).not.toBe(before.rev)
+    for (const user of [p.owner, p.owner, manager]) expect(await warned(user, p.id)).toEqual([`resolver:${id}`])
+    await move(id, 'uncertain')
+    expect(await warned(p.owner, p.id)).toEqual([`resolver:${id}`])
+    await move(id, 'refused')
+    expect(await warned(p.owner, p.id)).toEqual([])
+    expect((await feed(p.owner, p.id)).rev).not.toBe(after.rev)
+  })
+
+  it('caixa, garçom, entregador, cozinha, bar e outro estabelecimento não recebem', async () => {
+    const [p, other] = [await place(), await place()]
+    const id = await charge(p, 'card', 'uncertain')
+    const staff = await Promise.all((['cashier', 'waiter', 'courier', 'kitchen', 'bar'] as const).map((role) => member(p.id, role)))
+    const revs = await Promise.all(staff.map(async (user) => (await feed(user, p.id)).rev))
+    await age(id, { created: 6 })
+    for (const [i, user] of staff.entries()) {
+      expect(await warned(user, p.id)).toEqual([])
+      expect((await feed(user, p.id)).rev).toBe(revs[i])
+    }
+    expect(await warned(other.owner, other.id)).toEqual([])
+    expect(await feed(other.owner, p.id)).toBeNull()
+  })
+
+  it('os valores da comanda do caso só saem para dono e gerente', async () => {
+    const [p, other] = [await place(), await place()]
+    const id = await charge(p, 'card', 'uncertain')
+    await age(id, { created: 6 })
+    const values = (user: string, est: string) => asUser(user, sql`select * from public.payment_case_values(${est}::uuid)`)
+    expect(await values(p.owner, p.id)).toEqual([{ charge_id: id, total: 4000, paid: 0, reserved: 4000, in_review: false }])
+    expect(await values(await member(p.id, 'cashier'), p.id)).toEqual([])
+    expect(await values(other.owner, p.id)).toEqual([])
+    // Análise já confirmada continua valendo mesmo que o estado atual seja incerto.
+    await root`update public.online_charges set confirmed_state = 'in_review' where id = ${id}`
+    expect((await values(p.owner, p.id))[0].in_review).toBe(true)
+  })
+})
+
 describe('conciliar agora', () => {
   let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
   beforeAll(async () => {

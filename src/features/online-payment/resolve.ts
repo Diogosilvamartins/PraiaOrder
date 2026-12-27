@@ -21,6 +21,25 @@ export type ResolveResult = 'ok' | 'stale' | 'forbidden' | 'bad' | 'in_review'
 export type MoneyResult = ({ result: 'ok' } & Partial<Consulted>) | { result: CancelResult | ResolveResult }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
 
+export type Case = {
+  id: string; spot: string; cents: number; kind: 'pix' | 'card'; state: Resolution['seen']; mark: string; attempts: number
+  createdAt: Date; history: { from: string | null; to: string | null; origin: string; reason: string | null; at: string }[]
+  /** Valores atuais da comanda. */
+  total: number; paid: number; reserved: number
+  /** O Mercado Pago confirmou análise: "não cobrado" não é aceito. */
+  inReview: boolean
+}
+
+/** Os casos da tela Pagamentos. Para quem não é dono nem gerente, o banco devolve a lista vazia. */
+export async function listCases(userId: string, establishmentId: string): Promise<Case[]> {
+  return withUser(userId, async (tx) => Array.from(await tx.execute(sql`
+    select c.charge_id as id, c.spot, c.cents, c.kind, c.state, c.mark, c.attempts, c.created_at as "createdAt", c.history,
+      v.total, v.paid, v.reserved, v.in_review as "inReview"
+    from public.payment_cases(${establishmentId}::uuid) c
+    join public.payment_case_values(${establishmentId}::uuid) v using (charge_id)
+    order by c.created_at, c.charge_id`)).map((row) => ({ ...row, createdAt: new Date(row.createdAt as string) })) as Case[])
+}
+
 /** Separa e consulta já as pendências do estabelecimento, ou só `id`. O banco confere o papel. */
 async function consultNow(userId: string, establishmentId: string, id?: string): Promise<Consulted | 'forbidden'> {
   let claimed: Unresolved[]

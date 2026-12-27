@@ -14,6 +14,7 @@ export function placeNav(place: Viewer & { id: string }, active: boolean): NavIt
     { href: `${base}/entregas`, label: 'Entregas', icon: 'delivery', show: active && sees(place, 'delivery.work'), short: true },
     { href: `${base}/mesas`, label: 'Mesas', icon: 'spots', show: active && sees(place, 'floor.work'), short: true },
     { href: `${base}/comandas`, label: 'Comandas', icon: 'tabs', show: active && sees(place, 'tabs.handle'), short: true },
+    { href: `${base}/pagamentos`, label: 'Pagamentos', icon: 'money', show: active && sees(place, 'payments.resolve') },
     { href: `${base}/cardapio`, label: 'Cardápio', icon: 'menu', show: active && sees(place, 'menu.manage'), short: true },
     { href: `${base}/estoque`, label: 'Estoque', icon: 'box', show: active && sees(place, 'stock.manage') },
     { href: `${base}/usuarios`, label: 'Usuários', icon: 'team', show: active && sees(place, 'team.manage') },

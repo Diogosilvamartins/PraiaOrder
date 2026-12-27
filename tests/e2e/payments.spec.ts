@@ -1,6 +1,7 @@
 /**
- * Ações que mexem em dinheiro são de dono ou gerente (T16 da SPEC pagamentos-duplicados-mercado-pago):
- * a rota CT-07 e as telas. As respostas do Mercado Pago são cobertas em `tests/db/pix-cancel.test.ts`.
+ * Ações que mexem em dinheiro são de dono ou gerente (T16 e T20 da SPEC pagamentos-duplicados-mercado-pago):
+ * a rota CT-07, as telas e a tela Pagamentos. As respostas do Mercado Pago são cobertas em `tests/db/pix-cancel.test.ts`
+ * e `tests/db/payment-resolve.test.ts`; aqui não há conta conectada, e nada é consultado.
  */
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser } from '@playwright/test'
@@ -102,4 +103,93 @@ test('dono e gerente autorizam com justificativa, e o gerente fora do limite é 
   await reject.getByLabel('Justificativa').fill(REASON)
   await reject.getByRole('button', { name: 'Confirmar' }).click()
   await expect.poll(status).toBe('cancelled')
+})
+
+/** O recebimento de R$ 10,00 do `setup` e um cartão de R$ 30,00 enviado há 10 min sem resposta. */
+async function lostCharge(browser: Browser) {
+  const base = await setup(browser)
+  const est = base.place.id
+  await root`update public.establishments set service_percent = 0 where id = ${est}`
+  await root`update public.orders set status = 'preparing' where id = ${base.order}`
+  const [{ tab_id: tab }] = await root`select tab_id from public.orders where id = ${base.order}`
+  const [{ id }] = await root`insert into public.online_charges
+    (establishment_id, tab_id, session_id, amount_cents, kind, status, state, state_at, created_at, qr_code)
+    select ${est}, ${tab}, s.id, 3000, 'card', 'creating', 'uncertain', now() - interval '10 minutes', now() - interval '10 minutes', 'CODIGO-PIX-SECRETO'
+    from public.customer_sessions s where s.establishment_id = ${est} returning id`
+  const charge = async () => (await root`select status, state from public.online_charges where id = ${id}`)[0]
+  return { ...base, id: id as string, tab: tab as string, charge }
+}
+
+const EVIDENCE = 'Extrato de hoje, linha das 14h'
+
+test('dono vê o aviso, concilia e decide na tela Pagamentos', async ({ browser }) => {
+  const { place, screen, charge, id } = await lostCharge(browser)
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}`)
+  await owner.getByRole('link', { name: /1 cobrança para resolver/ }).click()
+  const card = owner.getByRole('listitem', { name: 'Cobrança de Mesa 3 (Areia)' })
+  await expect(card).toContainText('R$ 30,00')
+  await expect(card).toContainText('Cartão')
+  await expect(card).toContainText('Sem resposta do Mercado Pago')
+  await card.getByText('Ver histórico').click()
+  await expect(card).toContainText('prazo vencido')
+  expect(await owner.content()).not.toContain('CODIGO-PIX-SECRETO')
+  // Cabe na largura do celular.
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await card.getByRole('button', { name: 'Conciliar agora' }).click()
+  await expect(owner.getByRole('status').filter({ hasText: 'Nada foi consultado agora' })).toBeVisible()
+
+  await card.getByRole('button', { name: 'Não foi cobrado' }).click()
+  const dialog = owner.getByRole('dialog', { name: 'Marcar R$ 30,00 como não cobrado?' })
+  const line = (label: string) => dialog.getByRole('row', { name: new RegExp(`^${label}`) }).getByRole('cell')
+  await expect(line('Pago')).toHaveText(['R$ 10,00', 'R$ 10,00'])
+  await expect(line('Reservado')).toHaveText(['R$ 30,00', 'R$ 0,00'])
+  await expect(line('Disponível')).toHaveText(['R$ 0,00', 'R$ 30,00'])
+  await expect(dialog).toContainText('Não digite número de cartão nem documento')
+  await dialog.getByLabel('Justificativa').fill('CPF 123.456.789-09 conferido')
+  await dialog.getByLabel('Referência da evidência').fill(EVIDENCE)
+  await dialog.getByRole('button', { name: 'Confirmar decisão' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('sem número de cartão ou documento')
+  expect((await charge()).state).toBe('uncertain')
+
+  await dialog.getByLabel('Justificativa').fill('Não aparece no extrato do Mercado Pago')
+  await dialog.getByRole('button', { name: 'Confirmar decisão' }).click()
+  await expect(owner.getByRole('status').filter({ hasText: 'Decisão registrada' })).toBeVisible()
+  await expect(owner.getByText('Nenhuma cobrança para resolver')).toBeVisible()
+  expect(await charge()).toMatchObject({ status: 'ended', state: 'not_charged' })
+  expect(Array.from(await root`select action, evidence from public.money_actions where charge_id = ${id}`))
+    .toEqual([{ action: 'charge.not_charged', evidence: EVIDENCE }])
+  await expect(owner.getByRole('link', { name: /para resolver/ })).toHaveCount(0)
+})
+
+test('com análise confirmada, o gerente só pode marcar como cobrado e a tela diz o motivo', async ({ browser }) => {
+  const { place, screen, charge, id, tab } = await lostCharge(browser)
+  await root`update public.online_charges set confirmed_state = 'in_review' where id = ${id}`
+  const manager = await screen('manager')
+  await manager.goto(`/e/${place.id}/pagamentos`)
+  const card = manager.getByRole('listitem', { name: 'Cobrança de Mesa 3 (Areia)' })
+  await expect(card).toContainText('o Mercado Pago confirmou que este pagamento está em análise')
+  await expect(card.getByRole('button', { name: 'Não foi cobrado' })).toHaveCount(0)
+  await card.getByRole('button', { name: 'Foi cobrado' }).click()
+  const dialog = manager.getByRole('dialog', { name: 'Marcar R$ 30,00 como cobrado?' })
+  await dialog.getByLabel('Justificativa').fill('Consta como pago no extrato')
+  await dialog.getByLabel('Referência da evidência').fill(EVIDENCE)
+  await dialog.getByRole('button', { name: 'Confirmar decisão' }).click()
+  await expect(manager.getByText('Nenhuma cobrança para resolver')).toBeVisible()
+  expect((await charge()).state).toBe('approved')
+  expect(Array.from(await root`select amount_cents from public.payments where tab_id = ${tab} and charge_id = ${id}`))
+    .toEqual([{ amount_cents: 3000 }])
+})
+
+test('garçom e caixa não veem o aviso nem a área, e a tela responde 404', async ({ browser }) => {
+  const { place, screen } = await lostCharge(browser)
+  for (const role of ['waiter', 'cashier'] as const) {
+    const page = await screen(role)
+    const feed = page.waitForResponse((r) => r.url().endsWith('/novidades'))
+    await page.goto(`/e/${place.id}`)
+    await feed
+    await expect(page.getByRole('link', { name: /Pagamentos|para resolver/ })).toHaveCount(0)
+    expect((await page.goto(`/e/${place.id}/pagamentos`))!.status()).toBe(404)
+  }
 })
