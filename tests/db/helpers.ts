@@ -31,6 +31,9 @@ export async function newEstablishment(name = 'Barraca') {
   return row.id as string
 }
 
+/** Liga a proteção contra cobrança duplicada no nível pedido. Vazia até a chave existir no banco. */
+export const protectPayments: (establishmentId: string, level: 'online' | 'completa') => Promise<void> = async () => {}
+
 export async function addMember(establishmentId: string, userId: string, role: MemberRole) {
   await root`insert into public.memberships (establishment_id, user_id, role) values (${establishmentId}, ${userId}, ${role})`
 }
