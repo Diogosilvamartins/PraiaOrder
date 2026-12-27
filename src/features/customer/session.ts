@@ -74,7 +74,7 @@ export type CustomerTab = { billRequested: boolean; subtotal: number; service: n
   /** Quantas pessoas têm item na conta, e a parte desta. `cashFor` 0 é dinheiro sem troco. */
   people: number; cashFor: number | null; mine: { subtotal: number; service: number; paid: number; due: number } | null
   items: { name: string; quantity: number; cents: number; whole: number }[]
-  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card' })) | null
+  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string | null; qr?: string } | { kind: 'card' })) | null
   /** Desligado pelo dono, o cliente só pede a conta. Sem `publicKey` não há como digitar o cartão. */
   selfPay: boolean; publicKey: string | null; wantsCard: boolean }
 
@@ -83,7 +83,7 @@ export async function customerTab(): Promise<CustomerTab | null> {
   if (!hash) return null
   const [row] = await getDb().execute(sql`select private.customer_tab(${hash}) as tab`)
   const tab = row.tab as CustomerTab | null
-  if (tab?.charge?.kind === 'pix') tab.charge.qr = await qrImage(tab.charge.code)
+  if (tab?.charge?.kind === 'pix' && tab.charge.code) tab.charge.qr = await qrImage(tab.charge.code)
   return tab
 }
 

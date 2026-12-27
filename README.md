@@ -125,7 +125,7 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 
 - O pagamento pelo celular exige `MP_CLIENT_ID` e `MP_CLIENT_SECRET`, a conta do Mercado Pago conectada pelo dono e, na mesa, a opção "cliente paga pela própria tela" ligada. No delivery essa opção não se aplica.
 - O banco decide o valor. Se não der para cobrar exatamente o que a pessoa viu, nada é cobrado.
-- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças `pending` enquanto alguma tela da equipe ou do cliente estiver consultando novidades.
+- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela.
 - Só vira pagamento o que o Mercado Pago confirma como creditado, com a mesma referência e o mesmo valor. Se a comanda já tiver fechado, o Pix atrasado é registrado nela assim mesmo, e o recebido pode passar do total.
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
 - Recebimentos entram no caixa que estiver aberto. Sem caixa aberto, o recebimento em Comandas é aceito e fica fora de qualquer caixa; no PDV, a venda com pagamento é recusada.
@@ -160,7 +160,8 @@ Só dono e gerente. O insumo passa a ser controlado na primeira contagem ou entr
 
 O código se comporta assim hoje:
 
-- **Cartão sem resposta não é conciliado.** Se o Mercado Pago não responder nem na segunda tentativa, a cobrança fica em `creating`, sem o número do pedido, e nenhuma consulta a alcança. Se o cartão tiver passado, o pagamento não entra na comanda. A tela pede para conferir no banco, mas a mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão depois de 10 minutos, e pagar de novo.
+- **Cartão sem resposta só é conciliado quando a busca acha o pedido.** O app procura a cobrança no Mercado Pago pela referência externa. Enquanto não achar, ou se houver duas ordens sem as duas aprovadas, o pagamento não entra na comanda, e a mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão depois de 10 minutos, e pagar de novo. O formato da resposta da busca ainda não foi conferido no ambiente de teste do Mercado Pago.
+- **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
 - **Cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
 - **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
 - **Sem tela aberta, nada anda:** confirmação automática, conciliação e limpeza de dados pessoais dependem de alguém consultando.
@@ -174,10 +175,9 @@ O código se comporta assim hoje:
 
 Nada desta lista existe no código:
 
-1. Conciliar cartões sem resposta, procurando a cobrança no Mercado Pago pela referência externa.
-2. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
-3. Receber webhook do Mercado Pago e refletir devoluções.
-4. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
-5. Agendar confirmação automática, conciliação e limpeza, sem depender de tela aberta.
-6. Criar a redefinição de senha do dono.
-7. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.
+1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
+2. Receber webhook do Mercado Pago e refletir devoluções.
+3. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
+4. Agendar confirmação automática, conciliação e limpeza, sem depender de tela aberta.
+5. Criar a redefinição de senha do dono.
+6. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.

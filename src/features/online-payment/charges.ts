@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
 import { accessToken } from './account'
-import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled } from './mercado-pago'
+import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled, searchOrders } from './mercado-pago'
 import type { ChargeKind, ChargeState } from './order-state'
 
 const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
@@ -99,22 +99,57 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   }
 }
 
-/** Pergunta ao Mercado Pago pelas cobranças em aberto. O banco espaça: chamar toda hora não vira excesso de consultas. */
+type Unresolved = {
+  id: string; establishment_id: string; order_id: string | null; cents: number; kind: ChargeKind; created_at: string; mp_user_id: string
+}
+
+/** Sem número da ordem: procura pela referência. Nada achado não muda nada. */
+async function search(token: string, c: Unresolved) {
+  const found = await searchOrders(token, { id: c.id, cents: c.cents, kind: c.kind, createdAt: new Date(c.created_at) })
+  if (found.length === 0) return
+  const orders = JSON.stringify(found.map((o) => ({ id: o.orderId, state: o.state })))
+  const [row] = await getDb().execute(sql`select private.charge_found(${c.id}, ${orders}::jsonb, 'screen') as r`)
+  // Mais de uma ordem para a mesma referência: o banco já decidiu.
+  if (row.r === true) return
+  const [{ orderId, state, code }] = found
+  await move(c.id, state, 'screen', { orderId, code: state === 'waiting_pix' ? code : null })
+}
+
+/** As cobranças de um estabelecimento, todas com a chave da conta que as gerou. Falha numa não impede as outras. */
+async function ask(charges: Unresolved[]) {
+  const [{ establishment_id: establishment, mp_user_id: account }] = charges
+  let token: string | null
+  try {
+    token = await accessToken(establishment, account)
+  } catch (error) {
+    console.error('Consulta de cobrança sem chave', establishment, safeMessage(error))
+    return
+  }
+  if (!token) return
+  const checked = (id: string, ok: boolean, retryAfter: number | null = null) =>
+    getDb().execute(sql`select private.charge_checked(${id}, ${ok}, ${retryAfter}::integer)`)
+  await Promise.all(charges.map(async (c) => {
+    try {
+      // Prova de recusa, cancelamento ou expiração encerra nesta mesma consulta.
+      if (c.order_id) await move(c.id, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), 'screen')
+      else await search(token, c)
+      await checked(c.id, true)
+    } catch (error) {
+      console.error('Consulta de cobrança falhou', c.id, safeMessage(error))
+      const retryAfter = error instanceof MercadoPagoError ? error.retryAfter : undefined
+      await checked(c.id, false, retryAfter ?? null).catch((failure) => console.error('Consulta de cobrança sem registro', c.id, safeMessage(failure)))
+    }
+  }))
+}
+
+/**
+ * Pergunta ao Mercado Pago pelas cobranças não resolvidas, pelo número da ordem ou pela referência.
+ * O banco espaça: chamar toda hora não vira excesso de consultas. Nenhuma transação fica aberta durante a chamada.
+ */
 export async function reconcile(where: { establishmentId: string } | { hash: string }): Promise<void> {
   if (!onlineEnabled()) return
   const [est, hash] = 'hash' in where ? [null, where.hash] : [where.establishmentId, null]
   const open = Array.from(await getDb().execute(sql`
-    select id, establishment_id, order_id, cents, kind from private.claim_charges_with_kind(${est}::uuid, ${hash}::text)`)) as
-    { id: string; establishment_id: string; order_id: string; cents: number; kind: ChargeKind }[]
-  if (open.length === 0) return
-  const token = await accessToken(open[0].establishment_id)
-  if (!token) return
-  await Promise.all(open.map(async (c) => {
-    try {
-      // Prova de recusa, cancelamento ou expiração encerra nesta mesma consulta.
-      await move(c.id, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), 'screen')
-    } catch (error) {
-      console.error('Consulta de cobrança falhou', c.id, safeMessage(error))
-    }
-  }))
+    select * from private.claim_unresolved(${est}::uuid, ${hash}::text, null::uuid, false, 5)`)) as Unresolved[]
+  await Promise.all(Object.values(Object.groupBy(open, (c) => c.establishment_id)).map((charges) => ask(charges!)))
 }

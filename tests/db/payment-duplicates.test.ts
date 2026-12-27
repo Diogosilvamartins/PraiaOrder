@@ -123,7 +123,7 @@ describe('H1a: cartão sem resposta e cobrado', () => {
     scenarioOfLostCard(() => s)
     expect(before).toMatchObject({ status: 'open', paid: 0 })
   })
-  it.fails('H1a [converte na Fase 4]: entra na comanda após a conciliação', () => {
+  it('H1a: entra na comanda após a conciliação', () => {
     expect(after).toMatchObject({ status: 'closed', paid: 4001 })
   })
 })

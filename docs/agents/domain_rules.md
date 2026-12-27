@@ -143,7 +143,7 @@ Condições para cobrar:
 - O valor digitado precisa ser igual ao calculado; senão nada é cobrado (`changed`).
 - Pix pendente de mesmo valor devolve o mesmo QR; cartão pendente de mesmo valor devolve `review`.
 - Pix recusado ou com erro antes de aparecer encerra a cobrança (`refused` ou `failed`).
-- Cartão sem resposta é reenviado 1 vez com a mesma chave de idempotência. Sem resposta de novo, devolve `unknown`.
+- Envio único: sem resposta, Pix ou cartão fica incerto (`unknown`) e vai para a conciliação. Não há reenvio.
 - A conta não pode ser desconectada enquanto houver cobrança aberta no prazo (`pix_open`, `public.remove_payment_account`).
 
 ### Conciliação
@@ -152,13 +152,15 @@ Condições para cobrar:
 
 | Charge status | Meaning | Reconciled |
 | --- | --- | --- |
-| `creating` | Criada no banco, sem `mp_order_id`. Passageiro, exceto no cartão `unknown` | **não** |
+| `creating` | Sem `mp_order_id`: envio em andamento ou sem resposta | sim, pela referência; envio com menos de 60 s fica de fora |
 | `pending` | Pedido existe no Mercado Pago, aguardando | sim |
 | `paid` | Pagamento registrado na comanda | não consulta mais |
 | `ended` | Recusada, cancelada, expirada ou abandonada | não consulta mais |
 
-- Disparo: consulta da equipe (`/novidades`), da mesa (`/mesa/estado`) e do delivery (`/estado`, só com cobrança em aberto na tela).
-- `private.claim_charges`: só `pending`, até 5 por chamada, com intervalo mínimo de 6 s que cresce com a idade da cobrança.
+- Disparo: consulta da equipe (`/novidades`), da mesa (`/mesa/estado`) e do delivery (`/estado`, com ou sem cobrança na tela).
+- `private.claim_unresolved`: `creating` e `pending`, até 5 por chamada, só da conta conectada que gerou a cobrança. Intervalo: o maior entre 6 s, 1/50 da idade e o `Retry-After`. `private.claim_charges` fica para o app anterior.
+- Sem `mp_order_id`, `searchOrders` busca pela referência externa e aceita só referência e valor iguais. Busca vazia, falha ou formato inesperado não mudam o estado.
+- Duas ordens para a mesma cobrança (`private.charge_found`, tabela `charge_orders`): as duas aprovadas valem 1 pagamento; senão a cobrança fica com `review_reason` = `duplicate_order`.
 - `paid` exige `processed` + `accredited`, com id, referência e valor iguais (`orderState` em `src/features/online-payment/mercado-pago.ts`).
 - `private.charge_paid` registra 1 vez só e aceita comanda já fechada: um Pix atrasado pode deixar o pago acima do total.
 - Pedido `failed` no Mercado Pago só encerra a cobrança 15 min depois do prazo de 30 min (`private.charge_failed`).
@@ -235,9 +237,9 @@ Comportamento do código atual:
 
 | Limitation | Effect | Evidence |
 | --- | --- | --- |
-| Cartão `unknown` fica em `creating` e não é conciliado | Se o Mercado Pago cobrou, o pagamento não entra na comanda. A mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão após 10 min, e pagar 2 vezes. A tela só orienta a conferir no banco | `src/features/online-payment/charges.ts`, `private.claim_charges`, `private.start_charge`, `src/app/mesa/pay.tsx` |
+| Cartão `unknown` só é conciliado quando a busca pela referência acha o pedido | Até lá o pagamento não entra na comanda. A mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão após 10 min, e pagar 2 vezes | `src/features/online-payment/charges.ts`, `private.claim_unresolved`, `private.start_charge` |
 | Cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
-| Cobrança paga não é consultada de novo | Devolução feita no Mercado Pago não aparece no app | `private.claim_charges` |
+| Cobrança paga não é consultada de novo | Devolução feita no Mercado Pago não aparece no app | `private.claim_unresolved` |
 | Trabalho depende de tela consultando | Sem consulta, confirmação automática, conciliação e limpeza param | `src/app/e/[establishmentId]/novidades/route.ts` |
 | Sem redefinição da senha do dono | Dono que esquece a senha não a recupera pelo app | `private.manages` |
 

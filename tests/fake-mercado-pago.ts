@@ -22,11 +22,13 @@ export async function fakeMercadoPago() {
   const requests: { method: string; url: string; authorization?: string; key?: string }[] = []
   /**
    * `card` é o que o Mercado Pago responde ao cartão; `lost` derruba a resposta depois de criar o pedido.
-   * `send` e `cancel` são filas de falhas, uma por chamada. `delay` atrasa, em ms, tudo de /v1/orders.
+   * `send`, `cancel` e `search` são filas de falhas, uma por chamada. `delay` atrasa, em ms, tudo de /v1/orders.
    */
   const state = {
     failOrders: false, refuseOrders: false, card: 'paid' as 'paid' | 'review' | 'lost' | 'action_required',
-    send: [] as Fault[], cancel: [] as Fault[], delay: 0, emptySearch: false,
+    send: [] as Fault[], cancel: [] as Fault[], search: [] as Fault[], delay: 0, emptySearch: false,
+    /** A busca devolve também ordens de outra referência, que o app tem de ignorar. */
+    looseSearch: false,
   }
   const keys = new Map<string, FakeOrder>()
   const cancelKeys = new Set<string>()
@@ -77,11 +79,13 @@ export async function fakeMercadoPago() {
 
   /** O formato da resposta da busca ainda não foi conferido no ambiente de teste do Mercado Pago. */
   const search = (query: URLSearchParams): Reply => {
+    const fault = state.search.shift()
+    if (fault) return failure(fault)
     const begin = Date.parse(query.get('begin_date') ?? ''), end = Date.parse(query.get('end_date') ?? '')
     if (!(end >= begin && end - begin <= 30 * DAY)) return error(400, 'invalid_date_range')
     const data = state.emptySearch ? [] : orders.filter((o) => {
       const at = o.created_date ? Date.parse(o.created_date) : begin
-      return o.external_reference === query.get('external_reference') && at >= begin && at <= end
+      return (state.looseSearch || o.external_reference === query.get('external_reference')) && at >= begin && at <= end
     })
     return [200, { data, paging: { total: data.length, total_pages: 1, offset: 0, limit: 50 } }]
   }

@@ -41,7 +41,7 @@ async function reasonOf(response: Response): Promise<string> {
 /** Só este arquivo fala com o Mercado Pago. Erros levam o código HTTP e o motivo, nunca a resposta inteira nem as chaves. */
 async function call<T>(path: string, schema: z.ZodType<T>, init: RequestInit, ms = 8_000): Promise<T> {
   const response = await fetch(`${env().MP_API_URL}${path}`, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(ms) })
-  const route = path.split('/').slice(0, 3).join('/')
+  const route = path.split('?')[0].split('/').slice(0, 3).join('/')
   if (!response.ok) throw new MercadoPagoError(route, response.status, await reasonOf(response), retryAfterOf(response))
   try {
     return schema.parse(await response.json())
@@ -138,4 +138,30 @@ export async function orderState(accessToken: string, charge: { id: string; orde
     throw new Error('Mercado Pago: a cobrança consultada não confere')
   }
   return chargeState(found.status, found.status_detail, charge.kind)
+}
+
+const DAY = 86_400_000
+const found = z.object({
+  data: z.array(z.object({
+    id: z.string().min(1), status: z.string(), status_detail: z.string().optional(),
+    external_reference: z.string(), total_amount: z.coerce.string(),
+    transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1).optional() }).optional() })) }).optional(),
+  })),
+})
+
+/**
+ * Procura a ordem de uma cobrança que ficou sem número, pela referência externa. Só volta o que confere em referência e valor.
+ * Lista vazia não prova que não houve cobrança. O período aceito é de até 30 dias e cobre a criação, com um dia de folga.
+ */
+export async function searchOrders(accessToken: string, charge: { id: string; cents: number; kind: ChargeKind; createdAt: Date }) {
+  const begin = charge.createdAt.getTime() - DAY
+  const query = new URLSearchParams({
+    external_reference: charge.id,
+    begin_date: new Date(begin).toISOString(),
+    end_date: new Date(Math.min(Date.now() + DAY, begin + 30 * DAY)).toISOString(),
+  })
+  const { data } = await call(`/v1/orders?${query}`, found, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
+  return data.filter((o) => o.external_reference === charge.id && Number(o.total_amount) === charge.cents / 100).map((o) => ({
+    orderId: o.id, state: chargeState(o.status, o.status_detail, charge.kind), code: o.transactions?.payments[0]?.payment_method?.qr_code ?? null,
+  }))
 }

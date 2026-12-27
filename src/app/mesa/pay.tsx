@@ -113,11 +113,17 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
     return (
       <div className="space-y-3 rounded-control bg-brand-soft p-4">
         <p className="font-bold">Pix de {formatPrice(charge.cents)}</p>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={charge.qr} alt="QR Code do Pix" className="mx-auto aspect-square w-full max-w-64 rounded-control bg-white" />
-        <Button type="button" onClick={() => void copy(charge.code)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
-        <p className="max-h-24 overflow-y-auto break-all select-all text-base" data-testid="pix-code">{charge.code}</p>
-        <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Vale por 30 minutos, e esta tela avisa quando o pagamento cair.</p>
+        {charge.code ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={charge.qr} alt="QR Code do Pix" className="mx-auto aspect-square w-full max-w-64 rounded-control bg-white" />
+            <Button type="button" onClick={() => void copy(charge.code!)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
+            <p className="max-h-24 overflow-y-auto break-all select-all text-base" data-testid="pix-code">{charge.code}</p>
+            <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Vale por 30 minutos, e esta tela avisa quando o pagamento cair.</p>
+          </>
+        ) : (
+          <p role="status">O Pix foi gerado, mas o código não chegou até aqui. Se você já pagou, esta tela avisa. Se não, {help}.</p>
+        )}
         {error && <Notice message={error} />}
         <BackArrow onClick={() => { setAgain(true); setError('') }} />
       </div>
