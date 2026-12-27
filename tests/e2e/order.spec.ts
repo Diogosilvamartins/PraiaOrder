@@ -68,6 +68,12 @@ test('do cardápio ao pedido: o dono monta, o cliente pede sem sinal e não dupl
   const bar = customer.getByRole('button', { name: '2 itens R$ 19,00' })
   await expect(bar).toBeVisible()
   await customer.reload()
+  // Sem sinal, recarregar a mesa ainda mostra o cardápio e o carrinho guardados no aparelho.
+  await expect.poll(() => customer.evaluate(async () => !!(await caches.match('/mesa')))).toBe(true)
+  await context.setOffline(true)
+  await customer.reload()
+  await expect(bar).toBeVisible()
+  await context.setOffline(false)
   await bar.click()
 
   // O pedido chega ao servidor, mas a resposta se perde no caminho.
