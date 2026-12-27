@@ -1,10 +1,10 @@
 # PraiaOrder
 
-SaaS multiestabelecimento para barracas e restaurantes de praia: pedidos por QR, comandas, pagamentos, PDV, delivery, estoque e relatórios. Banco Postgres ([Neon](https://neon.com) em produção), login com [Better Auth](https://better-auth.com) dentro do app, hospedagem prevista na Vercel. **Ainda não publicado.**
+SaaS multiestabelecimento para barracas e restaurantes de praia: pedidos por QR, comandas, pagamentos, PDV, delivery, estoque e relatórios. Login com [Better Auth](https://better-auth.com) dentro do app. **Em produção:** <https://praia-order.vercel.app>, na Vercel, com banco [Neon](https://neon.com) PostgreSQL.
 
 ## Rodar na sua máquina
 
-Precisa de Node 26, pnpm 12 e Docker.
+Ambiente usado: Ubuntu no WSL2. Precisa de Node 26, pnpm 12 e Docker (PostgreSQL 17).
 
 ```bash
 pnpm install
@@ -14,23 +14,27 @@ cp .env.example .env          # preencha BETTER_AUTH_SECRET com `openssl rand -b
 pnpm dev
 ```
 
-## Regras de desenvolvimento
+## Políticas de desenvolvimento
 
-O `/ai-context` sobrescreve `AGENTS.md`, `CLAUDE.md` e `docs/agents/` e lê só as 60 primeiras linhas deste arquivo: mantenha as regras permanentes aqui em cima.
+Aprovadas em 27/12/2026; valem para pessoas e agentes. O `/ai-context` sobrescreve `AGENTS.md`, `CLAUDE.md` e `docs/agents/` e lê só as 60 primeiras linhas daqui: mantenha políticas, regras e testes neste trecho.
 
-- **Dados da equipe** só por `withUser(userId, ...)`, com o `userId` vindo de `requireUser()` ou `sessionUser()`, nunca de formulário ou URL.
-- **Sessão:** o middleware só vê se existe cookie. Página e action da equipe chamam `requireUser()`, direto ou por `pageContext`/`formAction`; route handler da equipe chama `sessionUser()`.
-- **Tabela nova:** `ENABLE` e `FORCE ROW LEVEL SECURITY`, políticas e grants explícitos, mais `owner_functions` se uma função `SECURITY DEFINER` precisar dela.
-- **Função `SECURITY DEFINER`:** as políticas por estabelecimento não a limitam (`owner_functions` libera tudo). Ela mesma confere papel e estabelecimento, ou a sessão do cliente, antes de ler ou gravar; usa `set search_path = ''` e grant de `EXECUTE` só para o papel certo.
-- **`src/auth/admin.ts`** mexe em qualquer conta, sem RLS: confira a permissão no banco antes.
-- **Nunca crie `/api/auth`:** o Better Auth é chamado só pelo servidor.
-- **Migrações:** mudança vai em arquivo novo, porque arquivo já aplicado não roda de novo; a versão anterior do app deve continuar funcionando. Agentes migram apenas o banco local, com `--local`. Banco remoto só por uma pessoa.
-- **Segredos:** nunca leia nem versione `.env`. Não dê aos *previews* da Vercel as variáveis de produção.
-- **Logs:** código e mensagem do erro, nunca o objeto inteiro, dados pessoais ou chaves.
-- **Dependências:** versão exata no `package.json`, sem faixas.
-- **Idioma:** documentação, comentários, telas e nomes de teste em português brasileiro; identificadores em inglês; títulos exigidos pelo Harness ficam como são.
+1. **Banco de dados:** migração remota só por responsável autorizado, com aprovação explícita. Agentes usam exclusivamente o banco local (`pnpm db:migrate --local`).
+2. **Segredos:** agentes não leem, exibem nem versionam `.env`, credenciais, tokens ou chaves privadas. A referência é o `.env.example`.
+3. **Logs:** nunca o objeto completo do erro. Só informação sanitizada, sem credenciais, dados pessoais ou dados financeiros sensíveis.
+4. **Idioma:** documentação, interfaces, comentários explicativos e descrições de testes em português brasileiro; identificadores técnicos em inglês, conforme as convenções existentes.
+5. **Segurança do banco:** toda função `SECURITY DEFINER` tem controle de autorização adequado e permissões explícitas. Preserve o isolamento multi-tenant e as políticas RLS.
+6. **Qualidade:** lint, typecheck e testes unitários antes de toda entrega; testes de banco e E2E conforme o impacto; CI completo nos PRs.
+7. **Controle de versão:** trabalhe em branch separada. Nunca faça push direto na `main`. Merge e deploy manual, só com autorização explícita.
 
-**Propostas, ainda sem aprovação formal:** banco remoto só por uma pessoa, agentes não lerem `.env`, formato dos logs, idioma, checagem obrigatória em `SECURITY DEFINER` (já é a prática do código) e o recorte local de testes abaixo.
+### Regras técnicas
+
+- **Dados da equipe** só por `withUser(userId, ...)`, com o `userId` de `requireUser()` ou `sessionUser()`, nunca de formulário ou URL.
+- **Sessão:** o middleware só vê se existe cookie. Página e action da equipe chamam `requireUser()`, direto ou por `pageContext`/`formAction`; route handler, `sessionUser()`.
+- **Tabela nova:** `ENABLE` e `FORCE ROW LEVEL SECURITY`, políticas e grants explícitos, mais `owner_functions` se uma função `SECURITY DEFINER` precisar.
+- **Função `SECURITY DEFINER`:** o RLS por estabelecimento não a limita. Ela confere papel e estabelecimento, ou a sessão do cliente, antes de ler ou gravar; usa `set search_path = ''` e `EXECUTE` só para o papel certo.
+- **`src/auth/admin.ts`** mexe em qualquer conta, sem RLS: confira a permissão no banco antes. **Nunca crie `/api/auth`.**
+- **Migração:** mudança em arquivo novo (o já aplicado não roda de novo), compatível com a versão anterior do app.
+- **Vercel:** *previews* nunca recebem as variáveis do banco de produção. **Dependências:** versão exata, sem faixas.
 
 ## Testes
 
@@ -81,9 +85,22 @@ Duas camadas, e as duas são necessárias:
 
 O cliente não tem conta nem acesso a tabelas: o app manda o hash do cookie dele para funções `private.*`. `tests/db/catalog.test.ts` confere que toda tabela de `public` e `private` tem RLS ativa e forçada. As tabelas do schema `auth` não têm RLS; só o papel `auth_server` as alcança.
 
-## Publicação (ainda não feita)
+## Produção
 
-Passos para uma pessoa executar, não um agente:
+| Item | Valor |
+| --- | --- |
+| Endereço | <https://praia-order.vercel.app> |
+| Hospedagem | Vercel, região `gru1` (`vercel.json`) |
+| Banco | Neon PostgreSQL |
+| Repositório | [Diogosilvamartins/PraiaOrder](https://github.com/Diogosilvamartins/PraiaOrder) |
+
+- A Vercel está ligada ao repositório: cada branch enviada gera um *preview*, e a `main` dispara um deploy sozinha. Por isso o merge também é uma decisão de publicação.
+- Versão com migração: um responsável autorizado aplica a migração no Neon, com aprovação explícita, **antes** do merge na `main`.
+- Deploy manual só com autorização.
+
+### Configurar um ambiente do zero
+
+Referência para o responsável autorizado; agentes não executam estes passos:
 
 1. **Neon**: criar o projeto em São Paulo (`aws-sa-east-1`), sem ligar o Neon Auth.
 2. **Na sua máquina**, com a conexão direta do dono do banco: `MIGRATION_DATABASE_URL=... pnpm db:migrate` (sem `--local`, com `?sslmode=verify-full` no fim da URL).
@@ -93,8 +110,6 @@ Passos para uma pessoa executar, não um agente:
 6. **Mercado Pago (opcional)**: criar a aplicação (Checkout Transparente, API de Orders), cadastrar a URL de redirecionamento `<APP_URL>/mercado-pago/retorno`, ligar o PKCE e definir `MP_CLIENT_ID` e `MP_CLIENT_SECRET` só em produção. As chaves de cada dono são cifradas com uma chave derivada de `BETTER_AUTH_SECRET`: ao trocá-lo, cada dono precisa conectar de novo.
 
 O plano grátis (Hobby) da Vercel é só para uso não comercial. Antes do primeiro cliente pagante, passe para o Pro.
-
-A cada nova versão, aplique a migração no banco antes de publicar o app.
 
 ## Cardápio e pedidos
 
@@ -149,7 +164,7 @@ O código se comporta assim hoje:
 - **Cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
 - **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
 - **Sem tela aberta, nada anda:** confirmação automática, conciliação e limpeza de dados pessoais dependem de alguém consultando.
-- **Parte dos logs de conta e login grava o objeto de erro inteiro:** `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
+- **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
 - Sem sinal, só o cardápio da mesa já aberto antes reabre. Enviar pedido e usar as telas da equipe exige internet.
 - Quem fotografa o QR pode pedir de longe até o QR ser trocado; o limite é de 5 pedidos em 5 minutos por sessão e 10 por mesa.
 - Não há "esqueci a senha": o dono redefine a de quem não é dono, e o gerente, a de quem está abaixo dele. A senha do dono ainda não tem tela de redefinição.
@@ -162,7 +177,7 @@ Nada desta lista existe no código:
 1. Conciliar cartões sem resposta, procurando a cobrança no Mercado Pago pela referência externa.
 2. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
 3. Receber webhook do Mercado Pago e refletir devoluções.
-4. Trocar os logs com o objeto inteiro por código e mensagem.
+4. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
 5. Agendar confirmação automática, conciliação e limpeza, sem depender de tela aberta.
 6. Criar a redefinição de senha do dono.
 7. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.

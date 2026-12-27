@@ -17,6 +17,7 @@
 - Funções da equipe começam por `private.has_role`, `private.role_in`, `private.lock_tab`, `private.lock_order` ou `private.lock_cash`.
 - Funções do cliente começam pela sessão: `private.session_of` ou `private.delivery_session`.
 - Visto em `public.move_stock`, `public.pdv_sale`, `public.delivery_step`, `private.place_order`.
+- Política aprovada: autorização adequada e permissões explícitas em toda função (`README.md`).
 - Sem garantia automática: nenhum teste percorre todas as funções atrás da checagem.
 
 ### 3. Zod `safeParse` na entrada do navegador
@@ -64,7 +65,7 @@
 - 9 arquivos declaram no cabeçalho que a versão anterior do app continua funcionando, como `20261226000014_split_cancel_categories.sql` e `20261226000019_no_prep_drinks.sql`.
 - Há remoção de funções e políticas substituídas (`20261225000008_board.sql`, `20261226000017_manager_settings.sql`) e 1 tabela renomeada (`20261225000006_card.sql`).
 - Função muda por `create or replace`, ou `drop` e `create` quando a assinatura muda; vale a última definição por nome de arquivo.
-- `scripts/migrate.ts` roda cada arquivo em 1 transação e registra em `ops.migrations`. Aceita banco remoto; a regra do projeto deixa isso para uma pessoa (`README.md`).
+- `scripts/migrate.ts` roda cada arquivo em 1 transação e registra em `ops.migrations`. Aceita banco remoto, mas a política só permite isso a um responsável autorizado, com aprovação explícita (`README.md`).
 
 ### 9. Dinheiro em centavos inteiros
 
@@ -83,7 +84,8 @@
 - `console.error` recebe rótulo, ids e código ou mensagem do erro (`src/features/staff-write.ts`, `src/features/push/push.ts`).
 - `src/features/online-payment/mercado-pago.ts` tira palavras com `@` ou número do motivo de recusa.
 - `src/env.ts` lista nomes de variáveis inválidas, nunca valores.
-- Exceções atuais, que gravam o objeto de erro inteiro (8 chamadas em 4 arquivos):
+- Política aprovada: nunca o objeto completo do erro, credenciais, dados pessoais ou dados financeiros sensíveis (`README.md`).
+- Ainda descumprem a política, gravando o objeto inteiro (8 chamadas em 4 arquivos):
 
 | File | Calls |
 | --- | --- |

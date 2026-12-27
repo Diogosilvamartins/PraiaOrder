@@ -62,7 +62,7 @@ Guia completo: [docs/agents/coding_guidelines.md](docs/agents/coding_guidelines.
 - Devolva falha esperada como código curto (`ok`, `bad`, `forbidden`, `stale`); o texto fica em `src/features/messages.ts` e `src/components/use-act.ts`.
 - Dinheiro em centavos inteiros, por `src/features/money.ts`.
 - Fuso de negócio `America/Bahia` (`src/features/day.ts`).
-- Registre em log só código e mensagem do erro. 4 arquivos ainda gravam o objeto inteiro; não copie esse padrão (lista em `coding_guidelines.md`).
+- Registre em log só informação sanitizada, como código e mensagem do erro. 4 arquivos ainda gravam o objeto inteiro; não copie esse padrão (lista em `coding_guidelines.md`).
 
 **Banco e acesso**
 
@@ -77,28 +77,34 @@ Guia completo: [docs/agents/coding_guidelines.md](docs/agents/coding_guidelines.
 
 ## 3. Agent Communication & Behavioral Guidelines
 
-- Escreva documentação, telas, comentários e nomes de teste em português brasileiro; identificadores em inglês.
+- Escreva documentação, interfaces, comentários explicativos e descrições de testes em português brasileiro; identificadores técnicos em inglês.
 - Separe o que está implementado, o que é limitação conhecida e o que é recomendação futura; recomendações ficam só no `README.md`.
 - Aplique o recorte de testes da seção 1 e informe o que não foi executado.
 
 ### Never in this repository
 
-O `README.md` indica quais destas regras ainda são propostas, sem aprovação formal. Siga todas até uma decisão contrária.
+Políticas aprovadas em 27/12/2026; a fonte é o `README.md`, seção Políticas de desenvolvimento.
 
-- Nunca aplique migração em banco remoto: agentes usam só o banco local, com `--local` (`README.md`).
-- Nunca rode testes com `.env` apontando para banco remoto; eles gravam dados (`README.md`).
-- Nunca leia nem versione `.env` (`README.md`, `.gitignore`).
-- Nunca crie função `SECURITY DEFINER` sem checagem própria de permissão (`README.md`).
+- Nunca aplique migração em banco remoto. Só um responsável autorizado aplica, com aprovação explícita; agentes usam exclusivamente o banco local, com `--local`.
+- Nunca rode testes com `.env` apontando para banco remoto; eles gravam dados.
+- Nunca leia, exiba ou versione `.env`, credenciais, tokens ou chaves privadas; use `.env.example` como referência.
+- Nunca registre em log o objeto completo do erro, credenciais, dados pessoais ou dados financeiros sensíveis.
+- Nunca crie função `SECURITY DEFINER` sem controle de autorização e permissões explícitas, nem enfraqueça o RLS ou o isolamento entre estabelecimentos.
+- Nunca faça push direto na `main`; trabalhe em branch separada.
+- Nunca faça merge sem autorização explícita; a `main` dispara deploy na Vercel.
+- Nunca execute deploy manual sem autorização.
+- Nunca entregue com erro de lint, de tipo ou de teste unitário (etapas do CI).
 - Nunca use faixa de versão no `package.json` (`tests/unit/dependencies.test.ts` falha).
-- Nunca deixe erro de lint ou de tipo (etapas `pnpm lint` e `pnpm typecheck` do CI).
-- Nunca crie a rota `/api/auth`; o Better Auth é chamado só pelo servidor (`README.md`).
-- Nunca trate o middleware como validação de sessão (`README.md`).
-- Nunca conecte o app publicado como dono do banco; use `app_server` e `auth_server` (`README.md`).
-- Nunca dê aos previews da Vercel as variáveis do banco de produção (`README.md`).
+- Nunca crie a rota `/api/auth`; o Better Auth é chamado só pelo servidor.
+- Nunca trate o middleware como validação de sessão.
+- Nunca conecte o app publicado como dono do banco; use `app_server` e `auth_server`.
+- Nunca dê aos previews da Vercel as variáveis do banco de produção.
 
 ## 4. Setup, Troubleshooting and Tips
 
-Pré-requisitos: Node 26, pnpm 12, Docker.
+Produção: <https://praia-order.vercel.app> (Vercel e Neon PostgreSQL). Desenvolvimento: Ubuntu no WSL2.
+
+Pré-requisitos: Node 26, pnpm 12, Docker (PostgreSQL 17).
 
 ```sh
 pnpm install
@@ -135,7 +141,7 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 
 | Doc | Purpose |
 |---|---|
-| [README.md](README.md) | Regras permanentes, instalação, testes, publicação, produto, limites e recomendações futuras |
+| [README.md](README.md) | Políticas aprovadas, instalação, testes, produção, produto, limites e recomendações futuras |
 | [.env.example](.env.example) | Nomes das variáveis e valores locais |
 | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Pipeline de CI |
 | [db/migrations/](db/migrations/) | Tabelas, RLS, grants e regras de negócio em SQL |

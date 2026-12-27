@@ -49,7 +49,11 @@ PraiaOrder é um SaaS multiestabelecimento que opera pedidos, atendimento, pagam
 - Sem cobrança automática da mensalidade: o admin marca +1 ou -1 mês à mão (`public.mark_fee`).
 - Número de cartão não chega ao servidor: o formulário do Mercado Pago o troca por um token no navegador (`src/app/mesa/card-form.tsx`).
 - Sem webhook, fila, worker ou cron.
-- Produção não publicada, segundo o `README.md` ("Publicação (ainda não feita)").
+
+### Situação
+
+- Publicado e funcionando: <https://praia-order.vercel.app>, na Vercel, com banco Neon PostgreSQL (`README.md`, seção Produção).
+- Desenvolvimento local em Ubuntu no WSL2, com PostgreSQL 17 via Docker (`compose.yaml`).
 
 ### Onde está cada tipo de informação
 
@@ -57,6 +61,7 @@ PraiaOrder é um SaaS multiestabelecimento que opera pedidos, atendimento, pagam
 | --- | --- |
 | Implementado | `docs/agents/` |
 | Limitação conhecida do código atual | `domain_rules.md`, seção Limitações conhecidas |
+| Política de desenvolvimento aprovada | `README.md`, seção Políticas de desenvolvimento |
 | Recomendação futura, não implementada | `README.md`, seção Recomendações futuras |
 
 ## Related documents

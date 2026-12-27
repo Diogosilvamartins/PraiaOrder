@@ -17,9 +17,10 @@
 | Runtime | Node >= 26 | `package.json` engines, `.nvmrc` |
 | Gerenciador de pacotes | pnpm 12.30.1 | `package.json` packageManager |
 | Interface | React 19.3.1, Tailwind CSS 4.3.5 via `@tailwindcss/postcss` | `package.json`, `postcss.config.mjs` |
-| Banco | PostgreSQL 17 (local); Neon previsto para produção | `compose.yaml`, `README.md` |
+| Banco | PostgreSQL 17 via Docker (local); Neon PostgreSQL (produção) | `compose.yaml`, `README.md` |
 | Autenticação | Better Auth 1.7.32 com o plugin username | `src/auth/server.ts` |
-| Hospedagem | Vercel, região `gru1`; ainda não publicada | `vercel.json`, `README.md` |
+| Ambiente de desenvolvimento | Ubuntu no WSL2 | `README.md` |
+| Hospedagem | Vercel, região `gru1`; produção em <https://praia-order.vercel.app> | `vercel.json`, `README.md` |
 
 ### Bibliotecas principais
 

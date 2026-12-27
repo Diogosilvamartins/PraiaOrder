@@ -8,7 +8,7 @@
 
 | Service | Purpose | Failure behavior |
 | --- | --- | --- |
-| PostgreSQL (Neon previsto para produção) | Estado, regras e autorização | O app não funciona sem ele |
+| PostgreSQL (Neon em produção) | Estado, regras e autorização | O app não funciona sem ele |
 | API e OAuth do Mercado Pago | Pix e cartão na conta do dono (`src/features/online-payment/mercado-pago.ts`) | Opcional; `off` sem credenciais ou conta, `failed` ou `refused` em erro. Cartão sem resposta vira `unknown` e não é conciliado (`domain_rules.md`) |
 | SDK de cartão do Mercado Pago | Troca o cartão por um token no navegador (`src/app/mesa/card-form.tsx`) | Pix não usa |
 | ViaCEP | Endereço pelo CEP (`src/features/delivery/delivery.ts`) | `null` após 4 s; o cliente digita |
@@ -16,7 +16,7 @@
 | Push dos navegadores (Google, Mozilla, Apple, Microsoft) | Avisos da equipe (`src/features/push/input.ts`) | Vai para o log; 404 ou 410 remove a inscrição |
 | Google Fonts | Fontes por `next/font/google` (`src/app/layout.tsx`) | n/a |
 | Google Maps | Só link de rota (`routeUrl` em `src/features/delivery/geo.ts`) | Sem chamada de API |
-| Vercel | Hospedagem prevista, região `gru1` (`vercel.json`) | O login só lê o IP do visitante lá (`src/app/entrar/actions.ts`) |
+| Vercel | Hospedagem da produção e dos previews, região `gru1` (`vercel.json`) | O login só lê o IP do visitante lá (`src/app/entrar/actions.ts`) |
 
 ### Shared infrastructure
 

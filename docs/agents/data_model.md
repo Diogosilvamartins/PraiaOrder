@@ -8,7 +8,7 @@
 
 | Item | Value |
 | --- | --- |
-| Engine | PostgreSQL 17 local (`compose.yaml`); Neon previsto para produção (`README.md`) |
+| Engine | PostgreSQL 17 local (`compose.yaml`); Neon PostgreSQL em produção (`README.md`) |
 | Schema source | `db/migrations/*.sql` (24 arquivos); sem schema de ORM |
 | Migration tool | `scripts/migrate.ts`: ordem de nome, 1 transação por arquivo, registro em `ops.migrations` |
 | Access | `src/db/client.ts`, `src/db/with-user.ts` |

@@ -106,6 +106,17 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 | Web Push | `src/features/push/push.ts` | Lista de hosts em `src/features/push/input.ts`; prazo de 5 s, TTL 600 s |
 | OpenStreetMap | `src/features/delivery/tiles.ts` | Buscado pelo navegador |
 
+### Ambientes
+
+| Ambiente | App | Banco |
+| --- | --- | --- |
+| Produção | Vercel, <https://praia-order.vercel.app> | Neon PostgreSQL |
+| Preview | Vercel, 1 por branch enviada | Nunca o de produção (política, `README.md`) |
+| Local | `pnpm dev`, Ubuntu no WSL2 | PostgreSQL 17 via Docker (`compose.yaml`) |
+| CI | GitHub Actions | PostgreSQL 17 via Docker, descartado no fim |
+
+- A `main` dispara deploy na Vercel. O build do repositório (`next build`) não aplica migrações.
+
 ### Modelo assíncrono
 
 - Não existe fila, broker, worker, cron nem webhook de pagamento.
