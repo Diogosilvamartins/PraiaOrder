@@ -108,7 +108,12 @@ export function Ordering({ spotId, sessionId, menu, closed, onPlaced, idle }: {
     if (status !== 'failed') return
     const retry = () => void submit(cart)
     window.addEventListener('online', retry)
-    return () => window.removeEventListener('online', retry)
+    // Com sinal fraco o aparelho não avisa que voltou: tenta sozinho de tempos em tempos.
+    const timer = setInterval(retry, 10_000)
+    return () => {
+      window.removeEventListener('online', retry)
+      clearInterval(timer)
+    }
   }, [status, cart, submit])
 
   const total = cart.lines.reduce((t, line) => t + unitCents(products, line) * line.quantity, 0)
@@ -154,7 +159,7 @@ export function Ordering({ spotId, sessionId, menu, closed, onPlaced, idle }: {
               <p className="flex items-baseline justify-between font-bold"><span className="text-xl">Total</span><span className="text-2xl text-price">{formatPrice(total)}</span></p>
               <Notice message={message} />
               <p role="status" aria-label="Situação do envio" className="font-semibold empty:hidden">
-                {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho; tente de novo, ele não será duplicado.'}
+                {status === 'failed' && 'Sem resposta. O pedido está salvo neste aparelho e vai sozinho quando o sinal voltar, sem duplicar.'}
               </p>
               {/* Repetir um envio sem resposta continua valendo: ele pode ter chegado antes. */}
               <Button type="button" disabled={status === 'sending' || (status === 'idle' && closed)} onClick={() => void submit(cart)}>

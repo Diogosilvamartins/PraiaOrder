@@ -7,8 +7,11 @@ import './globals.css'
 const body = DM_Sans({ subsets: ['latin'], variable: '--font-body' })
 const serif = Playfair_Display({ subsets: ['latin'], variable: '--font-serif' })
 
-// Ainda não há ícone; `data:,` evita o 404 de /favicon.ico.
-export const metadata: Metadata = { title: 'Praia Order', icons: { icon: 'data:,' } }
+export const metadata: Metadata = {
+  title: 'Praia Order',
+  icons: { icon: '/icons/192.png', apple: '/icons/192.png' },
+  appleWebApp: { capable: true, title: 'Praia Order' },
+}
 
 // `cover` libera as variáveis de área segura, usadas pelas barras fixas.
 export const viewport: Viewport = { width: 'device-width', initialScale: 1, viewportFit: 'cover', themeColor: PALETTES.cinza.swatch }
