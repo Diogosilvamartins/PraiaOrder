@@ -207,10 +207,10 @@ describe('entrega', () => {
     await getDb().execute(sql`select private.charge_created(${c.id}, ${randomUUID()}, 'codigo', null)`)
     await getDb().execute(sql`select private.charge_paid(${c.id})`)
     await p.cook(o.id)
-    expect(await act(p.owner, { kind: 'cancel', id: o.id })).toBe('ok')
+    expect(await act(p.owner, { kind: 'cancel', id: o.id, reason: 'Lançado por engano' })).toBe('ok')
     expect(await o.track()).toMatchObject({ status: 'cancelled', delivery: 'cancelled', paid: 4500, to: null })
     const unpaid = await p.placed()
-    expect(await act(p.owner, { kind: 'reject', id: unpaid.id })).toBe('ok')
+    expect(await act(p.owner, { kind: 'reject', id: unpaid.id, reason: 'Lançado por engano' })).toBe('ok')
     const tabs = await root`select status from public.tabs where establishment_id = ${p.id}`
     expect(tabs.map((t) => t.status)).toEqual(['closed', 'closed'])
   })

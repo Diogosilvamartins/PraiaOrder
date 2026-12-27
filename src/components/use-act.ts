@@ -14,7 +14,7 @@ const ERRORS: Record<string, string> = {
 }
 
 /** Muda o estado de um pedido ou chamada. Trava enquanto envia; sem resposta, deixa tentar de novo. */
-export function useAct(establishmentId: string) {
+export function useAct(establishmentId: string, errors?: Record<string, string>) {
   const router = useRouter()
   const [sending, setSending] = useState(false)
   const [refreshing, startRefresh] = useTransition()
@@ -33,7 +33,7 @@ export function useAct(establishmentId: string) {
       if (!response.ok) throw new Error(`http ${response.status}`)
       const { result } = (await response.json()) as { result: string }
       // 'stale': alguém fez antes. Atualizar a tela já mostra isso.
-      setError(ERRORS[result] ?? '')
+      setError(errors?.[result] ?? ERRORS[result] ?? '')
       startRefresh(() => router.refresh())
       return result
     } catch {

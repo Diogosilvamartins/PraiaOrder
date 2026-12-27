@@ -458,11 +458,11 @@ export const HELP_MODULES: HelpModule[] = [
       },
       {
         title: 'Você ouve e confirma',
-        text: 'O celular apita, e o pedido entra em Aguardando confirmação. Toque em Preparar, ou no X para recusar.',
+        text: 'O celular apita, e o pedido entra em Aguardando confirmação. Toque em Preparar. Para recusar, chame o dono ou gerente.',
         visual: (
           <Screen title="Aguardando confirmação" icon="orders">
             <Alert title="Pedido 12, Mesa 1" at={0.3}>1x Isca, 2x Água de coco</Alert>
-            <div className="flex gap-3"><Appear at={1.2} className="rounded-control border border-price px-4 py-2 text-base font-bold text-price">X</Appear><Tap at={1.2}>Preparar</Tap></div>
+            <Tap at={1.2}>Preparar</Tap>
           </Screen>
         ),
       },

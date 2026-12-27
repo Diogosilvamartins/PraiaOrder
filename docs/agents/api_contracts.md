@@ -29,6 +29,7 @@ Autenticação: cookie de sessão do Better Auth, conferido por `sessionUser()`.
 | --- | --- | --- | --- |
 | POST | `/acao` | ação por `kind` | `{result}` |
 | POST | `/pdv/acao` | caixa ou venda por `kind` | venda: `{number, cents, closed}` ou `{error}`; outros: `{result}` |
+| POST | `/pagamentos/acao` | `{kind: reconcile, id?}` ou `{kind: cancel-pix, id, reason}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad` |
 | GET | `/novidades` | nenhum | `{rev, alerts[]}` |
 | GET | `/avisos` | nenhum | `{key}` (chave pública VAPID) |
 | POST | `/avisos` | `{endpoint, keys: {p256dh, auth}}` | `{result: ok\|bad\|forbidden}` |
@@ -40,13 +41,14 @@ Tipos de `POST /acao` (`src/features/service/staff.ts`):
 
 | Kind | Fields |
 | --- | --- |
-| `reject`, `cancel`, `resolve` | `id` |
-| `decide-cancel` | `id`, `approve` |
+| `resolve` | `id` |
+| `reject`, `cancel`, `void` | `id`, `reason` (obrigatória no banco) |
+| `decide-cancel` | `id`, `approve`, `reason` (obrigatória ao aprovar) |
 | `step` | `id`, `station`, `from`, `forward` |
 | `split` | `id`, `people[]` (até 50) |
 | `split-item` | `id`, `shares[{id, cents\|null}]` |
 | `pay` | `id`, `method: cash\|card\|pix`, `cents`, `key`, `payer?`, `received?` |
-| `close`, `void`, `reopen` | `id` |
+| `close`, `reopen` | `id` |
 | `service` | `id`, `waived` |
 | `hold` | `id`, `seen`, `next` |
 | `table-waiter` | `id`, `waiter\|null` |

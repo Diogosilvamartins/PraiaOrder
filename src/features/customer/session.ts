@@ -134,13 +134,13 @@ export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'b
 
 const cancelInput = z.object({ orderId: z.uuid(), reason: z.enum(['mistake', 'late', 'gave_up']) })
 
-/** 'cancelled' já saiu da conta; 'ok' espera a equipe. Serve para a mesa e para o delivery. */
-export async function askCancel(hash: string | null, input: unknown): Promise<'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'> {
+/** 'ok': pedido registrado, e a gestão decide. Serve para a mesa e para o delivery. */
+export async function askCancel(hash: string | null, input: unknown): Promise<'ok' | 'out' | 'stale' | 'session' | 'bad'> {
   if (!hash) return 'session'
   const parsed = cancelInput.safeParse(input)
   if (!parsed.success) return 'bad'
   const [row] = await getDb().execute(sql`select private.ask_cancel(${hash}, ${parsed.data.orderId}, ${parsed.data.reason}) as result`)
-  return row.result as 'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'
+  return row.result as 'ok' | 'out' | 'stale' | 'session' | 'bad'
 }
 
 export const itemsInput = z.array(z.object({

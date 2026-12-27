@@ -104,15 +104,44 @@ Fonte: `public.step_order` em `20261226000019_no_prep_drinks.sql`; espelhada por
 
 | Who asks | When | Outcome |
 | --- | --- | --- |
-| Cliente | `pending` e divisão destravada | cancela na hora |
-| Cliente | depois disso, ou com a divisão travada | `cancel_requests` espera owner, manager ou waiter |
+| Cliente | pedido ainda não entregue nem cancelado | só solicita: `cancel_requests` espera owner ou manager |
 | Cliente | entrega já saiu ou terminou | recusado (`out` ou `stale`) |
-| Owner, manager, waiter | `pending` | `public.reject_order` |
+| Owner, manager, waiter | pedido com solicitação | pode **manter** o pedido (`public.decide_cancel` com `approve` falso) |
+| Owner, manager | pedido com solicitação | aprova: `public.decide_cancel` |
+| Owner, manager | `pending` | `public.reject_order` |
 | Owner, manager | qualquer etapa antes de `delivered` | `public.cancel_order` |
 
 - `delivered` e `cancelled` não podem ser cancelados.
-- Motivos fixos: `mistake`, `late`, `gave_up` (`src/features/orders/cancel.ts`).
-- Regra do cliente: `private.ask_cancel` em `20261226000014_split_cancel_categories.sql`.
+- Motivos do cliente: `mistake`, `late`, `gave_up` (`src/features/orders/cancel.ts`).
+- Cancelar não devolve dinheiro.
+
+### Autorização de cancelamento e estorno
+
+Em `db/migrations/20261227000005_pix_cancel.sql`; vale em todos os níveis de proteção.
+
+| Operação | Manager | Owner |
+| --- | --- | --- |
+| Cancelar ou recusar pedido, aprovar solicitação | só na data da venda | sempre |
+| Anular recebimento (`public.void_payment`) | só na data do pagamento e com o caixa original aberto | sempre |
+| Cancelar Pix pendente (`public.begin_pix_cancel`) | sempre | sempre |
+
+- Data civil em `America/Sao_Paulo`, pelo relógio do banco, depois das travas. Não há fuso por estabelecimento.
+- Toda autorização exige justificativa de 10 a 500 caracteres, sem sequência com formato de cartão, CPF ou CNPJ (`private.safe_text`).
+- Concessões e recusas vão para `audit_log` com `details.result`; essas linhas não se alteram nem se apagam. As tentativas de cancelar Pix ficam também em `charge_cancels`.
+- As assinaturas antigas, sem justificativa, respondem `forbidden`, `stale` ou `bad` e não anulam nada: voltar o app não devolve a permissão.
+
+#### Cancelar Pix
+
+- Só a ação `cancel-pix` de `POST /e/{establishmentId}/pagamentos/acao`; não há rota de cliente. Ainda não há botão nas telas.
+- O banco autoriza, o app chama `POST /v1/orders/{id}/cancel` fora de transação, com a chave de idempotência da tentativa, e o banco grava o que foi provado (`private.finish_pix_cancel`).
+- Libera só com cancelamento, expiração ou falha confirmados. `order_already_canceled` e `cannot_cancel_order` levam a uma consulta; crédito encontrado vira pagamento (`paid`). Qualquer outra resposta mantém a reserva (`waiting`).
+- Cartão, Pix sem número da ordem e cobrança marcada para resolução manual respondem `stale`.
+- O app não cancela Pix por decurso de tempo.
+- O cancelamento de Pix em aberto pela API não é citado de forma expressa na documentação do Mercado Pago: validar no ambiente de teste antes de publicar (passo P3 do PLAN).
+
+#### Acessos fora do app
+
+O app não emite estorno. Estorno voluntário é feito no painel do Mercado Pago, que não aplica estes limites. Antes de operar, o dono deve revisar quem entra na conta e tirar o acesso de quem não pode estornar; se o painel não permitir os mesmos limites, só o dono estorna. Estorno ou contestação já confirmados continuam conciliáveis e não dependem de aprovação.
 
 ### Comandas e taxa de serviço
 
@@ -121,7 +150,7 @@ Fonte: `public.step_order` em `20261226000019_no_prep_drinks.sql`; espelhada por
 - `private.close_if_paid` fecha com pago >= total, congela `service_percent` e encerra as sessões do local.
 - `public.reopen_tab`: owner ou manager, só se o local não tiver outra comanda aberta.
 - `public.add_payment`: valor até o que falta; não exige caixa aberto.
-- `public.void_payment`: owner ou manager, comanda aberta, nunca de cobrança online.
+- `public.void_payment`: owner ou manager nos limites acima, com justificativa, comanda aberta, nunca de cobrança online.
 
 ### Divisão da conta
 

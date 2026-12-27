@@ -8,7 +8,7 @@ import { chargeState, type ChargeKind } from './order-state'
  * Qualquer outro erro, inclusive 200 ou 201 com corpo ilegível, não prova que a ordem não foi criada.
  */
 export class MercadoPagoError extends Error {
-  constructor(path: string, readonly status: number, reason: string, readonly retryAfter?: number) {
+  constructor(path: string, readonly status: number, readonly reason: string, readonly retryAfter?: number) {
     super(`Mercado Pago ${path}: http ${status}${reason && ` (${reason})`}`)
     this.refused = status === 402
   }
@@ -164,4 +164,17 @@ export async function searchOrders(accessToken: string, charge: { id: string; ce
   return data.filter((o) => o.external_reference === charge.id && Number(o.total_amount) === charge.cents / 100).map((o) => ({
     orderId: o.id, state: chargeState(o.status, o.status_detail, charge.kind), code: o.transactions?.payments[0]?.payment_method?.qr_code ?? null,
   }))
+}
+
+const cancelled = (orderId: string) => z.object({ id: z.literal(orderId), status: z.string(), status_detail: z.string().optional() })
+
+/**
+ * Pede o cancelamento de um Pix ainda não pago. A chave é da tentativa, diferente da chave da criação.
+ * Só o estado devolvido prova alguma coisa; quem decide se libera o valor é quem chamou.
+ */
+export async function cancelOrder(accessToken: string, orderId: string, key: string) {
+  const made = await call(`/v1/orders/${encodeURIComponent(orderId)}/cancel`, cancelled(orderId), {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': key },
+  })
+  return chargeState(made.status, made.status_detail, 'pix')
 }

@@ -37,7 +37,7 @@ async function move(id: string, state: ChargeState | 'not_sent', origin: 'send' 
 }
 
 /** Só o código e a mensagem que nós mesmos montamos: erro do banco repete os parâmetros, que incluem o código Pix. */
-function safeMessage(error: unknown): string {
+export function safeMessage(error: unknown): string {
   if (error instanceof MercadoPagoError) return error.message
   if (!(error instanceof Error)) return ''
   return (error.cause as { code?: string } | undefined)?.code ?? error.name

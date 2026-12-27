@@ -2,6 +2,7 @@ import { can } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { CopyButton } from '@/components/copy-button'
 import { PanelPage } from '@/components/panel'
+import { ReasonButton } from '@/components/reason-button'
 import { Sheet } from '@/components/sheet'
 import { Badge, Empty } from '@/components/ui'
 import { formatPrice } from '@/features/money'
@@ -33,11 +34,14 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
           <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
             <span>{METHOD[p.method]} {formatPrice(p.cents)}{p.payer ? ` de ${p.payer}` : ''}{p.received && p.received > p.cents ? `, troco ${formatPrice(p.received - p.cents)}` : ''}{p.online ? ', pelo celular do cliente' : p.by ? `, com ${p.by}` : ''}</span>
             {undo && !p.online && tab.status === 'open' && (
-              <ActionButton establishmentId={place.id} body={{ kind: 'void', id: p.id }} variant="danger" confirm={`Desfazer o recebimento de ${formatPrice(p.cents)}?`}>Desfazer</ActionButton>
+              <ReasonButton establishmentId={place.id} body={{ kind: 'void', id: p.id }} question={`Desfazer o recebimento de ${formatPrice(p.cents)}?`}>Desfazer</ReasonButton>
             )}
           </li>
         ))}
       </ul>
+      {!undo && tab.status === 'open' && tab.payments.some((p) => !p.online) && (
+        <p className="pt-2 text-base text-muted">Para desfazer um recebimento, chame o dono ou gerente.</p>
+      )}
     </details>
   )
 

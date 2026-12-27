@@ -15,6 +15,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { establishmentId } = await params
   const result = await moneyAct(user.id, establishmentId, body)
   // Um pagamento confirmado pode ter fechado a comanda.
-  if (result.result === 'ok') after(() => notify({ establishmentId }))
+  if (result.result === 'ok' || result.result === 'paid') after(() => notify({ establishmentId }))
   return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
 }

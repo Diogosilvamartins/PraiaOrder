@@ -68,7 +68,7 @@ describe('estoque', () => {
     expect((await p.item()).stock).toBe(9.4)
     // A receita mudou no meio: volta o que saiu, não o que sairia agora.
     await root`update public.product_costs set quantity = 1 where ingredient_id = ${p.fish.id}`
-    expect(await act(p.owner, { kind: 'cancel', id: o.id })).toBe('ok')
+    expect(await act(p.owner, { kind: 'cancel', id: o.id, reason: 'Lançado por engano' })).toBe('ok')
     const fish = await p.item()
     expect(fish.stock).toBe(10)
     expect(fish.moves[0]).toMatchObject({ kind: 'return', quantity: 0.6, order: o.number, by: null })
@@ -110,7 +110,7 @@ describe('estoque', () => {
     const [a, b] = [await p.sale(1), await p.sale(1)]
     for (const o of [a, b]) await act(p.owner, { kind: 'step', id: o.id, station: 'kitchen', from: 'preparing', forward: false })
     expect((await p.item()).stock).toBe(10)
-    expect(await act(p.owner, { kind: 'reject', id: b.id })).toBe('ok')
+    expect(await act(p.owner, { kind: 'reject', id: b.id, reason: 'Lançado por engano' })).toBe('ok')
     await root`update public.orders set waiting_since = now() - interval '1 hour' where id = ${a.id}`
     await asUser(p.waiter, sql`select public.staff_feed(${p.id})`)
     expect((await p.item()).stock).toBe(9.7)
@@ -151,7 +151,7 @@ describe('relatórios', () => {
     // Custo de uma isca: 0,3 x 40 + 5 x 0,01 + 1,50 = R$ 13,55. O preço do peixe muda depois.
     await p.change({ intent: 'purchase', id: p.fish.id, amount: '1', paid: '100' })
     const gone = await p.sale(1)
-    await act(p.owner, { kind: 'cancel', id: gone.id })
+    expect(await act(p.owner, { kind: 'cancel', id: gone.id, reason: 'Lançado por engano' })).toBe('ok')
     await pdvAct(p.owner, p.id, { kind: 'open', cents: 0 })
     await p.sale(1, { spotId: null, place: 'Balcão', method: 'credit', handed: true })
     const r = (await salesReport(p.manager, p.id, day, day))!

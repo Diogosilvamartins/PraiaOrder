@@ -20,13 +20,17 @@ export async function openCalls(userId: string, establishmentId: string): Promis
   return one<WaiterCall[]>(userId, sql`select public.open_calls(${establishmentId}) as r`)
 }
 
+/** Justificativa de quem autoriza. Tamanho e conteúdo são conferidos pelo banco. */
+const reason = z.string().max(600).optional()
+
 const input = z.discriminatedUnion('kind', [
-  z.object({ kind: z.enum(['reject', 'cancel', 'resolve']), id: z.uuid() }),
-  z.object({ kind: z.literal('decide-cancel'), id: z.uuid(), approve: z.boolean() }),
+  z.object({ kind: z.literal('resolve'), id: z.uuid() }),
+  z.object({ kind: z.enum(['reject', 'cancel', 'void']), id: z.uuid(), reason }),
+  z.object({ kind: z.literal('decide-cancel'), id: z.uuid(), approve: z.boolean(), reason }),
   z.object({ kind: z.literal('split'), id: z.uuid(), people: z.array(z.uuid()).max(50) }),
   z.object({ kind: z.literal('split-item'), id: z.uuid(), shares: z.array(z.object({ id: z.uuid(), cents: z.number().int().min(0).max(100_000_000).nullable() })).min(1).max(50) }),
   z.object({ kind: z.literal('step'), id: z.uuid(), station: z.enum(['kitchen', 'bar']), from: z.enum(['pending', 'preparing', 'ready', 'delivered']), forward: z.boolean() }),
-  z.object({ kind: z.enum(['close', 'void', 'reopen']), id: z.uuid() }),
+  z.object({ kind: z.enum(['close', 'reopen']), id: z.uuid() }),
   z.object({ kind: z.literal('hold'), id: z.uuid(), seen: z.enum(['free', 'occupied', 'reserved', 'paid']), next: z.enum(['free', 'occupied', 'reserved']) }),
   z.object({ kind: z.literal('table-waiter'), id: z.uuid(), waiter: z.uuid().nullable() }),
   z.object({ kind: z.literal('queue'), id: z.uuid(), step: z.enum(['call', 'seat', 'cancel']), spotId: z.uuid().optional() }),
@@ -50,9 +54,9 @@ export async function act(userId: string, body: unknown): Promise<ActResult> {
 function call(a: z.infer<typeof input>): SQL {
   switch (a.kind) {
     case 'step': return sql`select public.step_order(${a.id}, ${a.station}, ${a.from}, ${a.forward}) as r`
-    case 'reject': return sql`select public.reject_order(${a.id}) as r`
-    case 'cancel': return sql`select public.cancel_order(${a.id}) as r`
-    case 'decide-cancel': return sql`select public.decide_cancel(${a.id}, ${a.approve}) as r`
+    case 'reject': return sql`select public.reject_order(${a.id}, ${a.reason ?? null}) as r`
+    case 'cancel': return sql`select public.cancel_order(${a.id}, ${a.reason ?? null}) as r`
+    case 'decide-cancel': return sql`select public.decide_cancel(${a.id}, ${a.approve}, ${a.reason ?? null}) as r`
     case 'split': return sql`select public.split_tab(${a.id}, ${`{${a.people.join(',')}}`}::uuid[]) as r`
     case 'split-item': return sql`select public.split_item(${a.id}, ${JSON.stringify(a.shares)}::jsonb) as r`
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
@@ -62,7 +66,7 @@ function call(a: z.infer<typeof input>): SQL {
     case 'deliver': return sql`select public.delivery_step(${a.id}, ${a.step}, ${a.courier ?? null}, ${a.method ?? null}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}, ${a.payer ?? null}, ${a.received ?? null}) as r`
     case 'close': return sql`select public.close_tab(${a.id}) as r`
-    case 'void': return sql`select public.void_payment(${a.id}) as r`
+    case 'void': return sql`select public.void_payment(${a.id}, ${a.reason ?? null}) as r`
     case 'reopen': return sql`select public.reopen_tab(${a.id}) as r`
     case 'service': return sql`select public.set_tab_service(${a.id}, ${a.waived}) as r`
   }

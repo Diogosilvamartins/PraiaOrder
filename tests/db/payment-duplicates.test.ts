@@ -392,7 +392,7 @@ describe('D2c: venda do PDV em mesa com valor reservado', () => {
     await pix(p.hash)
     charge = (await p.charges())[0]
     const [order] = await root`select id from public.orders where tab_id = ${p.tabId} and total_cents = 1500`
-    cancelled = await act(p.owner, { kind: 'cancel', id: order.id })
+    cancelled = await act(p.owner, { kind: 'cancel', id: order.id, reason: 'Lançado por engano' })
     total = (await listTabs(p.owner, p.id))[0].total
     const cashier = await member(p.id, 'cashier')
     expect(await pdvAct(cashier, p.id, { kind: 'open', cents: 0 })).toEqual({ result: 'ok' })
