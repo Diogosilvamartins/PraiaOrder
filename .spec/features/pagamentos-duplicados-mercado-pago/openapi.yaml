@@ -1,10 +1,13 @@
 openapi: 3.1.0
 info:
   title: PraiaOrder - pagamentos sem cobrança duplicada
-  version: 1.4.0
+  version: 1.5.0
   description: >-
-    Rotas novas ou alteradas pela SPEC v1.4 de pagamentos-duplicados-mercado-pago.
+    Rotas novas ou alteradas pela SPEC v1.5 de pagamentos-duplicados-mercado-pago.
     Falha de negócio responde HTTP 200 com um código em `result` ou `error`.
+    RF-41. A proteção começa desligada. O nível online restringe novas cobranças online.
+    O nível completa também restringe recebimentos presenciais e a conclusão da entrega.
+    Cancelar Pix, conciliar, resolver, reverter cobrança e liberar mesa independem do nível.
     Toda resposta JSON leva `Cache-Control: no-store`.
 servers:
   - url: https://praia-order.vercel.app
@@ -70,7 +73,7 @@ paths:
       operationId: linkDevice
       summary: Gera ou usa o código que liga outro aparelho à parcela (nova)
       description: >-
-        CT-08. RF-46. Sem `code`, gera um código e invalida o anterior; só a sessão que criou
+        CT-08. RF-46. Disponível nos níveis `online` e `completa`. Sem `code`, gera um código e invalida o anterior; só a sessão que criou
         a parcela gera. Com `code`, vincula a sessão. Validade de 10 min e 1 uso. Limites: 5 erros
         por código, 10 tentativas por sessão e 15 erros por parcela em 10 min.
       security: [{ mesaCookie: [] }]
@@ -135,7 +138,7 @@ paths:
       summary: Ações de atendimento (alterada em `pay` e `deliver`)
       description: >-
         CT-06. RF-06 e RF-29. Só os tipos com resposta alterada estão descritos; os demais
-        continuam como em `docs/agents/api_contracts.md`. Com a chave ligada, `pay` acima do
+        continuam como em `docs/agents/api_contracts.md`. Só no nível `completa`, `pay` acima do
         disponível responde `bad`, e `deliver` com `done` pode responder `pending_online`.
       security: [{ staffCookie: [] }]
       requestBody:
@@ -176,7 +179,7 @@ paths:
       operationId: pdvSale
       summary: Venda do PDV (alterada no tipo `sale`)
       description: >-
-        CT-06. RF-06. Só o tipo `sale` muda: em mesa, com a chave ligada, pagamento acima do
+        CT-06. RF-06. Só o tipo `sale` muda: em mesa, só no nível `completa`, pagamento acima do
         disponível recusa a venda inteira com `reserved`.
       security: [{ staffCookie: [] }]
       requestBody:
@@ -263,7 +266,7 @@ paths:
             schema: { $ref: '#/components/schemas/Notice' }
       responses:
         '200': { description: 'Aceita, repetida, de tópico ignorado ou de cobrança desconhecida; os casos não se distinguem. Sem corpo.' }
-        '401': { description: Assinatura ausente ou inválida, ou segredo não definido. Sem corpo. }
+        '401': { description: Assinatura ausente ou inválida, ou segredo não definido. Só o contador agregado de RF-21 pode ser gravado. Sem corpo. }
         '413': { description: Corpo acima do limite da rota. Sem corpo. }
         '500': { $ref: '#/components/responses/Failed' }
 components:

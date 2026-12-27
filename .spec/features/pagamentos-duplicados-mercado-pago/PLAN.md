@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Baseado na SPEC v1.5 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Nada foi implementado nem testado.
+Baseado na SPEC v1.5 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Fases 1 a 6 já registradas na branch local até `a0acfba`. Retomar na Fase 7 depois de P3. A correção da Fase 3 foi registrada manualmente. Conferir o histórico Git antes de retomar.
 
 ## Request Summary
 
@@ -8,7 +8,7 @@ Baseado na SPEC v1.5 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md
 - Scope: in: cobranças Pix e cartão da mesa e do delivery, recebimento presencial concorrente, conciliação (tela, sob demanda, agendador, webhook), resolução manual, pendência, excedente, estorno, relatórios, legado, métricas e ativação por estabelecimento em 3 níveis. Out: emitir estorno pelo app, trocar provedor, interface completa de cortesia, regra de comissão sobre inadimplência, contratar planos.
 - Tier: complete
 - Architecture references: `AGENTS.md`, `docs/agents/architecture.md`, `docs/agents/domain_rules.md`, `docs/agents/data_model.md`, `docs/agents/api_contracts.md`, `docs/agents/coding_guidelines.md`
-- Tamanho: 26 fases, 65 tarefas, 22 migrations novas, 4 fases sem migration (1, 3, 20 e 23).
+- Tamanho: 26 fases, 65 tarefas, 23 migrations, 3 fases sem migration (1, 20 e 23).
 
 Regras de arquitetura preservadas em todas as tarefas:
 
@@ -39,7 +39,7 @@ A ordem de fases proposta foi conferida no código e mantida. Cinco partes mudar
 | `cancel_order`, `decide_cancel` e `reject_order` travam a comanda | 17 (excedente) | 12 | Hoje travam só o pedido. Sem a trava, cancelamento e cobrança online calculam o disponível ao mesmo tempo (RNF-01 vale em todos os níveis) |
 | Botão "Cancelar Pix" para caixa e garçom | 23 (telas da equipe) | 13 | A rota nasce na 7, mas nenhuma tela desses papéis a chamaria. É a saída que o aviso de UI-08 indica no nível `online` |
 | Botão "Liberar com pendência" e identificação em Comandas; reverter decisão de cobrança na tela | 20 (tela de pendências) | 10 | A liberação e a reversão são condições de `online` e precisam de tela |
-| Marca de resolução manual com motivo, para estorno parcial e contestação | sem fase definida | 2 (coluna) e 3 (uso) | RF-15 exige a marca antes da fase de estorno, e a Fase 3 não tem migration |
+| Marca de resolução manual com motivo, para estorno parcial e contestação | sem fase definida | 2 (coluna) e 3 (uso) | RF-15 exige a marca antes da fase de estorno, e a migration adicional da Fase 3 só fornece o meio da cobrança |
 | Migration de leitura para o aviso à equipe | 13 sem migration | 13 com `staff_notice` | `list_tabs`, `pdv_view` e `delivery_board` não devolvem reservado. Uma migration própria mantém a Fase 12 menor |
 
 Antecipar ainda mais foi descartado. Ligar o bloqueio logo após a busca (Fase 4) deixaria comandas presas sem cancelamento, decisão nem liberação, e empurraria a segunda cobrança para o caixa sem aviso.
@@ -52,7 +52,7 @@ Antecipar ainda mais foi descartado. Ligar o bloqueio logo após a busca (Fase 4
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1 | Reprodução dos defeitos | Provar os defeitos em testes | nenhuma | Média | Não | Nenhum / Nenhum | Sim: só altera `tests/` |
 | 2 | Estados, conta de origem e histórico | Guardar o estado detalhado de cada cobrança | 1 | Alta | Sim | Médio / Médio | Não: base de todas |
-| 3 | Envio sem prova | Não encerrar cobrança sem prova | 2 | Média | Não | Médio / Médio | Não: usa os estados da 2 |
+| 3 | Envio sem prova | Não encerrar cobrança sem prova | 2 | Média | Sim | Médio / Médio | Não: usa os estados da 2 |
 | 4 | Busca pela referência | Encontrar cobrança sem número da ordem | 3 | Alta | Sim | Médio / Médio | Não: usa o estado incerto da 3 |
 | 5 | Valores e chave | Calcular reservado e disponível; criar a chave desligada | 2 | Média | Sim | Nenhum / Nenhum | Parcial: pode vir antes da 3 ou da 4 |
 | 6 | Prazo e conciliação sob demanda | Marcar casos sem prova e conciliar agora | 4, 5 | Média | Sim | Baixo / Baixo | Não: une a 4 e a 5 |
@@ -85,7 +85,7 @@ Antecipar ainda mais foi descartado. Ligar o bloqueio logo após a busca (Fase 4
 | Indispensáveis também à `completa` | 16, 17, 18, 19, 20, 22, 23 e 24 |
 | Complementares | 21, 25 e 26 |
 | Adiáveis | 21 e 25, sem afetar nenhum nível. 26, sem afetar os níveis, mas a integração não pode ser declarada pronta sem ela. 16 a 20 e 22 a 24, só enquanto o risco do nível `online` for aceito |
-| Exigem validação humana | Todas, na revisão e no merge; as 22 com migration, na aplicação em produção. Validação própria: 4 e 7 (P3), 11 (P8), 14 (P9), 15 (P10), 18 (P13), 24 (P11) e 26 (P12) |
+| Exigem validação humana | Todas, na revisão e no merge; as 23 com migration, na aplicação em produção. Validação própria: 4 e 7 (P3), 11 (P8), 14 (P9), 15 (P10), 18 (P13), 24 (P11) e 26 (P12) |
 | Exigem serviço externo | 4 e 7 (ambiente de teste do Mercado Pago), 11 (Vercel Schedules), 18 (confirmação oficial de NC-12) e 26 (webhook com conta OAuth). Todas são implementadas e testadas com o servidor falso |
 
 Risco principal: a cobrança online repetida (H1 e H2) termina com as Fases 1 a 15 e o nível `online` ligado. A repetição entre celular e equipe (D2) só termina com as Fases 16 a 20 e 22 a 24 e o nível `completa` ligado.
@@ -205,8 +205,8 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 - **Dependencies**: T04
 
 ### T07 — Envio sem prova vira incerto e prova libera na hora
-- **Files**: `src/features/online-payment/charges.ts`, `src/app/mesa/pay.tsx`, `tests/db/payment-states.test.ts`, `tests/db/payment-duplicates.test.ts`, `tests/db/online-payment.test.ts`
-- **Change**: trocar as chamadas diretas por `private.move_charge`. Seguir a tabela "Resposta ao envio": 402 no único envio recusa; timeout, 409, 423, 429, 5xx e demais ficam incertos, para Pix e cartão; erro antes de enviar fica não enviado. Retirar o reenvio imediato do cartão. Na conciliação, prova de recusa, cancelamento ou expiração encerra na mesma consulta, sem o prazo de `charge_failed`. Estorno parcial ou contestação grava `review_reason`, sem aprovar nem liberar. Pix incerto responde `unknown`; o texto da tela deixa de falar só de cartão. Converter D4, D5 e D6 em `it`.
+- **Files**: `db/migrations/20261227000001_claim_charges_with_kind.sql`, `src/features/online-payment/charges.ts`, `src/app/mesa/pay.tsx`, `tests/db/payment-states.test.ts`, `tests/db/payment-duplicates.test.ts`, `tests/db/online-payment.test.ts`
+- **Change**: Obter o meio via `private.claim_charges_with_kind` e repassá-lo a `orderState`. Cobrir cartão incerto que volta a `in_review` com `waiting_payment` ou `waiting_transfer`. Trocar as chamadas diretas por `private.move_charge`. Seguir a tabela "Resposta ao envio": 402 no único envio recusa; timeout, 409, 423, 429, 5xx e demais ficam incertos, para Pix e cartão; erro antes de enviar fica não enviado. Retirar o reenvio imediato do cartão. Na conciliação, prova de recusa, cancelamento ou expiração encerra na mesma consulta, sem o prazo de `charge_failed`. Estorno parcial ou contestação grava `review_reason`, sem aprovar nem liberar. Pix incerto responde `unknown`; o texto da tela deixa de falar só de cartão. Converter D4, D5 e D6 em `it`.
 - **Covers**: RF-09, RF-12, RF-13, RF-14, RF-15, RF-16, RNF-06, RNF-11
 - **Tests**: `tests/db/payment-states.test.ts` — uma linha por resposta ao envio, estorno parcial e contestação sem pagamento; `online-payment.test.ts:107` passa a esperar `unknown`, com nova tentativa ainda aceita porque a chave está desligada
 - **Aceite**: cada resposta sem prova mantém a cobrança não resolvida; tentativa encerrada antes do envio permite nova cobrança; logs sem dado sensível.
@@ -280,7 +280,7 @@ Os caminhos de tela usam `e/[id]` como abreviação de `src/app/e/[establishment
 - **Files**: `src/features/online-payment/mercado-pago.ts`, `src/features/online-payment/cancel.ts`, `tests/db/pix-cancel.test.ts`
 - **Change**: criar `cancelOrder` (`POST /v1/orders/{id}/cancel`, com `X-Idempotency-Key` própria) e o fluxo começar, chamar fora de transação e concluir. Cancelada, expirada ou recusada libera. `order_already_canceled` leva a uma consulta. `cannot_cancel_order`, 404, timeout, 5xx e resposta desconhecida mantêm a reserva. Consulta que mostre crédito registra o pagamento e responde `paid`.
 - **Covers**: RF-25, RF-14, RF-16, RNF-02, RNF-06, RNF-12, CT-05
-- **Tests**: `tests/db/pix-cancel.test.ts` — cada resposta, Pix pago durante o cancelamento, cliente e funcionário ao mesmo tempo
+- **Tests**: `tests/db/pix-cancel.test.ts` — cada resposta de CT-05, inclusive 409 `idempotency_key_already_used` sem liberar por suposição, Pix pago durante o cancelamento, cliente e funcionário ao mesmo tempo
 - **Aceite**: nenhum valor é liberado sem confirmação; o app não cancela Pix sozinho por tempo.
 - **Risk**: Alto — API não cita Pix de forma expressa (passo P3)
 - **Dependencies**: T14
@@ -811,7 +811,7 @@ Rollback: até a Fase 14, a chave está desligada em todos, e basta voltar o app
 - **Complexidade**: Alta — máquina de estados e preenchimento de dados existentes.
 
 ### Fase 3 — Envio sem prova e liberação por prova
-- **Depende de**: 2. **Migration**: sem migration.
+- **Depende de**: 2. **Migration**: `20261227000001_claim_charges_with_kind.sql`. Preserva a função antiga. O migrador ordena pelo nome completo, inclusive quando o prefixo coincide com o da Fase 2.
 - **Riscos e rollback**: Pix com erro 500 deixa de ser encerrado e aparece como em uso para outras pessoas por até 10 min, pela regra atual. Voltar o app; reaparecem D4, D5 e D6.
 - **Complexidade**: Média — mapa puro e um só fluxo alterado.
 
@@ -831,7 +831,7 @@ Rollback: até a Fase 14, a chave está desligada em todos, e basta voltar o app
 - **Complexidade**: Média — cálculo de prazo e rota nova.
 
 ### Fase 7 — Cancelamento de Pix
-- **Depende de**: 5 e 6. **Migration**: `20261227000005_pix_cancel.sql`. Tabela e funções novas; nenhuma função atual muda. A rota fica pronta, mas só a Fase 13 a chama por tela.
+- **Depende de**: 5 e 6. **Migration**: `20261227000005_pix_cancel.sql`. Tabela e funções novas; nenhuma função atual muda. A Fase 13 adiciona o botão de cancelamento para a equipe.
 - **Riscos e rollback**: API não aceitar cancelar Pix; a reserva permanece e resta a resolução manual. Voltar o app remove as rotas.
 - **Complexidade**: Alta — disputa entre pagamento e cancelamento.
 
@@ -957,36 +957,21 @@ O arquivo descreve só rotas do app. O uso da API do Mercado Pago (CT-04 e CT-05
 
 ## Execução com o Ralph
 
-`scripts/ralph.sh` não existe neste repositório; o script vem do plugin `bc-harness`. O Ralph não foi executado.
+O script local `ralph-praia` chama o plugin bc-harness 0.3.2. A primeira entrada é o caminho de PHASES.md, seguida dos números inicial e final inclusivos. Para uma fase isolada, use o mesmo número nas duas posições.
 
-Antes de rodar, saiba o que ele faz sem perguntar:
-
-- Cria commits na branch atual: `git add -A` e 1 commit por fase verde. Se a fase falhar, cria um commit `wip(phase-N)`. Rodar o comando equivale a autorizar esses commits. Ele não faz push.
-- Chama o Claude com `--dangerously-skip-permissions`: a sessão da fase executa comandos sem pedir confirmação. Rode sem credenciais de produção no terminal e com o `.env` local (P2).
-- Recusa árvore com mudanças não versionadas. A pasta `.spec/` precisa estar versionada antes (P1).
-
-Comando para executar somente a Fase 1, na raiz do repositório, depois de P1 a P4:
-
-```sh
-RALPH_VERIFY=always bash ~/.claude/plugins/cache/beer-and-code/bc-harness/0.3.2/scripts/ralph.sh \
-  --engine claude --from 1 --to 1 \
-  --test-cmd "pnpm lint && pnpm typecheck && pnpm test && pnpm test:db" \
-  .spec/features/pagamentos-duplicados-mercado-pago/PHASES.md
-```
-
-- `RALPH_VERIFY=always` faz uma segunda sessão, independente, conferir cada tarefa contra os critérios. Para outra fase, troque os 2 números.
-- `--test-cmd` é necessário: sem ele, o Ralph detecta `npm test`, que aqui roda só o projeto `unit`.
-- Uma fase por vez: cada fase com migration precisa ser revisada e publicada antes da seguinte.
-- Depois da Fase 1, `git show --stat HEAD` deve listar só arquivos de `tests/`.
+- Lotes locais sequenciais de até cinco fases, sem paralelismo. Intervalos previstos: 7–11, 12–16, 17–21 e 22–26. Pare na primeira falha. Só inicie outro lote depois de revisar o anterior.
+- Após trocar PHASES.md, o progresso em cache pode ser reiniciado. Use o histórico Git para escolher a primeira fase pendente. Não repita as fases 1–6. Em falha, confira o Git e os logs antes de retomar, pois podem restar alterações sem commit.
+- Antes de iniciar, confirme a branch de desenvolvimento, árvore limpa, serviços locais e P1–P4. O Ralph pode adicionar todos os arquivos e criar um commit por fase. O Claude roda sem solicitar permissões. Não disponibilize credenciais de produção. Não faça push, merge, deploy, migração remota ou mudança de nível pelo Ralph.
+- O wrapper usa `RALPH_VERIFY=auto`, que pode omitir a revisão independente. Revise manualmente os critérios por fase, incluindo as recusas de autorização e os casos concorrentes.
+- Cada fase passa por `pnpm lint && pnpm typecheck && pnpm test && pnpm test:db`. A sessão aplica apenas a migration local da fase com `pnpm db:migrate --local` após confirmar a conexão local. Preserve os dados locais.
+- Os lotes agrupam desenvolvimento local. Mantenha revisão, compatibilidade, autorização e publicação por fase na ordem P5–P7. Não publique o lote inteiro por padrão.
 - O comando não roda `test:e2e`. Nas fases com tela (3, 9, 10, 13, 14, 15, 17, 20, 21, 23, 24, 25 e 26), rode `pnpm test:e2e` na revisão, com banco local recriado e porta 3000 livre. O CI também roda.
-- O comando não aplica migration. A sessão da fase aplica a própria com `pnpm db:migrate --local`.
-- Recriar o banco local (`docker compose down -v`) apaga os dados locais. Confirme antes de iniciar que não há nada a preservar.
 
 ## Condições para ativação em produção
 
 Passos humanos, em ordem. Não são tarefas do Ralph.
 
-**Antes da primeira fase**
+**Preparação e retomada**
 
 - P1. Revisar SPEC, PLAN, PHASES e `openapi.yaml` e versionar a pasta `.spec/` na branch, com autorização.
 - P2. Subir o Postgres local, migrar e conferir que o `.env` aponta para 127.0.0.1. O comando abaixo mostra só o host:
@@ -996,7 +981,7 @@ node --env-file=.env -e "for (const k of ['DATABASE_URL','AUTH_DATABASE_URL','MP
 ```
 
   Os 3 precisam mostrar `127.0.0.1` ou `localhost`. Repita antes de cada execução.
-- P3. Conferir no ambiente de teste do Mercado Pago o formato da busca por `external_reference` (antes da Fase 4) e o cancelamento de Pix em aberto (antes da Fase 7). Registrar as respostas, sem dados sensíveis, em `.handoff/`.
+- P3. Conferir no ambiente de teste do Mercado Pago o formato da busca por `external_reference` (antes da Fase 4) e o cancelamento de Pix em aberto (antes da Fase 7). Registrar as respostas, sem dados sensíveis, em `.handoff/`. A Fase 4 já passou localmente sem confirmação externa da busca. Conferir ambos os casos antes de iniciar a Fase 7. Uma venda recebida não valida a consulta por referência.
 - P4. Rodar as 3 suítes atuais e confirmar que estão verdes.
 
 **Em cada fase**
