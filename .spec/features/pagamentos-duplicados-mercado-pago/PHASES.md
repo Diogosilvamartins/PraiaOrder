@@ -1,6 +1,6 @@
 # Phases: pagamentos-duplicados-mercado-pago
 
-SPEC v1.7 e PLAN.md. 26 fases e 65 tarefas. As fases 1 a 6 são histórico local. Confira P1 a P4 e a seção “Execução com o Ralph” antes de retomar.
+SPEC v1.7 e PLAN.md. 26 fases e 65 tarefas. As fases 1 a 6 são histórico local. Confira P1, P2 e P4 para desenvolvimento local e a seção “Execução com o Ralph” antes de retomar.
 
 ## Phase 1: Reprodução dos defeitos em testes
 
@@ -182,7 +182,7 @@ Complexidade: Alta — disputa entre pagamento e cancelamento.
 
 Leia em `.spec/features/pagamentos-duplicados-mercado-pago/` os requisitos citados de SPEC.md e as tarefas desta fase em PLAN.md. Siga AGENTS.md. Use apenas serviços locais e o Mercado Pago simulado. Aplique migrations só em banco local confirmado. Não publique nem ative a proteção.
 
-Pré-requisito humano P3. A validação externa da busca e do cancelamento de Pix é separada dos testes simulados. Não execute operações externas pelo Ralph.
+Validação humana P3 obrigatória antes da publicação. A validação externa da busca e do cancelamento de Pix é separada dos testes simulados. Não execute operações externas pelo Ralph.
 
 - [ ] T14 — Autorização de cancelamento e estorno por papel, dia e caixa
       Arquivos: `db/migrations/20261227000005_pix_cancel.sql`, `tests/db/pix-cancel.test.ts`, testes de venda e anulação de pagamento afetados

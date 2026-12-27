@@ -1,6 +1,6 @@
 # Implementation Plan
 
-Baseado na SPEC v1.7 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Fases 1 a 6 já registradas na branch local até `a0acfba`. Retomar na Fase 7 depois de P3. A correção da Fase 3 foi registrada manualmente. Conferir o histórico Git antes de retomar.
+Baseado na SPEC v1.7 (`.spec/features/pagamentos-duplicados-mercado-pago/SPEC.md`), com escopo congelado. Fases 1 a 6 já registradas na branch local até `a0acfba`. Retomar na Fase 7 com simulador local. A correção da Fase 3 foi registrada manualmente. Conferir o histórico Git antes de retomar.
 
 ## Request Summary
 
@@ -948,7 +948,7 @@ O arquivo descreve só rotas do app. O uso da API do Mercado Pago (CT-04 e CT-05
 | Nível subir com migration aplicada e app antigo no ar | Estabelecimento ativado | O banco não sabe qual app está publicado: a confirmação expressa cobre isso (T37, T57) | Descer o nível |
 | Erro em `move_charge`, `tab_totals` ou `start_charge` | Pagamento e fechamento de comanda | Fases separadas e testes de corrida | Voltar o app e redefinir a função em migration nova |
 | Deadlock entre cancelamento, caixa e cobrança | Comandas do estabelecimento | Ordem única de travas desde a T28 e 100 repetições | Nova migration com a definição anterior |
-| Formato da busca ou do cancelamento difere da documentação | Conciliação sem ordem e cancelamento de Pix | Passo P3 antes das Fases 4 e 7; resposta desconhecida não libera valor | Resolução manual |
+| Formato da busca ou do cancelamento difere da documentação | Conciliação sem ordem e cancelamento de Pix | Passo P3 antes da publicação; resposta desconhecida não libera valor | Resolução manual |
 | Cobranças antigas bloquearem comandas na ativação | Estabelecimento ativado | Inventário, adoção e ativação de um por vez | Descer o nível |
 | Volume alto de avisos falsos no webhook | Banco e logs | Conferência antes de qualquer consulta, contador com teto e log limitado (T62, T63) | Remover a URL |
 | Verificador do Ralph aceitar tarefa incompleta | Fase | Critérios verificáveis, revisão humana e CI por fase | Reverter o commit da fase |
@@ -961,7 +961,7 @@ O script local `ralph-praia` chama o plugin bc-harness 0.3.2. A primeira entrada
 
 - Lotes locais sequenciais de até cinco fases, sem paralelismo. Intervalos previstos: 7–11, 12–16, 17–21 e 22–26. Pare na primeira falha. Só inicie outro lote depois de revisar o anterior.
 - Após trocar PHASES.md, o progresso em cache pode ser reiniciado. Use o histórico Git para escolher a primeira fase pendente. Não repita as fases 1–6. Em falha, confira o Git e os logs antes de retomar, pois podem restar alterações sem commit.
-- Antes de iniciar, confirme a branch de desenvolvimento, árvore limpa, serviços locais e P1–P4. O Ralph pode adicionar todos os arquivos e criar um commit por fase. O Claude roda sem solicitar permissões. Não disponibilize credenciais de produção. Não faça push, merge, deploy, migração remota ou mudança de nível pelo Ralph.
+- Antes de iniciar, confirme a branch de desenvolvimento, árvore limpa, serviços locais e P1, P2 e P4 para desenvolvimento local. P3 antes da publicação. O Ralph pode adicionar todos os arquivos e criar um commit por fase. O Claude roda sem solicitar permissões. Não disponibilize credenciais de produção. Não faça push, merge, deploy, migração remota ou mudança de nível pelo Ralph.
 - O wrapper usa `RALPH_VERIFY=auto`, que pode omitir a revisão independente. Revise manualmente os critérios por fase, incluindo as recusas de autorização e os casos concorrentes.
 - Cada fase passa por `pnpm lint && pnpm typecheck && pnpm test && pnpm test:db`. A sessão aplica apenas a migration local da fase com `pnpm db:migrate --local` após confirmar a conexão local. Preserve os dados locais.
 - Os lotes agrupam desenvolvimento local. Mantenha revisão, compatibilidade, autorização e publicação por fase na ordem P5–P7. Não publique o lote inteiro por padrão.
@@ -981,7 +981,7 @@ node --env-file=.env -e "for (const k of ['DATABASE_URL','AUTH_DATABASE_URL','MP
 ```
 
   Os 3 precisam mostrar `127.0.0.1` ou `localhost`. Repita antes de cada execução.
-- P3. Conferir no ambiente de teste do Mercado Pago o formato da busca por `external_reference` (antes da Fase 4) e o cancelamento de Pix em aberto (antes da Fase 7). Registrar as respostas, sem dados sensíveis, em `.handoff/`. A Fase 4 já passou localmente sem confirmação externa da busca. Conferir ambos os casos antes de iniciar a Fase 7. Uma venda recebida não valida a consulta por referência.
+- P3. Conferir no ambiente de teste do Mercado Pago o formato da busca por `external_reference` (antes da publicação) e o cancelamento de Pix em aberto (antes da publicação). Registrar as respostas, sem dados sensíveis, em `.handoff/`. A Fase 4 já passou localmente sem confirmação externa da busca. Conferir ambos os casos antes da publicação. Uma venda recebida não valida a consulta por referência.
 - P4. Rodar as 3 suítes atuais e confirmar que estão verdes.
 
 **Em cada fase**
