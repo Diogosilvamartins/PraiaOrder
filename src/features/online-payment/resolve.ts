@@ -15,11 +15,16 @@ const input = z.discriminatedUnion('kind', [
     // O estado que a pessoa viu na tela ao decidir.
     seen: z.enum(['creating', 'waiting_pix', 'in_review', 'uncertain']),
   }),
+  // `id` é a comanda. A evidência é opcional.
+  z.strictObject({ kind: z.literal('release-tab'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600).optional() }),
+  // `id` é o registro da decisão que se desfaz.
+  z.strictObject({ kind: z.literal('revert'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600) }),
 ])
 
 export type ResolveResult = 'ok' | 'stale' | 'forbidden' | 'bad' | 'in_review'
 export type MoneyResult = ({ result: 'ok' } & Partial<Consulted>) | { result: CancelResult | ResolveResult }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
+type Undo = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' }>
 
 export type Case = {
   id: string; spot: string; cents: number; kind: 'pix' | 'card'; state: Resolution['seen']; mark: string; attempts: number
@@ -38,6 +43,22 @@ export async function listCases(userId: string, establishmentId: string): Promis
     from public.payment_cases(${establishmentId}::uuid) c
     join public.payment_case_values(${establishmentId}::uuid) v using (charge_id)
     order by c.created_at, c.charge_id`)).map((row) => ({ ...row, createdAt: new Date(row.createdAt as string) })) as Case[])
+}
+
+/** `minutes` é a idade do registro. */
+type Aged = { tabId: string; spot: string; cents: number; minutes: number; since: string }
+export type Debt = Aged & { reason: string; evidence: string; by: string | null; charges: number }
+export type Decided = Aged & {
+  /** O registro da decisão, que é o que se reverte. */
+  id: string; decision: 'charged' | 'not_charged'; by: string | null; reason: string; evidence: string
+  closed: boolean; total: number; paid: number; reserved: number
+}
+export type Watch = { debts: Debt[]; over: Aged[]; decided: Decided[] }
+
+/** Listas só de leitura da tela Pagamentos. Para quem não é dono nem gerente, vêm vazias. */
+export async function listWatch(userId: string, establishmentId: string): Promise<Watch> {
+  const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.money_watch(${establishmentId}::uuid) as r`))
+  return (row.r as Watch | null) ?? { debts: [], over: [], decided: [] }
 }
 
 /** Separa e consulta já as pendências do estabelecimento, ou só `id`. O banco confere o papel. */
@@ -73,6 +94,14 @@ async function resolveCharge(userId: string, establishmentId: string, d: Resolut
   return row.r as ResolveResult
 }
 
+/** Liberar a mesa com pendência, ou reverter uma decisão. Não consulta o Mercado Pago: a conciliação segue. */
+async function settle(userId: string, a: Undo): Promise<ResolveResult> {
+  const query = a.kind === 'release-tab'
+    ? sql`select public.release_tab(${a.id}::uuid, ${a.reason}, ${a.evidence ?? null}) as r`
+    : sql`select public.revert_action(${a.id}::uuid, ${a.reason}, ${a.evidence}) as r`
+  return withUser(userId, async (tx) => (await tx.execute(query))[0].r as ResolveResult)
+}
+
 /** Ações financeiras da equipe. Papel e estabelecimento são conferidos pelo banco. */
 export async function moneyAct(userId: string, establishmentId: string, body: unknown): Promise<MoneyResult> {
   const parsed = input.safeParse(body)
@@ -80,6 +109,7 @@ export async function moneyAct(userId: string, establishmentId: string, body: un
   const action = parsed.data
   if (action.kind === 'cancel-pix') return { result: await cancelPix(userId, establishmentId, action.id, action.reason) }
   if (action.kind === 'resolve') return { result: await resolveCharge(userId, establishmentId, action) }
+  if (action.kind === 'release-tab' || action.kind === 'revert') return { result: await settle(userId, action) }
   const consulted = await consultNow(userId, establishmentId, action.id)
   return consulted === 'forbidden' ? { result: 'forbidden' } : { result: 'ok', ...consulted }
 }

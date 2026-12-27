@@ -79,6 +79,10 @@ export type Tab = {
   subtotal: number; service: number; total: number; paid: number
   /** Com pagamento feito, a divisão não muda mais. */
   locked: boolean; people: TabPerson[]
+  /** Valor em aberto de uma pendência financeira (a comanda está encerrada, mas não paga); 0 se já quitada; null sem pendência. */
+  debt: number | null
+  /** Só para dono e gerente: o banco aceita liberar a mesa com pendência. */
+  releasable: boolean
   /** A taxa de entrega vem sem `id` e sem `shares`. */
   items: { id?: string; name: string; quantity: number; cents: number; shares?: { id: string; cents: number; fixed: boolean }[] }[]
   payments: { id: string; method: 'cash' | 'card' | 'pix'; cents: number; by: string | null; online: boolean; payer: string | null; received: number | null }[]

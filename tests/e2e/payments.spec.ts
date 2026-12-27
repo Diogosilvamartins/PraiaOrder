@@ -193,3 +193,65 @@ test('garçom e caixa não veem o aviso nem a área, e a tela responde 404', asy
     expect((await page.goto(`/e/${place.id}/pagamentos`))!.status()).toBe(404)
   }
 })
+
+test('o dono libera a mesa com pendência, a mesa recebe nova ocupação sem dados da anterior e a lista é só de leitura', async ({ browser }) => {
+  const { place, screen, tab } = await lostCharge(browser)
+  // Os R$ 10,00 em dinheiro e os R$ 30,00 sem resposta cobrem a comanda inteira: não há o que receber.
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}/comandas`)
+  const open = owner.getByRole('listitem', { name: 'Comanda de Mesa 3 (Areia)' })
+  await open.getByRole('button', { name: 'Liberar com pendência' }).click()
+  const dialog = owner.getByRole('dialog', { name: 'Liberar Mesa 3 (Areia) com pendência?' })
+  await expect(dialog).toContainText('R$ 30,00')
+  await expect(dialog).not.toContainText(/cortesia|cancel/i)
+  await expect(dialog.getByLabel('Referência da evidência (opcional)')).not.toHaveAttribute('required', '')
+  await dialog.getByLabel('Justificativa').fill('Cliente saiu com o cartão sem resposta')
+  await dialog.getByRole('button', { name: 'Liberar mesa' }).click()
+  const pending = owner.getByRole('region', { name: 'Encerradas com pendência' })
+  await expect(pending.getByRole('listitem', { name: 'Pendência de Mesa 3 (Areia)' })).toContainText('Pendência de R$ 30,00')
+  await expect(open).toHaveCount(0)
+  await expect(owner.getByRole('button', { name: 'Reabrir' })).toHaveCount(0)
+
+  // Nova ocupação na mesma mesa.
+  const [spot] = await root`select qr_token from public.spots where establishment_id = ${place.id}`
+  const hash = randomUUID()
+  await root`select private.open_customer_session(${spot.qr_token}, ${hash}, ${null})`
+  await root`select private.identify_customer(${hash}, 'Bia', '5573999990001')`
+  const [product] = await root`select id from public.products where establishment_id = ${place.id}`
+  await root`select private.place_order(${hash}, ${randomUUID()}::uuid, ${root.json([{ productId: product.id, quantity: 1, optionIds: [] }])}, '')`
+  await owner.reload()
+  await expect(open).toContainText('Falta R$ 40,00')
+  await expect(open).not.toContainText('já pago')
+  await expect(open.getByRole('button', { name: 'Liberar com pendência' })).toHaveCount(0)
+
+  await owner.goto(`/e/${place.id}/pagamentos`)
+  const debts = owner.getByRole('region', { name: 'Pendências abertas' })
+  await expect(debts).toContainText('Mesa 3 (Areia)')
+  await expect(debts).toContainText('R$ 30,00')
+  await expect(debts).toContainText('sem evidência')
+  await expect(owner.getByRole('region', { name: 'Pagas acima do total' })).toContainText('Nenhuma')
+  await expect(debts.getByRole('button')).toHaveCount(0)
+  expect((await root`select status from public.tabs where id = ${tab}`)[0].status).toBe('closed')
+})
+
+test('o dono reverte uma decisão, e a cobrança volta para a lista', async ({ browser }) => {
+  const { place, screen, charge, id } = await lostCharge(browser)
+  await root`update public.online_charges set status = 'ended', state = 'not_charged' where id = ${id}`
+  await root`insert into public.money_actions (establishment_id, tab_id, charge_id, action, actor_id, actor_role, reason, evidence, cents, values_before, values_after)
+    select establishment_id, tab_id, id, 'charge.not_charged', ${place.user.id}, 'owner', 'Não aparece no extrato', ${EVIDENCE}, amount_cents, '{}', '{}'
+    from public.online_charges where id = ${id}`
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}/pagamentos`)
+  const decided = owner.getByRole('listitem', { name: 'Decisão sobre Mesa 3 (Areia)' })
+  await expect(decided).toContainText('Não cobrado')
+  await decided.getByRole('button', { name: 'Reverter' }).click()
+  const dialog = owner.getByRole('dialog', { name: 'Reverter a decisão sobre R$ 30,00?' })
+  await expect(dialog.getByRole('row', { name: /^Reservado/ }).getByRole('cell')).toHaveText(['R$ 0,00', 'R$ 30,00'])
+  await dialog.getByLabel('Justificativa').fill('Conferi o extrato errado')
+  await dialog.getByLabel('Referência da evidência').fill(EVIDENCE)
+  await dialog.getByRole('button', { name: 'Confirmar reversão' }).click()
+  await expect(owner.getByRole('status').filter({ hasText: 'Decisão revertida' })).toBeVisible()
+  await expect(owner.getByRole('listitem', { name: 'Cobrança de Mesa 3 (Areia)' })).toBeVisible()
+  await expect(decided).toHaveCount(0)
+  expect(await charge()).toMatchObject({ status: 'creating', state: 'uncertain' })
+})

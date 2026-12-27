@@ -53,6 +53,19 @@ describe('controle visual das mesas', () => {
     expect(await hold(small, 'paid', 'free')).toBe('ok')
     expect((await spot(small)).status).toBe('free')
   })
+  it('mesa liberada com pendência fica livre, e não "Paga"', async () => {
+    const hash = await sit()
+    await server(sql`select private.place_order(${hash}, ${randomUUID()}::uuid, ${JSON.stringify([{ productId: product, quantity: 2, optionIds: [] }])}::jsonb, '') as r`)
+    const [tab] = await root`select id from public.tabs where spot_id = ${small}`
+    // O valor todo está numa cobrança online sem resultado.
+    await root`insert into public.online_charges (establishment_id, tab_id, amount_cents, kind, status, state, state_at)
+      select t.establishment_id, t.id, v.total, 'card', 'creating', 'uncertain', now()
+      from public.tabs t cross join lateral private.tab_totals(t.id) v where t.id = ${tab.id}`
+    const owner = await member(est, 'owner')
+    const [row] = await asUser(owner, sql`select public.release_tab(${tab.id}, 'Cliente saiu sem confirmar o cartão', null) as r`)
+    expect(row.r).toBe('ok')
+    expect(await spot(small)).toMatchObject({ status: 'free', hold: 'free', tab: null })
+  })
   it('toque atrasado não desfaz o que outra pessoa fez', async () => {
     expect(await hold(small, 'free', 'reserved')).toBe('ok')
     expect(await hold(small, 'free', 'occupied')).toBe('stale')

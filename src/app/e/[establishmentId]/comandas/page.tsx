@@ -10,6 +10,7 @@ import { pixKey } from '@/features/profile/profile'
 import { listTabs, type Tab } from '@/features/service/staff'
 import { pageContext } from '../page-context'
 import { Pay } from './pay'
+import { Release } from './release'
 import { Split } from './split'
 
 const METHOD = { cash: 'Dinheiro', card: 'Cartão', pix: 'Pix' }
@@ -18,7 +19,9 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
   const { user, place } = await pageContext(params, 'tabs.handle')
   const [tabs, key] = await Promise.all([listTabs(user.id, place.id), pixKey(user.id, place.id)])
   const open = tabs.filter((t) => t.status === 'open')
-  const closed = tabs.filter((t) => t.status === 'closed')
+  // Encerrada com pendência não é conta paga, e fica à parte.
+  const owing = tabs.filter((t) => t.status === 'closed' && (t.debt ?? 0) > 0)
+  const closed = tabs.filter((t) => t.status === 'closed' && !t.debt)
   const undo = can(place.role, 'tabs.undo')
 
   const details = (tab: Tab) => (
@@ -76,6 +79,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
               {tab.total > tab.paid
                 ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} />
                 : <ActionButton establishmentId={place.id} body={{ kind: 'close', id: tab.id }}>Fechar comanda</ActionButton>}
+              {tab.releasable && <Release establishmentId={place.id} tabId={tab.id} spot={tab.spot} cents={tab.total - tab.paid} />}
               {(tab.service > 0 || tab.waived) && (
                 <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'service', id: tab.id, waived: !tab.waived }}>
                   {tab.waived ? 'Cobrar taxa de serviço' : 'Tirar taxa de serviço'}
@@ -91,6 +95,20 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
           ))}
         </ul>
       )}
+      {owing.length > 0 && (
+        <section aria-labelledby="owing" className="space-y-3">
+          <h2 id="owing" className="text-2xl font-bold">Encerradas com pendência</h2>
+          <ul className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {owing.map((tab) => (
+              <li key={tab.id} aria-label={`Pendência de ${tab.spot}`} className="card space-y-2">
+                <p className="flex flex-wrap justify-between gap-2"><span className="font-bold">{tab.spot}, {tab.opened}</span><strong>{formatPrice(tab.total)}</strong></p>
+                <p><Badge tone="warn">Pendência de {formatPrice(tab.debt!)}</Badge></p>
+                {details(tab)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {closed.length > 0 && (
         <section aria-labelledby="paid" className="space-y-3">
           <h2 id="paid" className="text-2xl font-bold">Pagas nas últimas 12 horas</h2>
@@ -100,7 +118,7 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
                 <p className="flex flex-wrap justify-between gap-2"><span className="font-bold">{tab.spot}, {tab.opened}</span><strong>{formatPrice(tab.total)}</strong></p>
                 {tab.paid > tab.total && <p className="font-bold text-price">Recebeu a mais. Devolver {formatPrice(tab.paid - tab.total)}.</p>}
                 {details(tab)}
-                {undo && <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'reopen', id: tab.id }} confirm={`Reabrir a comanda de ${tab.spot}?`}>Reabrir</ActionButton>}
+                {undo && tab.debt === null && <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'reopen', id: tab.id }} confirm={`Reabrir a comanda de ${tab.spot}?`}>Reabrir</ActionButton>}
               </li>
             ))}
           </ul>

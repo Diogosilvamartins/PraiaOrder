@@ -1,9 +1,10 @@
 'use client'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Badge, Button, Empty, Field, Notice } from '@/components/ui'
 import { formatPrice } from '@/features/money'
-import type { Case, MoneyResult } from '@/features/online-payment/resolve'
+import type { Case, Decided, MoneyResult } from '@/features/online-payment/resolve'
 import { useMoney } from './use-money'
+import { age } from './watch'
 
 /** Um caso como a página entrega: as datas já vêm escritas no fuso das barracas. */
 export type CaseView = Omit<Case, 'createdAt' | 'history'> & { created: string; history: { at: string; text: string }[] }
@@ -34,16 +35,14 @@ function consulted(answer: MoneyResult) {
   return `Consultadas: ${answer.checked}. Resolvidas: ${answer.resolved ?? 0}. Falharam: ${answer.failed ?? 0}.`
 }
 
-/** Como a comanda está e como fica depois da decisão. */
-function Values({ item, decision }: { item: CaseView; decision: Decision }) {
-  const paidAfter = item.paid + (decision === 'charged' ? item.cents : 0)
-  const reservedAfter = item.reserved - item.cents
-  const available = (paid: number, reserved: number) => Math.max(0, item.total - paid - reserved)
+/** Como a comanda está e como fica depois da ação. */
+function Values({ total, paid, reserved, paidAfter, reservedAfter }: { total: number; paid: number; reserved: number; paidAfter: number; reservedAfter: number }) {
+  const available = (paid: number, reserved: number) => Math.max(0, total - paid - reserved)
   const rows = [
-    ['Total', item.total, item.total],
-    ['Pago', item.paid, paidAfter],
-    ['Reservado', item.reserved, reservedAfter],
-    ['Disponível para receber', available(item.paid, item.reserved), available(paidAfter, reservedAfter)],
+    ['Total', total, total],
+    ['Pago', paid, paidAfter],
+    ['Reservado', reserved, reservedAfter],
+    ['Disponível para receber', available(paid, reserved), available(paidAfter, reservedAfter)],
   ] as const
   return (
     <>
@@ -59,14 +58,14 @@ function Values({ item, decision }: { item: CaseView; decision: Decision }) {
           ))}
         </tbody>
       </table>
-      {paidAfter > item.total && <p className="font-semibold text-price">A comanda fica com {formatPrice(paidAfter - item.total)} pagos a mais.</p>}
+      {paidAfter > total && <p className="font-semibold text-price">A comanda fica com {formatPrice(paidAfter - total)} pagos a mais.</p>}
     </>
   )
 }
 
-/** A confirmação de uma decisão: nada é enviado sem justificativa e referência da evidência. */
-function Confirm({ item, decision, error, sending, busy, onClose, onConfirm }: {
-  item: CaseView; decision: Decision; error: string; sending: boolean; busy: boolean
+/** A confirmação de uma decisão ou reversão: nada é enviado sem justificativa e referência da evidência. */
+function Confirm({ title, action, children, error, sending, busy, onClose, onConfirm }: {
+  title: string; action: string; children: ReactNode; error: string; sending: boolean; busy: boolean
   onClose: () => void; onConfirm: (reason: string, evidence: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -85,35 +84,32 @@ function Confirm({ item, decision, error, sending, busy, onClose, onConfirm }: {
       onCancel={(event) => { if (sending) event.preventDefault() }}
       onClick={(event) => { if (!sending && event.target === dialog.current) dialog.current.close() }}>
       <form className="pb-safe space-y-4 p-5 text-left" onSubmit={submit}>
-        <h2 id={heading} className="text-2xl font-bold">Marcar {formatPrice(item.cents)} como {NAMES[decision]}?</h2>
-        <p>{item.spot}, {KIND[item.kind]} de {item.created}. A comanda não é reaberta.</p>
-        <Values item={item} decision={decision} />
-        <p className="rounded-control bg-warn-soft p-3 font-semibold text-warn">
-          {decision === 'charged'
-            ? 'Confirme só se o dinheiro aparecer na conta do Mercado Pago: o pagamento será registrado.'
-            : `O valor volta a poder ser cobrado. Confirme só se ele não aparecer na conta do Mercado Pago.${
-              item.kind === 'pix' ? ' Se o Pix ainda estiver aberto, confirmar autoriza o app a cancelá-lo antes.' : ''}`}
-        </p>
+        <h2 id={heading} className="text-2xl font-bold">{title}</h2>
+        {children}
         <Field label="Justificativa" value={reason} onChange={(e) => setReason(e.target.value)} required minLength={10} maxLength={500} autoComplete="off" />
         <Field label="Referência da evidência" value={evidence} onChange={(e) => setEvidence(e.target.value)} required minLength={10} maxLength={500} autoComplete="off" />
         <p className="text-base text-muted">Ficam registradas com o seu nome. Não digite número de cartão nem documento.</p>
         {error && <p role="alert" className="text-base font-semibold text-price">{error}</p>}
         <div className="grid grid-cols-2 gap-2">
           <Button type="button" variant="secondary" disabled={sending} onClick={() => dialog.current!.close()}>Voltar</Button>
-          <Button type="submit" variant="danger" disabled={busy}>{sending ? 'Enviando…' : 'Confirmar decisão'}</Button>
+          <Button type="submit" variant="danger" disabled={busy}>{sending ? 'Enviando…' : action}</Button>
         </div>
       </form>
     </dialog>
   )
 }
 
-export function Cases({ establishmentId, cases }: { establishmentId: string; cases: CaseView[] }) {
+const WARNING = 'rounded-control bg-warn-soft p-3 font-semibold text-warn'
+
+export function Cases({ establishmentId, cases, decided }: { establishmentId: string; cases: CaseView[]; decided: Decided[] }) {
   const { send, sending, busy } = useMoney(establishmentId)
   // Fica aqui, e não no cartão: o caso resolvido sai da lista.
   const [notice, setNotice] = useState<{ message: string; good?: boolean }>({ message: '' })
   const [picked, setPicked] = useState<Picked | null>(null)
   const [error, setError] = useState('')
   const open = picked && cases.find((c) => c.id === picked.id)
+  const [undoing, setUndoing] = useState<string | null>(null)
+  const undo = decided.find((d) => d.id === undoing)
   const top = useRef<HTMLDivElement>(null)
   // Com vários casos, o resultado pode estar fora da vista de quem tocou num cartão lá embaixo.
   useEffect(() => { if (notice.message) top.current!.scrollIntoView({ block: 'nearest' }) }, [notice])
@@ -137,6 +133,17 @@ export function Cases({ establishmentId, cases }: { establishmentId: string; cas
     if (answer.result === 'bad') return setError(FAILURES.bad!)
     setNotice(answer.result === 'ok' ? { message: 'Decisão registrada.', good: true } : { message: FAILURES[answer.result] ?? NO_ANSWER })
     setPicked(null)
+  }
+
+  const revert = async (reason: string, evidence: string) => {
+    setError('')
+    const answer = await send({ kind: 'revert', id: undoing, reason, evidence })
+    if (!answer) return setError(NO_ANSWER)
+    if (answer.result === 'bad') return setError(FAILURES.bad!)
+    // Anular um recebimento tem limite de dia e caixa para o gerente.
+    if (answer.result === 'forbidden') return setError('Você não pode fazer isso agora. Chame o dono.')
+    setNotice(answer.result === 'ok' ? { message: 'Decisão revertida.', good: true } : { message: FAILURES[answer.result] ?? NO_ANSWER })
+    setUndoing(null)
   }
 
   return (
@@ -181,8 +188,52 @@ export function Cases({ establishmentId, cases }: { establishmentId: string; cas
           </ul>
         </>
       )}
-      {open && <Confirm key={`${picked.id}:${picked.decision}`} item={open} decision={picked.decision} error={error} sending={sending} busy={busy}
-        onClose={() => setPicked(null)} onConfirm={(reason, evidence) => void decide(reason, evidence)} />}
+      {decided.length > 0 && (
+        <section aria-labelledby="decided" className="space-y-3">
+          <h2 id="decided" className="text-2xl font-bold">Decisões que podem ser revertidas</h2>
+          <ul className="space-y-4">
+            {decided.map((item) => (
+              <li key={item.id} aria-label={`Decisão sobre ${item.spot}`} className="card space-y-2">
+                <p className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-bold">{item.spot}, {age(item.minutes)}</span>
+                  <Badge>{item.decision === 'charged' ? 'Cobrado' : 'Não cobrado'}</Badge>
+                </p>
+                <p className="text-2xl font-bold">{formatPrice(item.cents)}</p>
+                <p className="text-base">{item.reason}{item.by ? `, por ${item.by}` : ''}. Evidência: {item.evidence}.</p>
+                <Button type="button" variant="secondary" disabled={busy} aria-haspopup="dialog"
+                  onClick={() => { setError(''); setNotice({ message: '' }); setUndoing(item.id) }}>Reverter</Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {open && (
+        <Confirm key={`${picked.id}:${picked.decision}`} title={`Marcar ${formatPrice(open.cents)} como ${NAMES[picked.decision]}?`} action="Confirmar decisão"
+          error={error} sending={sending} busy={busy} onClose={() => setPicked(null)} onConfirm={(reason, evidence) => void decide(reason, evidence)}>
+          <p>{open.spot}, {KIND[open.kind]} de {open.created}. A comanda não é reaberta.</p>
+          <Values total={open.total} paid={open.paid} reserved={open.reserved}
+            paidAfter={open.paid + (picked.decision === 'charged' ? open.cents : 0)} reservedAfter={open.reserved - open.cents} />
+          <p className={WARNING}>
+            {picked.decision === 'charged'
+              ? 'Confirme só se o dinheiro aparecer na conta do Mercado Pago: o pagamento será registrado.'
+              : `O valor volta a poder ser cobrado. Confirme só se ele não aparecer na conta do Mercado Pago.${
+                open.kind === 'pix' ? ' Se o Pix ainda estiver aberto, confirmar autoriza o app a cancelá-lo antes.' : ''}`}
+          </p>
+        </Confirm>
+      )}
+      {undo && (
+        <Confirm key={undo.id} title={`Reverter a decisão sobre ${formatPrice(undo.cents)}?`} action="Confirmar reversão"
+          error={error} sending={sending} busy={busy} onClose={() => setUndoing(null)} onConfirm={(reason, evidence) => void revert(reason, evidence)}>
+          <p>{undo.spot}, marcado como {NAMES[undo.decision]} {age(undo.minutes)}. A comanda não é reaberta.</p>
+          <Values total={undo.total} paid={undo.paid} reserved={undo.reserved}
+            paidAfter={undo.paid - (undo.decision === 'charged' ? undo.cents : 0)} reservedAfter={undo.reserved + undo.cents} />
+          <p className={WARNING}>
+            {undo.decision === 'charged' ? 'O pagamento registrado pela decisão é anulado. ' : ''}
+            O valor volta a ficar reservado e a cobrança volta para a conciliação.
+            {undo.closed ? ' O que ficar em aberto vira pendência.' : ''}
+          </p>
+        </Confirm>
+      )}
     </div>
   )
 }
