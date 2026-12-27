@@ -4,6 +4,7 @@ import { useState, type SyntheticEvent } from 'react'
 import { Button, Field, Notice } from '@/components/ui'
 import { parseWhatsapp } from '@/features/customer/identity'
 import { useSavedIdentity } from '@/features/customer/saved-identity'
+import { PrivacyNote } from '@/features/privacy/note'
 
 const ERRORS: Record<string, string> = {
   invalid: 'Confira o nome e o WhatsApp com DDD, como (73) 99999-0000.',
@@ -51,7 +52,7 @@ export function Identify() {
       <Field label="WhatsApp" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" enterKeyHint="go" placeholder="(73) 99999-0000" defaultValue={whatsapp} maxLength={30} required />
       <Notice message={error} />
       <Button disabled={state !== 'idle'}>{state === 'idle' ? 'Ver o cardápio' : 'Abrindo…'}</Button>
-      <p className="text-base text-muted">O estabelecimento usa seus dados só para falar com você sobre o pedido.</p>
+      <PrivacyNote />
     </form>
   )
 }

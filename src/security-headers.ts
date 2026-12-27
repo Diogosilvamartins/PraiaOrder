@@ -20,6 +20,7 @@ export function buildCsp(nonce: string, dev: boolean, payments = false): string 
     `img-src 'self' data: ${TILE_ORIGIN}${extra}`,
     `connect-src 'self'${extra}`,
     ...(payments ? [`frame-src 'self'${extra}`, `font-src 'self' data:${extra}`] : []),
+    "worker-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
