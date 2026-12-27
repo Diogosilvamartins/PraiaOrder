@@ -70,12 +70,12 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
       else if (result === 'refused') {
         setError(body.kind === 'pix' ? `O Mercado Pago recusou o Pix. Pague de outro jeito ou ${help}.` : `O cartão foi recusado. Confira os dados, tente outro cartão ou ${help}.`)
       } else if (result === 'review') setError(`O cartão está em análise. Não pague de novo: esta tela avisa, ou ${help}.`)
-      else if (result === 'unknown') setError(`Não sabemos se o cartão passou. Antes de pagar de novo, confira no aplicativo do seu banco ou ${help}.`)
+      else if (result === 'unknown') setError(`Não sabemos se o pagamento passou. Antes de pagar de novo, confira no aplicativo do seu banco ou ${help}.`)
       else if (result === 'changed') setError('Esse valor não está mais disponível: a conta mudou ou outra pessoa está pagando parte dela. Confira e toque de novo.')
       else if (result === 'failed') setError(`Não deu para gerar o pagamento. Toque de novo ou ${help}.`)
       else if (ERRORS[result]) setError(NEEDS_HELP.includes(result) ? `${ERRORS[result]} ${help}.` : ERRORS[result])
       else { setAgain(false); setTyped(null) }
-      // Cartão em análise ou sem resposta: o formulário some para não convidar a pagar de novo.
+      // Cartão em análise ou pagamento sem resposta: o formulário some para não convidar a pagar de novo.
       if (result === 'review' || result === 'unknown' || result === 'changed') setTyping(false)
       setCopied(false)
       router.refresh()

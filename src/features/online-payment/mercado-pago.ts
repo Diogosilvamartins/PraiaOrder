@@ -1,14 +1,26 @@
 import 'server-only'
 import { z } from 'zod'
 import { env } from '@/env'
+import { chargeState, type ChargeKind } from './order-state'
 
-/** `refused`: o Mercado Pago processou e recusou (402). Tentar de novo igual não costuma resolver. */
+/**
+ * `refused`: o Mercado Pago processou e recusou (402). Tentar de novo igual não costuma resolver.
+ * Qualquer outro erro, inclusive 200 ou 201 com corpo ilegível, não prova que a ordem não foi criada.
+ */
 export class MercadoPagoError extends Error {
-  constructor(path: string, status: number, reason: string) {
+  constructor(path: string, readonly status: number, reason: string, readonly retryAfter?: number) {
     super(`Mercado Pago ${path}: http ${status}${reason && ` (${reason})`}`)
     this.refused = status === 402
   }
   readonly refused: boolean
+}
+
+/** Segundos pedidos em `Retry-After`, que vem como número ou como data. */
+function retryAfterOf(response: Response): number | undefined {
+  const value = response.headers.get('retry-after')
+  if (!value) return undefined
+  const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000)
+  return seconds >= 0 ? seconds : undefined
 }
 
 /** Só o motivo da recusa. Palavras com @ ou número ficam de fora: podem ser e-mail, chave ou identificador. */
@@ -27,10 +39,16 @@ async function reasonOf(response: Response): Promise<string> {
 }
 
 /** Só este arquivo fala com o Mercado Pago. Erros levam o código HTTP e o motivo, nunca a resposta inteira nem as chaves. */
-async function call(path: string, init: RequestInit, ms = 8_000): Promise<unknown> {
+async function call<T>(path: string, schema: z.ZodType<T>, init: RequestInit, ms = 8_000): Promise<T> {
   const response = await fetch(`${env().MP_API_URL}${path}`, { ...init, cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(ms) })
-  if (!response.ok) throw new MercadoPagoError(path.split('/').slice(0, 3).join('/'), response.status, await reasonOf(response))
-  return response.json()
+  const route = path.split('/').slice(0, 3).join('/')
+  if (!response.ok) throw new MercadoPagoError(route, response.status, await reasonOf(response), retryAfterOf(response))
+  try {
+    return schema.parse(await response.json())
+  } catch {
+    // A mensagem original pode repetir um trecho do corpo: fica de fora.
+    throw new MercadoPagoError(route, response.status, 'corpo ilegível')
+  }
 }
 
 export const onlineEnabled = () => !!env().MP_CLIENT_ID && !!env().MP_CLIENT_SECRET
@@ -52,10 +70,10 @@ const tokens = z.object({
 })
 export type Tokens = z.infer<typeof tokens>
 
-const token = async (grant: Record<string, string>) => tokens.parse(await call('/oauth/token', {
+const token = (grant: Record<string, string>) => call('/oauth/token', tokens, {
   method: 'POST', headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({ client_id: env().MP_CLIENT_ID, client_secret: env().MP_CLIENT_SECRET, ...grant }),
-}))
+})
 
 export const exchangeCode = (code: string, verifier: string) =>
   token({ grant_type: 'authorization_code', code, code_verifier: verifier, redirect_uri: redirectUri() })
@@ -66,43 +84,43 @@ const amount = (cents: number) => (cents / 100).toFixed(2)
 // O Mercado Pago exige um e-mail em toda cobrança. Vai um endereço nosso, que não recebe mensagens, e o cliente não digita nada.
 const payer = (chargeId: string) => ({ email: `cliente-${chargeId}@${new URL(env().APP_URL).hostname}` })
 
-const created = z.object({
-  id: z.string().min(1),
-  transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1) }) })).min(1) }),
+/** A ordem devolvida no envio. Referência e valor, quando vêm, têm de ser os da cobrança. */
+const sent = (charge: { id: string; cents: number }) => z.object({
+  id: z.string().min(1), status: z.string(), status_detail: z.string().optional(),
+  external_reference: z.literal(charge.id).optional(),
+  total_amount: z.coerce.string().refine((value) => Number(value) === charge.cents / 100).optional(),
+  transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1).optional() }).optional() })) }).optional(),
 })
 
+const order = <T>(accessToken: string, chargeId: string, schema: z.ZodType<T>, body: object, ms?: number) => call('/v1/orders', schema, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': chargeId },
+  body: JSON.stringify({ type: 'online', processing_mode: 'automatic', external_reference: chargeId, ...body }),
+}, ms)
+
+const codeOf = (made: z.infer<ReturnType<typeof sent>>) => made.transactions?.payments[0]?.payment_method?.qr_code
+
 export async function createPixOrder(accessToken: string, charge: { id: string; cents: number }) {
-  const order = created.parse(await call('/v1/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
-    body: JSON.stringify({
-      type: 'online', processing_mode: 'automatic', external_reference: charge.id, total_amount: amount(charge.cents),
-      payer: payer(charge.id),
-      transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: 'PT30M' }] },
-    }),
-  }))
-  return { orderId: order.id, code: order.transactions.payments[0].payment_method.qr_code }
+  // Aguardando pagamento sem o código não tem como ser pago: conta como corpo ilegível.
+  const schema = sent(charge).refine((made) => chargeState(made.status, made.status_detail, 'pix') !== 'waiting_pix' || !!codeOf(made))
+  const made = await order(accessToken, charge.id, schema, {
+    total_amount: amount(charge.cents), payer: payer(charge.id),
+    transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: 'pix', type: 'bank_transfer' }, expiration_time: 'PT30M' }] },
+  })
+  return { orderId: made.id, state: chargeState(made.status, made.status_detail, 'pix'), code: codeOf(made) ?? null }
 }
 
 /** O cartão já cifrado pelo formulário do Mercado Pago na tela do cliente: o número nunca passa por aqui. */
 export type CardData = { token: string; method: string; type: 'credit_card' | 'debit_card'; document?: { type: string; number: string } }
 
-const charged = z.object({ id: z.string().min(1), status: z.string(), status_detail: z.string().optional() })
-
-/** À vista. `paid` e `review` têm pedido no Mercado Pago; `refused` não cobrou nada. */
+/** À vista. */
 export async function createCardOrder(accessToken: string, charge: { id: string; cents: number }, card: CardData) {
-  const order = charged.parse(await call('/v1/orders', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}`, 'X-Idempotency-Key': charge.id },
-    body: JSON.stringify({
-      type: 'online', processing_mode: 'automatic', external_reference: charge.id, total_amount: amount(charge.cents),
-      payer: { ...payer(charge.id), ...(card.document && { identification: card.document }) },
-      transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: card.method, type: card.type, token: card.token, installments: 1 } }] },
-    }),
-  }, 12_000))
-  const state = order.status === 'processed' && order.status_detail === 'accredited' ? 'paid' as const
-    : ['failed', 'canceled', 'action_required'].includes(order.status) ? 'refused' as const : 'review' as const
-  return { orderId: order.id, state }
+  const made = await order(accessToken, charge.id, sent(charge), {
+    total_amount: amount(charge.cents),
+    payer: { ...payer(charge.id), ...(card.document && { identification: card.document }) },
+    transactions: { payments: [{ amount: amount(charge.cents), payment_method: { id: card.method, type: card.type, token: card.token, installments: 1 } }] },
+  }, 12_000)
+  return { orderId: made.id, state: chargeState(made.status, made.status_detail, 'card') }
 }
 
 const status = z.object({
@@ -110,13 +128,14 @@ const status = z.object({
   external_reference: z.string(), total_amount: z.coerce.string(),
 })
 
-/** 'paid' só com o crédito confirmado, da nossa cobrança e no valor certo. */
-export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number }): Promise<'paid' | 'ended' | 'failed' | 'open'> {
-  const order = status.parse(await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000))
-  if (order.id !== charge.orderId || order.external_reference !== charge.id || Number(order.total_amount) !== charge.cents / 100) {
+/**
+ * Situação da ordem, só se for da nossa cobrança e no valor certo.
+ * O meio vem da cobrança registrada no banco.
+ */
+export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number; kind: ChargeKind }) {
+  const found = await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, status, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
+  if (found.id !== charge.orderId || found.external_reference !== charge.id || Number(found.total_amount) !== charge.cents / 100) {
     throw new Error('Mercado Pago: a cobrança consultada não confere')
   }
-  if (order.status === 'processed' && order.status_detail === 'accredited') return 'paid'
-  if (order.status === 'failed') return 'failed'
-  return ['canceled', 'expired', 'refunded'].includes(order.status) ? 'ended' : 'open'
+  return chargeState(found.status, found.status_detail, charge.kind)
 }

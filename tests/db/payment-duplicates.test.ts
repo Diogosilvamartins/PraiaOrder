@@ -2,6 +2,7 @@
  * Falhas esperadas dos defeitos de cobrança duplicada (SPEC pagamentos-duplicados-mercado-pago).
  * A preparação fica no `beforeAll`, que guarda o valor observado: se ela quebrar, a suíte fica vermelha.
  * Cada `it.fails` tem só a asserção do defeito, e a fase citada no nome o troca por `it`, sem mudar a asserção.
+ * Os defeitos já corrigidos ficam como `it`.
  */
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -251,7 +252,7 @@ describe('D4: cartão recusado depois da análise', () => {
     expect(s.order).toMatchObject({ status: 'failed' })
     expect(tab).toMatchObject({ status: 'open', paid: 0 })
   })
-  it.fails('D4 [converte na Fase 3]: libera outra tentativa na primeira consulta', () => {
+  it('D4: libera outra tentativa na primeira consulta', () => {
     expect(retry).toBe('ok')
   })
 })
@@ -270,7 +271,7 @@ describe('D5: cartão respondido com action_required', () => {
     expect(order).toMatchObject({ status: 'action_required', total_amount: '40.01' })
     expect(tab).toMatchObject({ status: 'open', paid: 0 })
   })
-  it.fails('D5 [converte na Fase 3]: a cobrança continua não resolvida', () => {
+  it('D5: a cobrança continua não resolvida', () => {
     expect(['creating', 'pending']).toContain(status)
   })
 })
@@ -291,7 +292,7 @@ describe('D6: recusa no reenvio de um cartão sem resposta', () => {
     expect(order).toMatchObject({ status: 'processed', status_detail: 'accredited' })
     expect(tab).toMatchObject({ status: 'open', paid: 0 })
   })
-  it.fails('D6 [converte na Fase 3]: o 402 não encerra a cobrança', () => {
+  it('D6: o 402 não encerra a cobrança', () => {
     expect(status).not.toBe('ended')
   })
 })

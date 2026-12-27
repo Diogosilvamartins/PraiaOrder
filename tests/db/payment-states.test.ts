@@ -1,12 +1,16 @@
 /**
  * Estados detalhados da cobrança online, conta de origem e histórico (T04, SPEC pagamentos-duplicados-mercado-pago).
- * As cobranças são montadas pelas funções do banco, com a mesma conexão do app: nada aqui fala com o Mercado Pago.
+ * As cobranças são montadas pelas funções do banco, com a mesma conexão do app. Só as respostas ao envio
+ * e a consulta (T07) passam pelo app, contra o Mercado Pago de teste.
  */
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { sql } from 'drizzle-orm'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getDb } from '@/db/client'
+import { saveAccount } from '@/features/online-payment/account'
+import { reconcile, startPayment } from '@/features/online-payment/charges'
+import { fakeMercadoPago, type Fault } from '../fake-mercado-pago'
 import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
 
 const UNRESOLVED = ['creating', 'waiting_pix', 'in_review', 'uncertain']
@@ -320,6 +324,162 @@ describe('histórico e acesso', () => {
     expect(await charge(other.id)).toEqual(before)
     expect(await events(other.id)).toEqual(history)
     expect((await root`select distinct establishment_id from public.charge_events where charge_id = ${mine.id}`).map((r) => r.establishment_id)).toEqual([mine.p.id])
+  })
+})
+
+describe('envio e consulta pelo app', () => {
+  let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
+  const lines: unknown[][] = []
+  beforeAll(async () => {
+    mp = await fakeMercadoPago()
+    vi.spyOn(console, 'error').mockImplementation((...args) => { lines.push(args) })
+  })
+  afterAll(async () => {
+    vi.restoreAllMocks()
+    await mp.close()
+  })
+
+  const tokens = { access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9001', expires_in: 15_552_000, public_key: 'APP_USR-publica' }
+  const typed = { kind: 'card', parts: 1, cents: 4000, token: 'tok_teste_123', method: 'master', type: 'credit_card', document: { type: 'CPF', number: '12345678909' } }
+
+  async function connected(mpCard: typeof mp.state.card = 'paid') {
+    Object.assign(mp.state, { card: mpCard, send: [] })
+    const p = await place()
+    await saveAccount(p.owner, p.id, tokens)
+    const pay = async (kind: 'pix' | 'card') => (await startPayment(p.hash, kind === 'pix' ? { kind, parts: 1 } : typed)).result
+    const all = async () => Array.from(await root`select id, status, state, mp_order_id, qr_code, review_reason from public.online_charges
+      where tab_id = ${p.tabId} order by created_at`)
+    const last = async () => (await all()).at(-1)!
+    const check = async () => {
+      await root`update public.online_charges set checked_at = null where establishment_id = ${p.id}`
+      await reconcile({ establishmentId: p.id })
+    }
+    return { ...p, pay, all, last, check }
+  }
+  const posts = () => mp.requests.filter((r) => r.method === 'POST').length
+
+  it.each([
+    ['pix', 'paid', 'ok', 'waiting_pix', 'pending'],
+    ['card', 'paid', 'ok', 'approved', 'paid'],
+    ['card', 'review', 'review', 'in_review', 'pending'],
+    ['card', 'action_required', 'review', 'in_review', 'pending'],
+  ] as const)('201 válido: %s (%s) responde %s e fica %s', async (kind, mpCard, result, state, status) => {
+    const p = await connected(mpCard)
+    expect(await p.pay(kind)).toBe(result)
+    expect(await p.last()).toMatchObject({ state, status, mp_order_id: mp.orders.at(-1)!.id })
+    expect((await events((await p.last()).id)).map((e) => e.to_state)).toEqual(['creating', state])
+  })
+
+  const unproven: [string, Fault, string][] = [
+    ['200 com corpo ilegível', { status: 200, applied: true }, 'http_200'],
+    ['201 com corpo ilegível', { status: 201, applied: true }, 'http_201'],
+    ['conexão caída', { applied: true }, 'no_response'],
+    ...[400, 401, 403, 404, 409, 423, 429, 500, 503].map((status): [string, Fault, string] => [`${status}`, { status }, `http_${status}`]),
+  ]
+  describe.each(['pix', 'card'] as const)('sem prova, %s', (kind) => {
+    it.each(unproven)('%s: um envio só, incerto e não resolvido', async (_, fault, reason) => {
+      const p = await connected()
+      mp.state.send = [fault]
+      const before = posts()
+      expect(await p.pay(kind)).toBe('unknown')
+      expect(posts()).toBe(before + 1)
+      expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'creating' })
+      expect((await events((await p.last()).id)).at(-1)).toMatchObject({ from_state: 'creating', to_state: 'uncertain', reason })
+    })
+  })
+
+  it.each(['pix', 'card'] as const)('402 no único envio recusa o %s e libera outra tentativa', async (kind) => {
+    const p = await connected()
+    mp.state.send = [{ status: 402 }]
+    expect(await p.pay(kind)).toBe('refused')
+    expect(await p.last()).toMatchObject({ state: 'refused', status: 'ended' })
+    expect(await p.pay(kind)).toBe('ok')
+  })
+
+  it('erro antes de enviar fica não enviado, nada chega ao Mercado Pago e a nova cobrança é aceita', async () => {
+    const p = await connected()
+    await root`update public.payment_accounts set access_token = 'ilegivel' where establishment_id = ${p.id}`
+    const before = posts()
+    expect(await p.pay('card')).toBe('failed')
+    expect(posts()).toBe(before)
+    expect(await p.last()).toMatchObject({ state: 'not_sent', status: 'ended' })
+    await saveAccount(p.owner, p.id, tokens)
+    expect(await p.pay('card')).toBe('ok')
+  })
+
+  it('valor que mudou fica não enviado', async () => {
+    const p = await connected()
+    expect((await startPayment(p.hash, { kind: 'pix', parts: 1, cents: 5000 })).result).toBe('changed')
+    expect(await p.last()).toMatchObject({ state: 'not_sent', status: 'ended' })
+  })
+
+  it.each([
+    ['failed', 'failed', 'refused'],
+    ['failed', 'expired', 'expired'],
+    ['canceled', 'canceled', 'cancelled'],
+    ['canceled', 'canceled_transaction', 'cancelled'],
+    ['canceled', 'expired', 'expired'],
+    ['refunded', 'refunded', 'refunded'],
+  ])('prova %s / %s encerra na primeira consulta como %s', async (status, detail, state) => {
+    const p = await connected()
+    await p.pay('pix')
+    mp.set(mp.orders.at(-1)!, status, detail)
+    await p.check()
+    expect(await p.last()).toMatchObject({ state, status: 'ended' })
+  })
+
+  it.each([
+    ['processed', 'partially_refunded', 'partially_refunded'],
+    ['charged_back', 'in_process', 'charged_back'],
+    ['charged_back', 'settled', 'charged_back'],
+  ])('%s / %s sem pagamento: incerto com marca de revisão, sem aprovar nem liberar', async (status, detail, reason) => {
+    const p = await connected()
+    await p.pay('pix')
+    mp.set(mp.orders.at(-1)!, status, detail)
+    await p.check()
+    await p.check()
+    expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'pending', review_reason: reason })
+    expect(await payments((await p.last()).id)).toBe(0)
+  })
+
+  it('Pix aguardando continua aguardando; situação desconhecida vira incerta e não mostra o mesmo Pix como pronto', async () => {
+    const p = await connected()
+    await p.pay('pix')
+    await p.check()
+    expect(await p.last()).toMatchObject({ state: 'waiting_pix', status: 'pending' })
+    mp.set(mp.orders.at(-1)!, 'created', 'created')
+    await p.check()
+    expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'pending' })
+    const before = posts()
+    expect(await p.pay('pix')).toBe('unknown')
+    expect(posts()).toBe(before)
+  })
+
+  it.each(['waiting_payment', 'waiting_transfer'])('cartão incerto volta à análise na consulta com %s', async (detail) => {
+    const p = await connected('review')
+    expect(await p.pay('card')).toBe('review')
+    const order = mp.orders.at(-1)!
+    mp.set(order, 'created', 'created')
+    await p.check()
+    const { id } = await p.last()
+    expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'pending' })
+    mp.set(order, 'action_required', detail)
+    await p.check()
+    expect(await p.last()).toMatchObject({ id, state: 'in_review', status: 'pending' })
+    expect(await payments(id)).toBe(0)
+  })
+
+  it('cartão em análise não vira aguardando Pix na consulta', async () => {
+    const p = await connected('review')
+    await p.pay('card')
+    mp.set(mp.orders.at(-1)!, 'action_required', 'waiting_payment')
+    await p.check()
+    expect(await p.last()).toMatchObject({ state: 'in_review', status: 'pending' })
+  })
+
+  it('os logs não levam token, documento, e-mail nem código Pix', () => {
+    expect(lines.length).toBeGreaterThan(0)
+    expect(lines.flat().join(' ')).not.toMatch(/APP_USR|TG-|tok_teste|12345678909|@|00020126|ilegivel|params/)
   })
 })
 

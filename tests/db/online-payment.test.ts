@@ -104,11 +104,13 @@ describe('pagamento pelo celular', () => {
     const [payment] = await root`select p.amount_cents, c.token_hash from public.payments p join public.customer_sessions c on c.id = p.payer_id where p.establishment_id = ${p.id}`
     expect(payment).toMatchObject({ amount_cents: 4001, token_hash: p.hash })
   })
-  it('falha ao gerar não deixa cobrança presa; sem conta ou com entrada ruim nada é cobrado', async () => {
+  it('Pix com erro 500 fica incerto e aceita nova tentativa; sem conta ou com entrada ruim nada é cobrado', async () => {
     const p = await place()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     mp.state.failOrders = true
-    expect(await startPix(p.hash, { parts: 1 })).toBe('failed')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
     mp.state.failOrders = false
+    log.mockRestore()
     expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
     expect(await startPix(p.hash, { parts: 4 })).toBe('invalid')
     expect(await startPix(randomUUID(), { parts: 1 })).toBe('session')
@@ -201,12 +203,15 @@ describe('pagamento pelo celular', () => {
     await p.check()
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
   })
-  it('cartão sem resposta vai uma segunda vez como o mesmo pedido e trava outra tentativa', async () => {
+  it('cartão sem resposta vai uma vez só e trava outra tentativa', async () => {
     const p = await place()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     mp.state.card = 'lost'
     const count = mp.orders.length
+    const sends = () => mp.requests.filter((r) => r.method === 'POST').length
+    const before = sends()
     expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'unknown' })
+    expect(sends()).toBe(before + 1)
     expect(mp.orders.length).toBe(count + 1)
     mp.state.card = 'paid'
     log.mockRestore()
