@@ -125,10 +125,33 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 
 - O pagamento pelo celular exige `MP_CLIENT_ID` e `MP_CLIENT_SECRET`, a conta do Mercado Pago conectada pelo dono e, na mesa, a opção "cliente paga pela própria tela" ligada. No delivery essa opção não se aplica.
 - O banco decide o valor. Se não der para cobrar exatamente o que a pessoa viu, nada é cobrado.
-- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela.
+- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, e também pelo [agendador](#agendador-da-conciliação), sem tela aberta. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela.
 - Só vira pagamento o que o Mercado Pago confirma como creditado, com a mesma referência e o mesmo valor. Se a comanda já tiver fechado, o Pix atrasado é registrado nela assim mesmo, e o recebido pode passar do total.
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
 - Recebimentos entram no caixa que estiver aberto. Sem caixa aberto, o recebimento em Comandas é aceito e fica fora de qualquer caixa; no PDV, a venda com pagamento é recusada.
+
+## Agendador da conciliação
+
+1 agendamento global, `conciliar-pagamentos`, declarado só no `vercel.json`: `GET /mercado-pago/conciliar` a cada 15 min ([Vercel Schedules](https://vercel.com/docs/schedules)). Criar estabelecimento não cria agendamento.
+
+- A rota aceita `GET` e `POST` com `Authorization: Bearer <CRON_SECRET>`. Sem o segredo certo, ou sem `CRON_SECRET` definida, responde 401 antes de tocar no banco. A resposta só leva 3 contagens: `checked`, `changed` e `failed`.
+- 1 execução por vez, com trava que vence em 2 min. O mesmo `ce-id` não roda 2 vezes. Cada execução separa até 100 cobranças, em levas de 10 e em rodízio entre os estabelecimentos, e para de separar aos 30 s; o resto fica para a próxima.
+- Cada execução fica registrada em `private.reconcile_runs`: início, fim, resultado, contagens, o que sobrou e a frequência. O agendador só concilia pagamentos: confirmação automática e limpeza de dados pessoais continuam dependendo de tela aberta.
+
+Limites da estratégia inicial, que serve só para desenvolvimento e avaliação:
+
+- Vercel Schedules está em beta. No Hobby, o intervalo mínimo é de 15 min, com variação de até 15 min: o intervalo real pode chegar perto de 30 min.
+- O Hobby dá 5.000 execuções por período para a equipe inteira, somando outros projetos e execuções manuais. `*/15` usa até 2.976 em 31 dias; um segundo agendamento igual passaria do limite, e a Vercel pula execuções.
+- Erro ou timeout não é repetido, e os logs de execução duram 1 hora. A próxima execução retoma o que ficou.
+- O Neon Free dá 100 CU-horas por projeto por mês e suspende o banco após 5 min ocioso. Pela conta aproximada, a cada 15 min só o agendador usaria cerca de 60 CU-horas; a cada 5 min, cerca de 180, acima da cota.
+
+**Publicar.** Defina `CRON_SECRET` (16 caracteres ou mais, `openssl rand -base64 32`) nas variáveis de produção da Vercel **antes** do merge: o merge já ativa o agendamento. Some os outros projetos da equipe no limite de 5.000. Depois do deploy, confira que existe 1 agendamento (`vercel schedules list`) e que a primeira execução terminou (`vercel schedules executions list conciliar-pagamentos`).
+
+**Desligar, sem deploy:** `vercel schedules disable conciliar-pagamentos`. O estado continua nos deploys seguintes; `vercel schedules enable` religa. As telas e o "conciliar agora" não dependem dele.
+
+**Voltar o app:** o rollback restaura os agendamentos do deploy anterior e apaga o que ele não declara. Confira a lista depois. A migração fica: o app anterior não usa as tabelas novas.
+
+**Evoluir:** a rota é a mesma em qualquer agendador. No Vercel Pro, basta mudar o `schedule` no `vercel.json` (o teste `tests/unit/schedule.test.ts` guarda os limites do plano e muda junto). Para usar outro (GitHub Actions, Upstash QStash, gatilhos do Neon), aponte-o para a rota com o segredo, informe o intervalo dele em `RECONCILE_EVERY_MINUTES` e desligue o da Vercel. A recomendação para a operação comercial é Vercel Pro e Neon pago, com 5 min.
 
 ## Delivery
 
@@ -164,7 +187,7 @@ O código se comporta assim hoje:
 - **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
 - **Cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
 - **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
-- **Sem tela aberta, nada anda:** confirmação automática, conciliação e limpeza de dados pessoais dependem de alguém consultando.
+- **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
 - Sem sinal, só o cardápio da mesa já aberto antes reabre. Enviar pedido e usar as telas da equipe exige internet.
 - Quem fotografa o QR pode pedir de longe até o QR ser trocado; o limite é de 5 pedidos em 5 minutos por sessão e 10 por mesa.
@@ -178,6 +201,6 @@ Nada desta lista existe no código:
 1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
 2. Receber webhook do Mercado Pago e refletir devoluções.
 3. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
-4. Agendar confirmação automática, conciliação e limpeza, sem depender de tela aberta.
+4. Agendar confirmação automática e limpeza, sem depender de tela aberta.
 5. Criar a redefinição de senha do dono.
 6. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.

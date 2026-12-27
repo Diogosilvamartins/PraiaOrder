@@ -119,9 +119,9 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 
 ### Modelo assíncrono
 
-- Não existe fila, broker, worker, cron nem webhook de pagamento.
+- Não existe fila, broker, worker nem webhook de pagamento. O único agendamento é o da conciliação (Vercel Schedules, `vercel.json`).
 - Trabalho de fundo roda no `after()` do Next, depois da resposta, ou quando uma tela consulta.
-- Sem tela consultando, confirmação automática, conciliação e limpeza de dados pessoais não avançam.
+- Sem tela consultando, confirmação automática e limpeza de dados pessoais não avançam; a conciliação avança pelo agendador.
 
 ### Macro flow: novidades da equipe
 
@@ -140,6 +140,25 @@ tela da equipe --3s--> GET /e/<id>/novidades
   reconcile() -> notify()     purgeOldPersonalData()
   (Mercado Pago) (Web Push)   (no máximo 1 vez por dia)
 ```
+
+### Macro flow: conciliação agendada
+
+```
+agendador --*/15--> GET|POST /mercado-pago/conciliar   público no middleware
+                      | Bearer CRON_SECRET, tempo constante, antes do banco (401)
+                      v
+             runSchedule(ce-id, frequência)   src/features/online-payment/schedule.ts
+              |- private.begin_run    trava de 120 s; nulo se ocupada ou `ce-id` repetido
+              |- private.claim_batch  levas de 10, até 100 cobranças ou 30 s; rodízio por estabelecimento
+              |    '- reconcileScheduled() -> Mercado Pago, com a chave de cada estabelecimento
+              '- private.end_run      contagens, o que sobrou e solta a trava
+                      |
+                      v
+             200 {checked, changed, failed} -> after(): notify() da equipe de quem mudou
+```
+
+- A trava e o registro ficam em `private.reconcile_lock` e `private.reconcile_runs`.
+- A frequência vem do `vercel.json`, ou de `RECONCILE_EVERY_MINUTES`; só é registrada. O intervalo por cobrança é do banco.
 
 ### Macro flow: pagamento online
 

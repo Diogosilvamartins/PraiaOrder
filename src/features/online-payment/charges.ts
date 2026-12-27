@@ -7,7 +7,7 @@ import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEn
 import type { ChargeKind, ChargeState } from './order-state'
 
 /** Quem pediu a consulta, como fica no histórico. */
-type Asked = 'screen' | 'on_demand'
+type Asked = 'screen' | 'on_demand' | 'scheduler'
 
 const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
 /** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
@@ -158,15 +158,25 @@ async function consult(open: Unresolved[], origin: Asked): Promise<number> {
   return failed.reduce((sum, n) => sum + n, 0)
 }
 
+const stateOf = async (id: string) => {
+  const [row] = await getDb().execute(sql`select private.charge_state(${id}) as r`)
+  return row.r as string | null
+}
+
+/** Cobranças que o agendador separou, com o estado de antes da consulta. Diz quantas mudaram e de quem. */
+export async function reconcileScheduled(claimed: (Unresolved & { state: string })[]) {
+  const failed = await consult(claimed, 'scheduler')
+  const now = await Promise.all(claimed.map((c) => stateOf(c.id)))
+  const changed = claimed.filter((c, i) => now[i] !== c.state)
+  return { failed, changed: changed.length, establishments: changed.map((c) => c.establishment_id) }
+}
+
 export type Consulted = { checked: number; resolved: number; failed: number }
 
 /** "Conciliar agora": as cobranças que `claim_now` separou depois de conferir o papel. */
 export async function reconcileNow(claimed: Unresolved[]): Promise<Consulted> {
   if (!onlineEnabled() || claimed.length === 0) return { checked: 0, resolved: 0, failed: 0 }
-  const states = () => Promise.all(claimed.map(async (c) => {
-    const [row] = await getDb().execute(sql`select private.charge_state(${c.id}) as r`)
-    return row.r as string | null
-  }))
+  const states = () => Promise.all(claimed.map((c) => stateOf(c.id)))
   const before = await states()
   const failed = await consult(claimed, 'on_demand')
   const open: (string | null)[] = ['creating', 'waiting_pix', 'in_review', 'uncertain']

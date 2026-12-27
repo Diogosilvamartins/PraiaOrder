@@ -27,6 +27,16 @@ describe('parseEnv', () => {
     expect(parseEnv(ok).MP_API_URL).toBe('https://api.mercadopago.com')
     expect(() => parseEnv({ ...ok, MP_API_URL: 'https://api.mercadopago.com.example.com' })).toThrow(/MP_API_URL/)
   })
+  it('o segredo do agendador é opcional e, se definido, tem 16 caracteres ou mais', () => {
+    expect(parseEnv(ok).CRON_SECRET).toBeUndefined()
+    expect(parseEnv({ ...ok, CRON_SECRET: 'a'.repeat(16) }).CRON_SECRET).toBe('a'.repeat(16))
+    expect(() => parseEnv({ ...ok, CRON_SECRET: 'a'.repeat(15) })).toThrow(/CRON_SECRET/)
+  })
+  it('a frequência de outro agendador é opcional, em minutos inteiros', () => {
+    expect(parseEnv(ok).RECONCILE_EVERY_MINUTES).toBeUndefined()
+    expect(parseEnv({ ...ok, RECONCILE_EVERY_MINUTES: '5' }).RECONCILE_EVERY_MINUTES).toBe(5)
+    for (const bad of ['0', '1.5', 'cinco']) expect(() => parseEnv({ ...ok, RECONCILE_EVERY_MINUTES: bad })).toThrow(/RECONCILE_EVERY_MINUTES/)
+  })
   it('aceita a configuração completa', () => {
     expect(() => parseEnv(ok)).not.toThrow()
   })
