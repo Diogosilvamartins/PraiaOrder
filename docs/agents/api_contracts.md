@@ -29,7 +29,7 @@ Autenticação: cookie de sessão do Better Auth, conferido por `sessionUser()`.
 | --- | --- | --- | --- |
 | POST | `/acao` | ação por `kind` | `{result}` |
 | POST | `/pdv/acao` | caixa ou venda por `kind` | venda: `{number, cents, closed}` ou `{error}`; outros: `{result}` |
-| POST | `/pagamentos/acao` | `{kind: reconcile, id?}` ou `{kind: cancel-pix, id, reason}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad` |
+| POST | `/pagamentos/acao` | `{kind: reconcile, id?}`, `{kind: cancel-pix, id, reason}` ou `{kind: resolve, id, decision: charged\|not_charged, reason, evidence, seen}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad`; `resolve`: `ok\|stale\|forbidden\|bad\|in_review` |
 | GET | `/novidades` | nenhum | `{rev, alerts[]}` |
 | GET | `/avisos` | nenhum | `{key}` (chave pública VAPID) |
 | POST | `/avisos` | `{endpoint, keys: {p256dh, auth}}` | `{result: ok\|bad\|forbidden}` |

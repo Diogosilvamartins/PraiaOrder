@@ -425,7 +425,7 @@ describe('D7a: desconectar com cobrança incerta vencida', () => {
     expect(charge.status).toBe('creating')
     expect(charge.expires_at.getTime()).toBeLessThan(Date.now())
   })
-  it.fails('D7a [converte na Fase 8]: a desconexão é recusada', () => {
+  it('D7a: a desconexão é recusada', () => {
     expect(removed).toBe('pix_open')
   })
 })
@@ -441,7 +441,7 @@ describe('D7b: conectar outra conta com cobrança em aberto', () => {
   it('D7b, cenário: há um Pix em aberto na conta atual', () => {
     expect(charge).toMatchObject({ status: 'pending', amount_cents: 4001 })
   })
-  it.fails('D7b [converte na Fase 8]: a outra conta é recusada', () => {
+  it('D7b: a outra conta é recusada', () => {
     expect(saved).toBe('pix_open')
   })
 })

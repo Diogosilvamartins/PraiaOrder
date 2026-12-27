@@ -187,11 +187,13 @@ describe('encerrar', () => {
     expect(await p.status(id)).toBe('ended')
   })
 
-  it('a conta não sai com Pix em aberto; a troca de conta é aceita', async () => {
+  // Única mudança de resposta prevista (RNF-03, CT-06): outra conta agora recebe `pix_open` (RF-22).
+  it('a conta não sai com Pix em aberto; só a mesma conta reconecta', async () => {
     const p = await connected()
     const id = (await startCharge(p.hash)).id!
     expect(await removeAccount(p.owner, p.id)).toBe('pix_open')
-    expect(await saveAccount(p.owner, p.id, 'outra-conta')).toBe('ok')
+    expect(await saveAccount(p.owner, p.id, 'outra-conta')).toBe('pix_open')
+    expect(await saveAccount(p.owner, p.id)).toBe('ok')
     await chargeEnded(id)
     expect(await removeAccount(p.owner, p.id)).toBe('ok')
   })

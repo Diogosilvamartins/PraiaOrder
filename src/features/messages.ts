@@ -2,7 +2,7 @@ export const MESSAGES: Record<string, string> = {
   ok: 'Salvo.',
   mp_ok: 'Mercado Pago conectado. Os clientes já podem pagar com Pix ou cartão pelo celular.',
   mp_failed: 'Não foi possível conectar ao Mercado Pago. Tente de novo.',
-  pix_open: 'Há um pagamento em andamento. Tente de novo em 30 minutos.',
+  pix_open: 'Há um pagamento online sem resultado final ou em acompanhamento. Enquanto isso, a conta do Mercado Pago não pode ser desconectada nem trocada.',
   duplicate: 'Já existe um cadastro com esse nome ou número.',
   in_use: 'Este insumo está em um prato. Tire do prato antes de excluir.',
   bad: 'Confira os campos. Preço como 12,50.',

@@ -12,7 +12,7 @@ export async function saveAccount(userId: string, establishmentId: string, t: To
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select public.save_payment_account(${establishmentId}, ${t.user_id}, ${seal(t.access_token, establishmentId)},
       ${seal(t.refresh_token, establishmentId)}, ${expiry(t)}::timestamptz, ${t.public_key ?? null}) as r`))
-  return row.r as 'ok' | 'forbidden'
+  return row.r as 'ok' | 'forbidden' | 'pix_open'
 }
 
 export async function removeAccount(userId: string, establishmentId: string) {

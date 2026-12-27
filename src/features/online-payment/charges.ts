@@ -163,13 +163,16 @@ export type Consulted = { checked: number; resolved: number; failed: number }
 /** "Conciliar agora": as cobranças que `claim_now` separou depois de conferir o papel. */
 export async function reconcileNow(claimed: Unresolved[]): Promise<Consulted> {
   if (!onlineEnabled() || claimed.length === 0) return { checked: 0, resolved: 0, failed: 0 }
-  const failed = await consult(claimed, 'on_demand')
-  const states = await Promise.all(claimed.map(async (c) => {
+  const states = () => Promise.all(claimed.map(async (c) => {
     const [row] = await getDb().execute(sql`select private.charge_state(${c.id}) as r`)
     return row.r as string | null
   }))
+  const before = await states()
+  const failed = await consult(claimed, 'on_demand')
   const open: (string | null)[] = ['creating', 'waiting_pix', 'in_review', 'uncertain']
-  return { checked: claimed.length, resolved: states.filter((state) => !open.includes(state)).length, failed }
+  // Resolvida é a que mudou para um resultado: o "não cobrado" em acompanhamento que continua igual não conta.
+  const resolved = (await states()).filter((state, i) => state !== before[i] && !open.includes(state)).length
+  return { checked: claimed.length, resolved, failed }
 }
 
 /**

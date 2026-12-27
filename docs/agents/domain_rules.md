@@ -139,6 +139,16 @@ Em `db/migrations/20261227000005_pix_cancel.sql`; vale em todos os níveis de pr
 - O app não cancela Pix por decurso de tempo.
 - O cancelamento de Pix em aberto pela API não é citado de forma expressa na documentação do Mercado Pago: validar no ambiente de teste antes de publicar (passo P3 do PLAN).
 
+#### Decidir cobrança sem prova
+
+Em `db/migrations/20261227000006_charge_resolution.sql`; só dono ou gerente, pela ação `resolve` (ainda sem tela).
+
+- Exige a marca de resolução manual, o estado que a pessoa viu, justificativa e referência da evidência (`private.safe_text`).
+- Antes de gravar, o app consulta o Mercado Pago; prova nova vale e a decisão responde `stale`. Falha na consulta não impede a decisão.
+- "Não cobrado" é recusado (`in_review`) se a última situação confirmada for em análise. Em Pix aberto, o app tenta antes cancelar a ordem, e o banco exige a tentativa com resultado gravado.
+- "Cobrado" registra 1 pagamento ligado à cobrança. "Não cobrado" libera o valor, e a cobrança segue consultada por 30 dias: crédito achado é registrado. Nenhuma das duas reabre comanda.
+- Cada decisão vai para `money_actions`, que não se altera nem se apaga, com os valores da comanda antes e depois.
+
 #### Acessos fora do app
 
 O app não emite estorno. Estorno voluntário é feito no painel do Mercado Pago, que não aplica estes limites. Antes de operar, o dono deve revisar quem entra na conta e tirar o acesso de quem não pode estornar; se o painel não permitir os mesmos limites, só o dono estorna. Estorno ou contestação já confirmados continuam conciliáveis e não dependem de aprovação.
@@ -173,7 +183,7 @@ Condições para cobrar:
 - Pix pendente de mesmo valor devolve o mesmo QR; cartão pendente de mesmo valor devolve `review`.
 - Pix recusado ou com erro antes de aparecer encerra a cobrança (`refused` ou `failed`).
 - Envio único: sem resposta, Pix ou cartão fica incerto (`unknown`) e vai para a conciliação. Não há reenvio.
-- A conta não pode ser desconectada enquanto houver cobrança aberta no prazo (`pix_open`, `public.remove_payment_account`).
+- A conta não pode ser desconectada nem trocada por outra enquanto houver cobrança não resolvida, mesmo vencida, ou "não cobrado" há até 30 dias (`pix_open`, `public.remove_payment_account` e `public.save_payment_account`). Reconectar a mesma conta é aceito.
 
 ### Conciliação
 
