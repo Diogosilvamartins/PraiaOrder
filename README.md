@@ -218,9 +218,9 @@ As migrações ficam: nenhum dado é apagado.
 
 **Ligar, só por responsável autorizado:** publicar o app com a migração aplicada, definir `MP_WEBHOOK_SECRET` em produção com a assinatura secreta do painel e cadastrar no painel da aplicação a URL `<APP_URL>/mercado-pago/avisos`, com o tópico de ordens (`order`).
 
-**Desligar:** remover a URL no painel do Mercado Pago, ou voltar o app. O agendador continua, o nível de proteção não precisa descer e a migração fica. Estorno de cobrança aprovada volta a não ser detectado.
+**Desligar:** remover a URL no painel do Mercado Pago, ou voltar o app. O agendador continua, o nível de proteção não precisa descer e a migração fica. Sem webhook, apenas a versão com a conferência complementar pode detectar estornos de pagamentos aprovados automaticamente.
 
-**Se NC-08 não se confirmar:** não cadastrar a URL (ou removê-la). A conciliação periódica passa a ser o mecanismo principal, estorno e contestação de cobrança aprovada continuam sem detecção, a integração não é declarada pronta para produção e a decisão volta ao desenvolvedor.
+**Se NC-08 não se confirmar:** não cadastrar a URL (ou removê-la). A conciliação periódica passa a ser o mecanismo principal, a cobertura de estornos e contestações fica limitada, a integração não é declarada pronta para produção e a decisão volta ao desenvolvedor.
 
 ## Portão de produção
 
@@ -259,6 +259,8 @@ Operação comercial fora dos planos gratuitos, com a Vercel Pro (o Hobby é só
 
 - A rota aceita `GET` e `POST` com `Authorization: Bearer <CRON_SECRET>`. Sem o segredo certo, ou sem `CRON_SECRET` definida, responde 401 antes de tocar no banco. A resposta só leva 3 contagens: `checked`, `changed` e `failed`.
 - 1 execução por vez, com trava que vence em 2 min. O mesmo `ce-id` não roda 2 vezes. Cada execução separa até 100 cobranças, em levas de 10 e em rodízio entre os estabelecimentos, e para de separar aos 30 s; o resto fica para a próxima.
+- Aplicar a migração `20261228000001_paid_recheck.sql` antes de atualizar o agendador. Se a seleção principal vier vazia e ainda houver tempo e vagas, uma última leva consulta até 10 cobranças pagas pela ordem mais antiga de conferência (ou mudança de estado, se nunca conferida). A seleção exige conta de origem conectada, ID da ordem, ausência de aviso pendente e respeito ao Retry-After. São elegíveis os estados aprovado, parcialmente devolvido e em contestação, de 30 minutos até 90 dias após a entrada no estado atual. A última consulta deve ter ocorrido há pelo menos 24 horas ou nunca ter ocorrido. A janela de 90 dias é uma escolha operacional do app.
+- A conferência complementar entra nas contagens da execução. `remaining` mede só a fila principal. A cada 15 minutos são no máximo 960 conferências extras por dia na plataforma inteira. Com fila contínua pode não sobrar capacidade. Não há garantia de detecção em 24 horas.
 - Cada execução fica registrada em `private.reconcile_runs`: início, fim, resultado, contagens, o que sobrou e a frequência. O agendador só concilia pagamentos: confirmação automática e limpeza de dados pessoais continuam dependendo de tela aberta.
 
 Limites da estratégia inicial, que serve só para desenvolvimento e avaliação:
@@ -310,7 +312,7 @@ O código se comporta assim hoje:
 - **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
 - **Mesmo no nível `online`, a equipe ainda pode receber valor reservado (D2).** Ver [Proteção contra cobrança duplicada](#proteção-contra-cobrança-duplicada).
 - **Com a proteção `desligada`, cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
-- **Devolução feita no Mercado Pago só volta para o app pelo aviso:** cobrança paga só é consultada de novo quando chega um [aviso](#avisos-do-mercado-pago-webhook), e a entrega dele não está confirmada. Sem dados válidos de devolução, o valor parcial requer conferência (NC-12).
+- **Devolução feita no Mercado Pago:** o [aviso](#avisos-do-mercado-pago-webhook) dispara a consulta. Sem ele há uma conferência complementar limitada pelo agendador. A entrega por OAuth continua pendente de validação (NC-08). Sem dados válidos de devolução, o valor parcial requer conferência (NC-12).
 - **O aviso consulta a ordem já ligada à cobrança,** mesmo que ele cite outra ordem da mesma referência.
 - **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.

@@ -356,7 +356,7 @@ Comportamento do código atual:
 | Cartão `unknown` só é conciliado quando a busca pela referência acha o pedido | Até lá o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão após 10 min, e pagar 2 vezes | `src/features/online-payment/charges.ts`, `private.claim_unresolved`, `private.start_charge` |
 | Com a proteção `desligada`, cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
 | No nível `online`, a equipe ainda pode receber valor reservado (D2) | O cliente pode pagar 2 vezes; há só o aviso. O nível `completa` impede | `public.add_payment`, `src/app/e/[establishmentId]/comandas/pay.tsx` |
-| Cobrança paga só é consultada de novo por aviso do webhook, cuja entrega não está confirmada (NC-08) | Sem o aviso, devolução feita no Mercado Pago não aparece no app | `private.claim_unresolved`, `private.save_notice` |
+| Entrega do webhook OAuth ainda sem confirmação (NC-08) | Sem aviso, o agendador consulta até 10 pagas quando sobrar capacidade, de 30 min a 90 dias no estado atual e com intervalo mínimo de 24 h desde a última consulta. Não garante detectar todos os estornos | `private.claim_paid_recheck`, `private.save_notice` |
 | Confirmação automática e limpeza dependem de tela consultando | Sem consulta, as duas param; a conciliação segue pelo agendador | `src/app/e/[establishmentId]/novidades/route.ts` |
 | Sem redefinição da senha do dono | Dono que esquece a senha não a recupera pelo app | `private.manages` |
 

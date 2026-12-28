@@ -96,7 +96,7 @@ const runRow = async (run: number) => (await root`select * from private.reconcil
 /** O agendador é global: o que outros testes deixaram no banco local sai do caminho, e a trava começa solta. */
 beforeEach(async () => {
   await root`update public.online_charges set checked_at = now() + interval '100 years'
-    where status in ('creating', 'pending') or state = 'not_charged' or (status = 'ended' and state is null)`
+    where status in ('creating', 'pending', 'paid') or state = 'not_charged' or (status = 'ended' and state is null)`
   await root`update private.reconcile_lock set expires_at = '-infinity'`
   next.later.length = next.notified.length = 0
 })
@@ -240,6 +240,7 @@ describe('acesso às funções do agendador', () => {
     for (const query of [
       sql`select private.begin_run(null, 15, 120)`,
       sql`select * from private.claim_batch(1, 10)`,
+      sql`select * from private.claim_paid_recheck(1, 10)`,
       sql`select private.end_run(1, true, 0, 0, 0)`,
       sql`select private.batch_due(null::public.online_charges)`,
     ]) expect(await errorCode(asUser(owner, query))).toBe('42501')
@@ -282,6 +283,54 @@ describe('rota do agendador', () => {
     return { id: row.id as string, tab: row.tab_id as string, order: fake.orders.find((o) => o.id === row.mp_order_id)! }
   }
   const status = async (id: string) => (await root`select status from public.online_charges where id = ${id}`)[0].status
+
+  async function approved() {
+    const p = await place()
+    const paid = await pix(p)
+    fake.pay(paid.order)
+    await getDb().execute(sql`select private.move_charge(${paid.id}, 'approved', 'screen')`)
+    await age(paid.id, 60)
+    return { ...paid, p }
+  }
+
+  it('sem aviso, encontra a devolução pelo id e não duplica o estorno', async () => {
+    const paid = await approved()
+    fake.refund(paid.order)
+    expect(await counts()).toMatchObject({ checked: 1, changed: 1, failed: 0 })
+    expect(await counts()).toEqual(zero)
+    const rows = await root`select cents from public.payment_returns where charge_id = ${paid.id}`
+    expect(rows.map((r) => r.cents)).toEqual([4000])
+  })
+
+  it('prioriza a pendência e só repete a consulta complementar depois de 24 horas', async () => {
+    const paid = await approved()
+    const pending = await pix(await place())
+    fake.pay(pending.order)
+    const runOne = () => runSchedule(null, 15, { charges: 1, chunk: 1, ms: 30000 })
+    expect(await runOne()).toMatchObject({ checked: 1, changed: 1 })
+    expect(await status(pending.id)).toBe('paid')
+    expect(await runOne()).toMatchObject({ checked: 1, changed: 0 })
+    expect(await counts()).toEqual(zero)
+    await age(paid.id, 1500)
+    await checkedAgo(paid.id, 1441)
+    expect(await counts()).toMatchObject({ checked: 1, failed: 0 })
+  })
+
+  it('respeita prazo inicial, janela, Retry-After, conta de origem e trava da execução', async () => {
+    const paid = await approved()
+    await age(paid.id, 10)
+    expect(await counts()).toEqual(zero)
+    await age(paid.id, 91 * 1440)
+    expect(await counts()).toEqual(zero)
+    await age(paid.id, 60)
+    await root`update public.online_charges set retry_at = now() + interval '1 hour' where id = ${paid.id}`
+    expect(await counts()).toEqual(zero)
+    await root`update public.online_charges set retry_at = null where id = ${paid.id}`
+    expect(Array.from(await getDb().execute(sql`select * from private.claim_paid_recheck(-1, 10)`))).toEqual([])
+    await root`update public.payment_accounts set mp_user_id = 'outra' where establishment_id = ${paid.p.id}`
+    expect(await counts()).toEqual(zero)
+    expect(fake.requests).toHaveLength(0)
+  })
 
   it.each([
     ['sem o cabeçalho', {}],

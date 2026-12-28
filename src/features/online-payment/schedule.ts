@@ -69,14 +69,20 @@ export async function runSchedule(externalId: string | null, everyMinutes: numbe
     await adoptLegacy()
     const started = Date.now()
     while (onlineEnabled() && total.checked < limits.charges && Date.now() - started < limits.ms) {
-      const claimed = Array.from(await db.execute(sql`
-        select * from private.claim_batch(${run}::bigint, ${Math.min(limits.chunk, limits.charges - total.checked)}::integer)`))
+      const size = Math.min(limits.chunk, limits.charges - total.checked)
+      let claimed = Array.from(await db.execute(sql`select * from private.claim_batch(${run}::bigint, ${size}::integer)`))
+      // Uma única leva complementar, sem disputar vagas com pendências ou avisos.
+      const extra = claimed.length === 0
+      if (extra && Date.now() - started < limits.ms) {
+        claimed = Array.from(await db.execute(sql`select * from private.claim_paid_recheck(${run}::bigint, ${size}::integer)`))
+      }
       if (claimed.length === 0) break
       total.checked += claimed.length
       const done = await reconcileScheduled(claimed as unknown as Parameters<typeof reconcileScheduled>[0])
       total.changed += done.changed
       total.failed += done.failed
       for (const id of done.establishments) places.add(id)
+      if (extra) break
     }
   } catch (error) {
     // Se nem isto gravar, a trava vence sozinha.
