@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { buildCsp } from './security-headers'
 
 // O cliente não tem conta: o QR, a mesa, a fila e o delivery têm a própria sessão, conferida no banco.
-const isPublic = (path: string) => path === '/entrar' || path === '/privacidade' || path === '/sw.js' || path === '/offline.html' || path === '/offline.js' || path === '/manifest.webmanifest' || path.startsWith('/icons/') || path === '/mesa' || path === '/mesa/pedido' || path === '/mesa/estado' || path === '/mesa/garcom' || path === '/mesa/conta' || path === '/mesa/cliente' || path === '/mesa/pagar' || path === '/mesa/cancelar' || path === '/mesa/sair' || path.startsWith('/q/')
+const isPublic = (path: string) => path === '/entrar' || path === '/privacidade' || path === '/sw.js' || path === '/offline.html' || path === '/offline.js' || path === '/manifest.webmanifest' || path.startsWith('/icons/') || path === '/mesa' || path === '/mesa/pedido' || path === '/mesa/estado' || path === '/mesa/garcom' || path === '/mesa/conta' || path === '/mesa/cliente' || path === '/mesa/pagar' || path === '/mesa/pagar/vinculo' || path === '/mesa/cancelar' || path === '/mesa/sair' || path.startsWith('/q/')
   // O agendador não tem cookie: a rota confere o segredo dele antes de qualquer outra coisa.
   || path === '/mercado-pago/conciliar'
   || path.startsWith('/espera/') || path.startsWith('/delivery/') || path.startsWith('/loja/') || path.startsWith('/imagem/')

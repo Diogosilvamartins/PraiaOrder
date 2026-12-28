@@ -6,6 +6,7 @@ import { Button, Notice } from '@/components/ui'
 import type { CustomerTab, PaymentView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { CardForm, type TypedCard } from './card-form'
+import { EnterCode } from './link-device'
 
 const ERRORS: Record<string, string> = {
   invalid: 'Recarregue a página e tente de novo.',
@@ -36,7 +37,7 @@ export function BackArrow({ onClick }: { onClick: () => void }) {
  * Quanto pagar e como: Pix por QR Code ou copia e cola, cartão digitado aqui mesmo e, na mesa, maquininha e dinheiro.
  * A confirmação chega sozinha pela consulta periódica da página.
  */
-export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
+export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
   due: number
   /** Com a proteção ligada, o que já está em confirmação limita o que se paga. */ payment: PaymentView
   /** A parte desta pessoa, quando há mais gente na conta. */ mine?: number
@@ -47,6 +48,7 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
   onCash?: (cents: number) => void
   url?: string
   /** Na mesa dá para pagar qualquer parte e dividir com outras pessoas. */ split?: boolean
+  /** Na mesa, quem começou o pagamento em outro aparelho continua neste com um código. */ linkable?: boolean
   /** Com quem falar quando não dá certo. */ help?: string
   /** Quem pode cancelar um Pix. */ manager?: string
 }) {
@@ -82,6 +84,8 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
   const divide = (n: number) => { setPeople(n); pick(Math.ceil(limit / n)) }
   const part = Math.min(mine, limit)
   const place = split ? 'nesta mesa' : 'neste pedido'
+  /** A saída para quem está com o próprio pagamento em confirmação em outro aparelho (UI-07). */
+  const elsewhere = linkable ? `use o código de vínculo daquele aparelho ou ${help}` : help
 
   const start = async (body: { kind: 'pix' } | ({ kind: 'card' } & TypedCard)) => {
     setSending(true)
@@ -201,12 +205,18 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
     )
   }
   if (limit === 0 && otherPayment) {
-    return <Notice message={`Há um pagamento em confirmação ${place}, e não sobra valor para pagar agora. Se for seu, não pague de novo. Para conferir, ${help}.`} />
+    return (
+      <div className="space-y-3">
+        <Notice message={`Há um pagamento em confirmação ${place}, e não sobra valor para pagar agora. Se for seu, não pague de novo. Para conferir, ${elsewhere}.`} />
+        {linkable && <EnterCode />}
+      </div>
+    )
   }
   return (
     <div className="space-y-3">
       {ended && !error && <Notice message={ENDED[ended.state]} />}
-      {otherPayment && <Notice message={`Há outro pagamento em confirmação ${place}. É seu, feito em outro celular ou navegador? Então não pague de novo: ${help}.`} />}
+      {otherPayment && <Notice message={`Há outro pagamento em confirmação ${place}. É seu, feito em outro celular ou navegador? Então não pague de novo: ${elsewhere}.`} />}
+      {otherPayment && linkable && <EnterCode />}
       {split ? (
         <>
           <label className="block space-y-1">

@@ -183,3 +183,68 @@ test('com a proteção desligada, voltar do Pix reabre as formas de pagar e o cl
     expect(mp.requests.filter((r) => r.url.endsWith('/cancel'))).toEqual([])
   })
 })
+
+test('segundo aparelho vincula pelo código, vê só a parcela e não cobra de novo', async ({ browser }) => {
+  await withFake(async (mp) => {
+    const { customer, first } = await setup(browser)
+    await bill(first).getByLabel('Valor a pagar').fill('2000')
+    await bill(first).getByRole('button', { name: 'Pix', exact: true }).click()
+    await expect(bill(first).getByAltText('QR Code do Pix')).toBeVisible()
+    await bill(first).getByRole('button', { name: 'Continuar em outro aparelho' }).click()
+    const shown = bill(first).getByTestId('link-code')
+    await expect(shown).toBeVisible()
+    await expect(bill(first)).toContainText(/Vale até \d\d:\d\d, para um só aparelho/)
+    const old = (await shown.textContent())!
+    await expect(bill(first)).toContainText('Gerar outro faz este deixar de valer.')
+    await bill(first).getByRole('button', { name: 'Gerar outro código' }).click()
+    await expect(shown).not.toHaveText(old)
+    const code = (await shown.textContent())!
+
+    const second = await customer()
+    const addresses: string[] = []
+    second.on('request', (request) => addresses.push(request.url()))
+    await customerTab(second, 'Conta')
+    await expect(bill(second).getByText('Há outro pagamento em confirmação nesta mesa.', { exact: false })).toContainText('código de vínculo')
+    await bill(second).getByRole('button', { name: 'Tenho o código do outro aparelho' }).click()
+    const field = bill(second).getByLabel('Código do outro aparelho')
+    await field.fill(old)
+    await bill(second).getByRole('button', { name: 'Ligar este aparelho' }).click()
+    await expect(bill(second).getByText('Código não aceito.', { exact: false })).toBeVisible()
+    await field.fill(code.toLowerCase())
+    await bill(second).getByRole('button', { name: 'Ligar este aparelho' }).click()
+
+    // O mesmo Pix, sem outra forma de pagar e sem o que não é da parcela.
+    await expect(bill(second).getByAltText('QR Code do Pix')).toBeVisible()
+    await expect(bill(second).getByText('Pix de R$ 20,00')).toBeVisible()
+    await noOnline(second)
+    await expect(bill(second).getByRole('button', { name: /Continuar em outro aparelho|Gerar outro código|Cancelar/ })).toHaveCount(0)
+    const again = await second.request.post('/mesa/pagar', { data: { kind: 'card', cents: 2000, token: 'tok_teste_123', method: 'master', type: 'credit_card' }, headers: { Origin: 'http://localhost:3000' } })
+    expect(await again.json()).toEqual({ result: 'waiting' })
+    expect(mp.orders).toHaveLength(1)
+    await expect(bill(first).getByText('Outro aparelho foi ligado a este pagamento.')).toBeVisible({ timeout: 40_000 })
+    await expect(shown).toHaveCount(0)
+
+    const plain = code.replaceAll('-', '')
+    expect(addresses.filter((url) => url.toUpperCase().includes(plain.slice(8)) || url.toUpperCase().includes(code.slice(10)))).toEqual([])
+  })
+})
+
+test('quem gerou o código é avisado dos erros e do limite do pagamento', async ({ browser }) => {
+  await withFake(async (mp) => {
+    const { place, first } = await setup(browser)
+    mp.state.card = 'review'
+    await payByCard(first)
+    await bill(first).getByRole('button', { name: 'Continuar em outro aparelho' }).click()
+    await expect(bill(first).getByTestId('link-code')).toBeVisible()
+
+    await root`update private.intent_codes set errors = 5, invalidated_at = now() where establishment_id = ${place.id}`
+    await expect(bill(first).getByText('O código foi cancelado depois de 5 tentativas erradas.', { exact: false })).toBeVisible({ timeout: 40_000 })
+    await expect(bill(first).getByTestId('link-code')).toHaveCount(0)
+
+    await root`insert into private.intent_code_tries (session_id, intent_id)
+      select i.session_id, i.id from public.payment_intents i cross join generate_series(1, 15) where i.establishment_id = ${place.id}`
+    await bill(first).getByRole('button', { name: 'Gerar outro código' }).click()
+    await expect(bill(first).getByText('Muitas tentativas erradas neste pagamento.', { exact: false })).toBeVisible()
+    await expect(bill(first).getByTestId('link-code')).toHaveCount(0)
+  })
+})

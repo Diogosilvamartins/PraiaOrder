@@ -5,6 +5,7 @@ import { Button, Notice } from '@/components/ui'
 import type { CustomerTab } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { billsFor } from '@/features/pdv/math'
+import { EnterCode, LinkDevice } from './link-device'
 import { BackArrow, Pay } from './pay'
 
 /** A conta do local, somando os pedidos de todos que estão nele. Com mais gente, a parte desta pessoa vem primeiro. */
@@ -63,6 +64,7 @@ export function Bill({ tab }: { tab: CustomerTab }) {
       </dl>
       {/* Desligado o pagamento pelo celular, o que já foi enviado continua à vista. */}
       {!tab.selfPay && tab.attempt && <Pay due={due} payment={tab} charge={tab.charge} pix={false} publicKey={null} />}
+      {!tab.selfPay && !tab.attempt && tab.otherPayment && <EnterCode />}
       {!tab.selfPay ? due > 0 && (
         <div className="space-y-2">
           <Button type="button" disabled={tab.billRequested || state === 'sending'} onClick={() => void ask(null)}>
@@ -72,7 +74,7 @@ export function Bill({ tab }: { tab: CustomerTab }) {
         </div>
       ) : (
         <>
-          {(due > 0 || tab.attempt) && cash === null && <Pay due={due} mine={mine?.due} payment={tab} charge={tab.charge} pix={tab.pix} publicKey={tab.pix ? tab.publicKey : null} onMachine={(cents) => void ask(null, true, cents)} onCash={setCash} />}
+          {(due > 0 || tab.attempt) && cash === null && <Pay linkable due={due} mine={mine?.due} payment={tab} charge={tab.charge} pix={tab.pix} publicKey={tab.pix ? tab.publicKey : null} onMachine={(cents) => void ask(null, true, cents)} onCash={setCash} />}
           {tab.wantsCard && due > 0 && <p role="status" className="rounded-control bg-good-soft p-4 font-bold text-good">Espere o garçom com a maquininha.</p>}
           {tab.cashFor !== null && cash === null && (
             <div className="space-y-2 rounded-control bg-good-soft p-4">
@@ -94,6 +96,7 @@ export function Bill({ tab }: { tab: CustomerTab }) {
           )}
         </>
       )}
+      {tab.link && <LinkDevice link={tab.link} />}
       {state === 'failed' && <Notice message="Não deu para pedir. Toque de novo." />}
     </section>
   )

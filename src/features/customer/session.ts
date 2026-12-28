@@ -89,7 +89,9 @@ export type CustomerTab = PaymentView & { billRequested: boolean; subtotal: numb
   items: { name: string; quantity: number; cents: number; whole: number }[]
   pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string | null; qr?: string } | { kind: 'card' })) | null
   /** Desligado pelo dono, o cliente só pede a conta. Sem `publicKey` não há como digitar o cartão. */
-  selfPay: boolean; publicKey: string | null; wantsCard: boolean }
+  selfPay: boolean; publicKey: string | null; wantsCard: boolean
+  /** Só para a sessão que criou a parcela sem resultado: o último código de vínculo dela. */
+  link: { id: string | null; state: 'none' | 'active' | 'used' | 'errors' | 'expired' | 'limit' } | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()
