@@ -192,38 +192,117 @@ test('endereço digitado com CEP, localização negada e área de entrega', asyn
   await expect(page.getByRole('heading', { name: 'Este endereço não vale mais' })).toBeVisible()
 })
 
-test('com Pix em verificação, o entregador é avisado e não tem como cancelar', async ({ browser }) => {
+/** Entrega de R$ 40,00 já na rua com o entregador; com `pix`, há um Pix dela em aberto. */
+async function onTheStreet(level: 'online' | 'completa', pix = true) {
   const place = await newPlace()
   await root`update public.establishments set delivery_enabled = true where id = ${place.id}`
   const [c] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'x') returning id`
   const [product] = await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${c.id}, 'Isca', 4000) returning id`
   await root`insert into public.payment_accounts (establishment_id, mp_user_id, access_token, refresh_token, expires_at, connected_by)
     values (${place.id}, '9001', 'cifrado', 'cifrado', now() + interval '90 days', ${place.user.id})`
-  await protectPayments(place.id, 'online')
+  await protectPayments(place.id, level)
   const courierUser = await addStaff(place.id, 'courier')
   const [{ queue_code: code }] = await root`select queue_code from public.establishments where id = ${place.id}`
   const hash = randomUUID()
   const dest = { name: 'Ana', whatsapp: '5573999990000', address: 'Rua do Porto, 12', pay: 'online' }
   const [{ r: made }] = await root`select private.place_delivery(${code}, ${hash}, ${randomUUID()}::uuid, ${root.json(dest)},
     ${root.json([{ productId: product.id, quantity: 1, optionIds: [] }])}, '') as r`
-  const [{ r: charge }] = await root`select private.start_charge(${hash}, 1, 'pix', ${made.id}::uuid, 4000) as r`
-  await root`select private.move_charge(${charge.id}, 'waiting_pix', 'send', null, ${`ORD-${charge.id}`}, 'codigo-do-pix')`
+  let charge = ''
+  if (pix) {
+    const [{ r }] = await root`select private.start_charge(${hash}, 1, 'pix', ${made.id}::uuid, 4000) as r`
+    charge = r.id
+    await root`select private.move_charge(${charge}, 'waiting_pix', 'send', null, ${`ORD-${charge}`}, 'codigo-do-pix')`
+  }
   await root`update public.orders set status = 'ready' where id = ${made.id}`
   await root`update public.deliveries set status = 'out', courier_id = ${courierUser.id}, left_at = now() where order_id = ${made.id}`
+  const [{ tab_id: tab }] = await root`select tab_id from public.orders where id = ${made.id}`
+  const screen = async (browser: Browser, username: string) => {
+    const page = await (await device(browser)).newPage()
+    await signIn(page, username)
+    await page.goto(`/e/${place.id}/entregas`)
+    return page
+  }
+  return { place, charge, tab: tab as string, courierUser, screen }
+}
 
-  const courier = await (await device(browser)).newPage()
-  await signIn(courier, courierUser.username)
-  await courier.goto(`/e/${place.id}/entregas`)
+const methods = (card: Locator) => card.getByRole('button', { name: /^Pedido 1 entregue/ })
+const WITH_DEBT = 'Entregar com pendência'
+
+test('no nível online, o entregador é avisado, recebe como hoje e não tem como cancelar o Pix', async ({ browser }) => {
+  const { place, charge, courierUser, screen } = await onTheStreet('online')
+  const courier = await screen(browser, courierUser.username)
   const card = courier.getByTestId('delivery-1')
   await expect(card).toContainText('Pagamento online em verificação. Não cobre de novo: fale com um responsável')
   await expect(card).toContainText('Peça a um responsável para cancelar este Pix')
   await expect(card.getByRole('button', { name: /Cancelar Pix/ })).toHaveCount(0)
+  await expect(methods(card)).toHaveCount(3)
   expect(await courier.content()).not.toContain('codigo-do-pix')
-  expect(await courier.content()).not.toContain(charge.id)
+  expect(await courier.content()).not.toContain(charge)
 
-  const owner = await (await device(browser)).newPage()
-  await signIn(owner, place.user.username)
-  await owner.goto(`/e/${place.id}/entregas`)
+  const waiter = await screen(browser, (await addStaff(place.id, 'waiter')).username)
+  await expect(methods(waiter.getByTestId('delivery-1'))).toHaveCount(3)
+  await expect(waiter.getByRole('button', { name: WITH_DEBT })).toHaveCount(0)
+
+  const owner = await screen(browser, place.user.username)
   await expect(owner.getByTestId('delivery-1').getByRole('button', { name: 'Cancelar Pix de R$ 40,00' })).toBeVisible()
+  await expect(methods(owner.getByTestId('delivery-1'))).toHaveCount(3)
+  await expect(owner.getByRole('button', { name: WITH_DEBT })).toHaveCount(0)
   expect(await owner.content()).not.toContain('codigo-do-pix')
 })
+
+test('em completa, não há como receber o que está em confirmação, e só dono ou gerente entrega com pendência', async ({ browser }) => {
+  const { place, tab, courierUser, screen } = await onTheStreet('completa')
+  const courier = await screen(browser, courierUser.username)
+  const waiter = await screen(browser, (await addStaff(place.id, 'waiter')).username)
+  for (const page of [courier, waiter]) {
+    const card = page.getByTestId('delivery-1')
+    await expect(card).toContainText('Pagamento online em confirmação. Não cobre de novo')
+    await expect(card).toContainText('Peça ajuda ao dono ou gerente')
+    await expect(methods(card)).toHaveCount(0)
+    await expect(card).not.toContainText('Recebi')
+    await expect(card.getByRole('button', { name: /Cancelar Pix|Entregar com pendência/ })).toHaveCount(0)
+    // Continua podendo desistir da entrega.
+    await expect(card.getByRole('button', { name: 'Não consegui entregar o pedido 1' })).toBeVisible()
+  }
+  await expect(courier.getByTestId('delivery-1')).not.toContainText('Disponível')
+
+  const owner = await screen(browser, place.user.username)
+  const card = owner.getByTestId('delivery-1')
+  await expect(card.getByRole('button', { name: 'Cancelar Pix de R$ 40,00' })).toBeVisible()
+  await expect(methods(card)).toHaveCount(0)
+  await card.getByRole('button', { name: WITH_DEBT }).click()
+  const dialog = owner.getByRole('dialog', { name: 'Entregar o pedido 1 com pendência?' })
+  await expect(dialog).toContainText('R$ 40,00')
+  await dialog.getByLabel('Justificativa').fill('Cliente mostrou o Pix no celular')
+  await dialog.getByRole('button', { name: 'Confirmar entrega' }).click()
+  await expect(owner.getByTestId('done-1')).toBeVisible()
+  expect(Array.from(await root`select action, cents from public.money_actions where tab_id = ${tab}`))
+    .toEqual([{ action: 'delivery.with_debt', cents: 4000 }])
+  expect(await root`select 1 from public.payments where tab_id = ${tab}`).toHaveLength(0)
+})
+
+for (const level of ['online', 'completa'] as const) {
+  test(`em ${level}, o saldo por estorno na entrega aparece em separado, com quem falar antes de cobrar`, async ({ browser }) => {
+    const { place, tab, courierUser, screen } = await onTheStreet(level, false)
+    const courier = await screen(browser, courierUser.username)
+    const card = courier.getByTestId('delivery-1')
+    const balance = (scope: Locator) => scope.getByRole('group', { name: 'Saldo por estorno' })
+    // Sem cobrança em aberto nem saldo por estorno, recebe na porta como hoje.
+    await expect(methods(card)).toHaveCount(3)
+    await expect(balance(card)).toHaveCount(0)
+    await expect(card).not.toContainText('Pagamento online')
+
+    await root`update public.tabs set refund_due_cents = 1000 where id = ${tab}`
+    await courier.reload()
+    await expect(balance(card)).toContainText('R$ 10,00')
+    await expect(balance(card)).toContainText('Fale com o dono ou gerente antes de cobrar')
+    await expect(card.getByRole('button', { name: WITH_DEBT })).toHaveCount(0)
+    const waiter = await screen(browser, (await addStaff(place.id, 'waiter')).username)
+    await expect(balance(waiter.getByTestId('delivery-1'))).toContainText('Fale com o dono ou gerente antes de cobrar')
+    await expect(waiter.getByRole('button', { name: WITH_DEBT })).toHaveCount(0)
+
+    const owner = await screen(browser, place.user.username)
+    await expect(balance(owner.getByTestId('delivery-1'))).toContainText('R$ 10,00')
+    await expect(owner.getByTestId('delivery-1').getByRole('button', { name: WITH_DEBT })).toBeVisible()
+  })
+}

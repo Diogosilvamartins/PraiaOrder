@@ -12,8 +12,8 @@ import { addStaff, connectMercadoPago, newPlace, newUser, openTable, protectPaym
 const ORIGIN = { Origin: 'http://localhost:3000' }
 const REASON = 'Cliente desistiu do pedido'
 
-/** Mesa 3 com um pedido aguardando confirmação e um recebimento parcial em dinheiro. */
-async function setup(browser: Browser) {
+/** Mesa 3 com um pedido aguardando confirmação e um recebimento parcial em dinheiro (dispensável). */
+async function setup(browser: Browser, partial = true) {
   const place = await newPlace()
   const [category] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'x') returning id`
   const [product] = await root`insert into public.products (establishment_id, category_id, name, price_cents, station) values (${place.id}, ${category.id}, 'Isca', 4000, 'kitchen') returning id`
@@ -25,7 +25,7 @@ async function setup(browser: Browser) {
   await root`select private.identify_customer(${hash}, 'Ana', '5573999990000')`
   await root`select private.place_order(${hash}, ${randomUUID()}::uuid, ${root.json([{ productId: product.id, quantity: 1, optionIds: [] }])}, '')`
   const [order] = await root`select id, tab_id from public.orders where establishment_id = ${place.id}`
-  await root`insert into public.payments (establishment_id, tab_id, method, amount_cents, request_key, created_by)
+  if (partial) await root`insert into public.payments (establishment_id, tab_id, method, amount_cents, request_key, created_by)
     values (${place.id}, ${order.tab_id}, 'cash', 1000, ${randomUUID()}, ${place.user.id})`
   const screen = async (role: 'owner' | 'manager' | 'waiter' | 'cashier') => {
     const page = await (await browser.newContext()).newPage()
@@ -109,8 +109,8 @@ test('dono e gerente autorizam com justificativa, e o gerente fora do limite é 
 })
 
 /** O recebimento de R$ 10,00 do `setup` e um cartão de R$ 30,00 enviado há 10 min sem resposta. */
-async function lostCharge(browser: Browser) {
-  const base = await setup(browser)
+async function lostCharge(browser: Browser, partial = true) {
+  const base = await setup(browser, partial)
   const est = base.place.id
   await root`update public.establishments set service_percent = 0 where id = ${est}`
   await root`update public.orders set status = 'preparing' where id = ${base.order}`
@@ -493,6 +493,89 @@ test('o dono cancela o Pix com justificativa, e sem confirmação o aviso contin
     await mp.close()
   }
 })
+
+const receiving = (scope: Page | Locator) => scope.getByText(/^Receber R\$|^Receber \.\.\./)
+const paidCents = async (tab: string) =>
+  Number((await root`select coalesce(sum(amount_cents), 0) as paid from public.payments where tab_id = ${tab} and voided_at is null`)[0].paid)
+
+test('com R$ 30,00 reservados em R$ 40,00, o nível online mantém a sugestão e completa sugere só o disponível', async ({ browser }) => {
+  const { place, screen, tab } = await lostCharge(browser, false)
+  await protectPayments(place.id, 'online')
+  const cashier = await screen('cashier')
+  await cashier.goto(`/e/${place.id}/comandas`)
+  await expect(receiving(tabCard(cashier))).toHaveText('Receber R$ 40,00 em:')
+  await expect(notice(tabCard(cashier))).toContainText('Receber o valor reservado pode cobrar o cliente 2 vezes.')
+
+  await protectPayments(place.id, 'completa')
+  await cashier.reload()
+  const card = tabCard(cashier)
+  const seen = cashier.getByRole('group', { name: 'Pagamento online em confirmação' })
+  for (const value of ['TotalR$ 40,00', 'PagoR$ 0,00', 'ReservadoR$ 30,00', 'DisponívelR$ 10,00']) await expect(seen).toContainText(value)
+  await expect(seen).not.toContainText('pode cobrar o cliente 2 vezes')
+  await expect(seen).toContainText('O valor reservado não pode ser recebido')
+  await expect(receiving(card)).toHaveText('Receber R$ 10,00 em:')
+  await card.getByRole('button', { name: 'Metade' }).click()
+  await expect(receiving(card)).toHaveText('Receber R$ 5,00 em:')
+
+  // Acima do disponível a tela explica a recusa e nada é enviado.
+  await card.getByRole('button', { name: 'Outro valor' }).click()
+  await card.getByLabel('Valor recebido').fill('10,01')
+  await card.getByRole('button', { name: 'Receber em pix de Mesa 3 (Areia)' }).click()
+  await expect(card.getByRole('alert')).toHaveText('R$ 30,00 estão em pagamento online em confirmação. Receba até R$ 10,00.')
+  await expect(card).not.toContainText(/cortesia|cancele o item|cancelar item/i)
+  expect(await paidCents(tab)).toBe(0)
+
+  // A mesma conta nas mesas a receber do PDV.
+  await cashier.goto(`/e/${place.id}/pdv`)
+  await cashier.getByRole('button', { name: /^Mesas a receber/ }).click()
+  const sheet = cashier.getByRole('dialog', { name: 'Mesas e valores a receber' })
+  await sheet.getByText('Mesa 3 (Areia)').click()
+  await expect(receiving(sheet)).toHaveText('Receber R$ 10,00 em:')
+  cashier.on('dialog', (dialog) => void dialog.accept())
+  await sheet.getByRole('button', { name: 'Receber em pix de Mesa 3 (Areia)' }).click()
+  await expect.poll(() => paidCents(tab)).toBe(1000)
+  // Sobrou só o reservado: não há o que receber.
+  await expect(sheet).toContainText('Não há valor a receber agora')
+  await expect(sheet.getByRole('button', { name: /^Receber em/ })).toHaveCount(0)
+})
+
+for (const level of ['online', 'completa'] as const) {
+  test(`em ${level}, o saldo por estorno fica em separado, fora da sugestão, com as opções de dono e gerente`, async ({ browser }) => {
+    const { place, screen, tab } = await setup(browser)
+    await root`update public.establishments set service_percent = 0 where id = ${place.id}`
+    await root`update public.orders set status = 'preparing' where establishment_id = ${place.id}`
+    await root`update public.tabs set refund_due_cents = 1000 where id = ${tab}`
+    await protectPayments(place.id, level)
+    const balance = (scope: Page | Locator) => scope.getByRole('group', { name: 'Saldo por estorno' })
+
+    const cashier = await screen('cashier')
+    await cashier.goto(`/e/${place.id}/comandas`)
+    await expect(balance(tabCard(cashier))).toContainText('R$ 10,00')
+    await expect(balance(tabCard(cashier))).toContainText('chame o dono ou gerente')
+    await expect(receiving(tabCard(cashier))).toHaveText('Receber R$ 20,00 em:')
+    await expect(tabCard(cashier).getByRole('button', { name: /saldo por estorno/ })).toHaveCount(0)
+
+    const manager = await screen('manager')
+    await manager.goto(`/e/${place.id}/pdv`)
+    await manager.getByRole('button', { name: 'Vender Isca' }).click()
+    await manager.getByLabel('Para quem').selectOption({ label: 'Mesa 3, comanda aberta' })
+    await expect(balance(manager.getByRole('region', { name: 'Venda' }))).toContainText('R$ 10,00')
+    await manager.goto(`/e/${place.id}/comandas`)
+    const card = tabCard(manager)
+    await balance(card).getByRole('button', { name: 'Receber o saldo por estorno' }).click()
+    await expect(receiving(card)).toHaveText('Receber R$ 10,00 em:')
+
+    // Só o saldo por estorno em aberto: nada é sugerido, e dá para liberar a mesa sem cortesia nem cancelamento.
+    await root`update public.tabs set refund_due_cents = 3000 where id = ${tab}`
+    await manager.reload()
+    await expect(receiving(card)).toHaveText('Receber ... em:')
+    await expect(balance(card)).toContainText('R$ 30,00')
+    await card.getByRole('button', { name: 'Liberar com pendência' }).click()
+    const dialog = manager.getByRole('dialog', { name: 'Liberar Mesa 3 (Areia) com pendência?' })
+    await expect(dialog).toContainText('R$ 30,00 ficam como pendência.')
+    await expect(dialog).not.toContainText(/pagamento online|cortesia|cancel/i)
+  })
+}
 
 test('o admin da plataforma vê o que falta, sobe o nível para online e desce', async ({ page }) => {
   const place = await newPlace()

@@ -13,7 +13,8 @@ import { agoLabel, distanceLabel, meters, routeUrl, STALE_SECONDS, type Position
 import type { Delivery, DeliveryBoard } from '@/features/delivery/types'
 import { formatPrice } from '@/features/money'
 import { line } from '@/features/orders/line'
-import { Verifying } from '../comandas/pay'
+import { RefundBalance, Verifying } from '../comandas/pay'
+import { DebtDialog } from '../comandas/release'
 
 const EVERY_MS = 5_000
 const PAID_WITH = [['cash', 'Dinheiro'], ['card', 'Cartão'], ['pix', 'Pix']] as const
@@ -36,7 +37,7 @@ export function Deliveries({ establishmentId, name, role, enabled, orders, board
   const out = board.deliveries.filter((d) => d.status === 'out')
   const done = board.deliveries.filter((d) => d.status === 'done').reverse()
   const carrying = out.some((d) => d.mine)
-  const till = { establishmentId, courier: role === 'courier' }
+  const till = { establishmentId, courier: role === 'courier', manager: can(role, 'payments.resolve'), level: board.level }
   const gps = useCourier(establishmentId, carrying)
 
   // Quem leva vários pedidos aparece uma vez só no mapa.
@@ -57,7 +58,7 @@ export function Deliveries({ establishmentId, name, role, enabled, orders, board
 
       {out.length > 0 && (
         <Section title="A caminho" icon="delivery" count={out.length}>
-          {out.map((d) => <Card key={d.id} delivery={d} {...till}><OnTheWay establishmentId={establishmentId} delivery={d} position={positions[d.id]} /></Card>)}
+          {out.map((d) => <Card key={d.id} delivery={d} {...till}><OnTheWay {...till} delivery={d} position={positions[d.id]} /></Card>)}
         </Section>
       )}
       <Section title="Prontos para entrega" icon="check" count={ready.length} empty={board.preparing > 0 ? 'Nada pronto ainda.' : 'Nenhum pedido esperando entrega.'}>
@@ -94,7 +95,16 @@ function Section({ title, icon, count, empty, children }: { title: string; icon:
   )
 }
 
-function Card({ delivery: d, establishmentId, courier, children }: { delivery: Delivery; establishmentId: string; courier: boolean; children: ReactNode }) {
+/**
+ * Em `completa`, o banco não conclui a entrega com cobrança online sem resultado, e a tela não oferece receber
+ * (RF-29 e UI-08).
+ */
+const awaiting = (level: DeliveryBoard['level'], d: Delivery) => level === 'completa' && d.reserved > 0
+
+function Card({ delivery: d, establishmentId, courier, manager, level, children }: {
+  delivery: Delivery; establishmentId: string; courier: boolean; manager: boolean; level: DeliveryBoard['level']; children: ReactNode
+}) {
+  const blocked = awaiting(level, d)
   return (
     <li data-testid={`delivery-${d.number}`} className="card space-y-3 border-2 border-good! bg-good-soft!">
       <div className="flex items-start justify-between gap-3">
@@ -107,10 +117,15 @@ function Card({ delivery: d, establishmentId, courier, children }: { delivery: D
       {d.note && <p className="rounded-control bg-warn-soft p-3 font-semibold text-warn">Observação: {d.note}</p>}
       <p className="flex flex-wrap items-center justify-between gap-2">
         <strong className="text-xl">{formatPrice(d.totalCents)}</strong>
-        <Badge tone={d.due === 0 ? 'good' : 'warn'}>{d.due === 0 ? 'Pago' : d.pay === 'cash' ? 'Receber em dinheiro' : d.pay === 'card' ? 'Receber no cartão' : 'Ainda não pago'}</Badge>
+        <Badge tone={d.due === 0 && !blocked ? 'good' : 'warn'}>{blocked ? 'Em confirmação' : d.due === 0 ? 'Pago' : d.pay === 'cash' ? 'Receber em dinheiro' : d.pay === 'card' ? 'Receber no cartão' : 'Ainda não pago'}</Badge>
       </p>
-      {d.due > 0 && d.pay === 'cash' && d.changeFor && <p className="font-semibold">Troco para {formatPrice(d.changeFor)}: leve {formatPrice(d.changeFor - d.due)}</p>}
-      <Verifying establishmentId={establishmentId} spot={`Pedido ${d.number}`} online={d} courier={courier} />
+      {!blocked && d.due > 0 && d.pay === 'cash' && d.changeFor && <p className="font-semibold">Troco para {formatPrice(d.changeFor)}: leve {formatPrice(d.changeFor - d.due)}</p>}
+      <Verifying establishmentId={establishmentId} spot={`Pedido ${d.number}`} online={d} level={level} courier={courier} />
+      {d.refundDue > 0 && (
+        <RefundBalance cents={d.refundDue}>
+          <p>{manager ? 'Voltou a ser devido por devolução. Confira antes de cobrar, ou entregue com pendência.' : 'Voltou a ser devido por devolução. Fale com o dono ou gerente antes de cobrar.'}</p>
+        </RefundBalance>
+      )}
       {children}
     </li>
   )
@@ -130,7 +145,10 @@ function Leave({ establishmentId, delivery: d, couriers }: { establishmentId: st
   )
 }
 
-function OnTheWay({ establishmentId, delivery: d, position }: { establishmentId: string; delivery: Delivery; position?: Position }) {
+function OnTheWay({ establishmentId, manager, level, delivery: d, position }: {
+  establishmentId: string; manager: boolean; level: DeliveryBoard['level']; delivery: Delivery; position?: Position
+}) {
+  const blocked = awaiting(level, d)
   const { send, busy, error } = useAct(establishmentId)
   const finish = (method?: string) => void send({ kind: 'deliver', id: d.id, step: 'done', ...(method && { method }) })
   return (
@@ -143,7 +161,9 @@ function OnTheWay({ establishmentId, delivery: d, position }: { establishmentId:
         {d.mine && <LinkButton variant="secondary" href={routeUrl(d.to, d.address)} target="_blank" rel="noopener noreferrer"><Icon name="pin" className="size-5" />Rota</LinkButton>}
         {d.whatsapp && <LinkButton variant="secondary" href={`https://wa.me/${d.whatsapp}`} target="_blank" rel="noopener noreferrer" aria-label={`Chamar ${d.customer} no WhatsApp ${formatWhatsapp(d.whatsapp)}`}>WhatsApp</LinkButton>}
       </div>
-      {d.due > 0 ? (
+      {blocked ? (
+        <p className="font-semibold">{manager ? 'Para receber, o pagamento online precisa ter resultado.' : 'Peça ajuda ao dono ou gerente para concluir esta entrega.'}</p>
+      ) : d.due > 0 ? (
         <>
           <p className="font-semibold">Entregue. Recebi {formatPrice(d.due)} em:</p>
           <div className="grid grid-cols-3 gap-2">
@@ -153,6 +173,12 @@ function OnTheWay({ establishmentId, delivery: d, position }: { establishmentId:
           </div>
         </>
       ) : <Button type="button" variant="good" disabled={busy} aria-label={`Pedido ${d.number} entregue`} onClick={() => finish()}><Icon name="check" className="size-5" />Entregue</Button>}
+      {manager && (blocked || d.refundDue > 0) && (
+        <DebtDialog establishmentId={establishmentId} body={{ kind: 'deliver-with-debt', id: d.id }} trigger="Entregar com pendência"
+          title={`Entregar o pedido ${d.number} com pendência?`} confirm="Confirmar entrega" failure="Não deu para concluir a entrega.">
+          A entrega é concluída sem receber na porta. {formatPrice(d.due)} ficam como pendência na comanda deste pedido.
+        </DebtDialog>
+      )}
       <Button type="button" variant="danger" disabled={busy} aria-label={`Não consegui entregar o pedido ${d.number}`} onClick={() => void send({ kind: 'deliver', id: d.id, step: 'back' }, `Voltar o pedido ${d.number} para Prontos?`)}>Não consegui entregar</Button>
       {error && <p role="alert" className="text-base font-semibold text-price">{error}</p>}
     </div>

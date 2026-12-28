@@ -1,4 +1,5 @@
 import type { CustomerTab, CustomerView, PaymentView } from '@/features/customer/session'
+import type { ProtectionLevel } from '@/features/messages'
 import type { CancelStatus } from '@/features/orders/cancel'
 import type { OnlineNotice } from '@/features/service/staff'
 import type { NextOpening } from '@/features/settings/hours'
@@ -35,8 +36,10 @@ export type Delivery = OnlineNotice & {
   customer: string | null; whatsapp: string | null; address: string; reference: string; to: Point | null
   totalCents: number; due: number; pay: DeliveryPay; changeFor: number | null
   mine: boolean; courier: string | null; position: Position | null; items: Item[]
+  /** Parte de `due` que voltou a ser devida por estorno. */
+  refundDue: number
 }
-export type DeliveryBoard = { point: Point | null; couriers: { id: string; name: string }[]; preparing: number; deliveries: Delivery[] }
+export type DeliveryBoard = { level: ProtectionLevel; point: Point | null; couriers: { id: string; name: string }[]; preparing: number; deliveries: Delivery[] }
 
 /** As etapas que o cliente vê, na ordem. */
 export const STAGES = [

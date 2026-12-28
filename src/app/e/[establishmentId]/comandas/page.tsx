@@ -6,6 +6,7 @@ import { ReasonButton } from '@/components/reason-button'
 import { Sheet } from '@/components/sheet'
 import { Badge, Empty } from '@/components/ui'
 import { formatPrice } from '@/features/money'
+import { saleView } from '@/features/pdv/pdv'
 import { pixKey } from '@/features/profile/profile'
 import { listTabs, type Tab } from '@/features/service/staff'
 import { pageContext } from '../page-context'
@@ -17,12 +18,14 @@ const METHOD = { cash: 'Dinheiro', card: 'Cartão', pix: 'Pix' }
 
 export default async function Tabs({ params }: { params: Promise<{ establishmentId: string }> }) {
   const { user, place } = await pageContext(params, 'tabs.handle')
-  const [tabs, key] = await Promise.all([listTabs(user.id, place.id), pixKey(user.id, place.id)])
+  // O nível de proteção vem da leitura do PDV, que os mesmos perfis podem fazer.
+  const [tabs, key, { level }] = await Promise.all([listTabs(user.id, place.id), pixKey(user.id, place.id), saleView(user.id, place.id)])
   const open = tabs.filter((t) => t.status === 'open')
   // Encerrada com pendência não é conta paga, e fica à parte.
   const owing = tabs.filter((t) => t.status === 'closed' && (t.debt ?? 0) > 0)
   const closed = tabs.filter((t) => t.status === 'closed' && !t.debt)
   const undo = can(place.role, 'tabs.undo')
+  const manager = can(place.role, 'payments.resolve')
 
   const details = (tab: Tab) => (
     <details>
@@ -77,9 +80,9 @@ export default async function Tabs({ params }: { params: Promise<{ establishment
                 <p key={p.id} className="rounded-control bg-warn-soft p-3 font-semibold text-warn">{p.name} vai pagar {p.wants ? `${formatPrice(p.wants)} ` : ''}no cartão. Leve a maquininha.</p>
               ))}
               {tab.total > tab.paid
-                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} online={tab} />
+                ? <Pay establishmentId={place.id} tabId={tab.id} spot={tab.spot} paid={tab.paid} due={tab.total - tab.paid} people={tab.people} online={tab} level={level} refundDue={tab.refundDue} manager={manager} />
                 : <ActionButton establishmentId={place.id} body={{ kind: 'close', id: tab.id }}>Fechar comanda</ActionButton>}
-              {tab.releasable && <Release establishmentId={place.id} tabId={tab.id} spot={tab.spot} cents={tab.total - tab.paid} />}
+              {tab.releasable && <Release establishmentId={place.id} tabId={tab.id} spot={tab.spot} cents={tab.total - tab.paid} verifying={tab.reserved > 0} />}
               {(tab.service > 0 || tab.waived) && (
                 <ActionButton establishmentId={place.id} variant="secondary" body={{ kind: 'service', id: tab.id, waived: !tab.waived }}>
                   {tab.waived ? 'Cobrar taxa de serviço' : 'Tirar taxa de serviço'}

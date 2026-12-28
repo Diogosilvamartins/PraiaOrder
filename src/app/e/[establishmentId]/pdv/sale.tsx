@@ -13,7 +13,7 @@ import { billsFor, serviceOn } from '@/features/pdv/math'
 import type { PayMethod, PdvSpot, PdvView, SaleResult } from '@/features/pdv/types'
 import { Paper, type Sold } from './print'
 import { send } from './send'
-import { Verifying } from '../comandas/pay'
+import { RefundBalance, Verifying } from '../comandas/pay'
 
 const METHODS: [PayMethod, string][] = [['cash', 'Dinheiro'], ['pix', 'Pix'], ['credit', 'Crédito'], ['debit', 'Débito']]
 const STATUS: Record<PdvSpot['status'], string> = { open: 'comanda aberta', free: 'livre', occupied: 'ocupada', reserved: 'reservada', paid: 'paga' }
@@ -38,8 +38,8 @@ const PLACES: Record<string, string> = { balcao: 'Balcão', viagem: 'Viagem' }
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 /** Com `table`, é o pedido lançado direto na mesa: sem escolher o lugar e sem receber. */
-export function Sale({ establishmentId, establishment, view, cashOpen, table }: {
-  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean; table?: string
+export function Sale({ establishmentId, establishment, view, cashOpen, table, manager = false }: {
+  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean; table?: string; /** Dono ou gerente. */ manager?: boolean
 }) {
   const empty = table ? { ...EMPTY, to: table } : EMPTY
   const router = useRouter()
@@ -266,7 +266,15 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table }: 
                 )}
               </fieldset>
 
-              {!table && spot && <Verifying key={spot.id} establishmentId={establishmentId} spot={spot.name} online={spot} />}
+              {!table && spot && <Verifying key={spot.id} establishmentId={establishmentId} spot={spot.name} online={spot} level={view.level} />}
+              {!table && spot && spot.refundDue > 0 && (
+                <RefundBalance cents={spot.refundDue}>
+                  <p>Já estava na conta da mesa e não está somado a esta venda.</p>
+                  {manager
+                    ? <p><Link href={`/e/${establishmentId}/comandas`} className="font-bold underline">Receber ou liberar com pendência em Comandas</Link></p>
+                    : <p>Para receber ou liberar este saldo, chame o dono ou gerente.</p>}
+                </RefundBalance>
+              )}
               {error && <p role="alert" className="font-semibold text-price">{error}</p>}
               {missing && <p role="alert" className="font-semibold text-price">Um item saiu do cardápio. Tire da venda para continuar.</p>}
               {draft.sent && !sending ? (
