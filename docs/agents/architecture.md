@@ -120,9 +120,9 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 
 ### Modelo assíncrono
 
-- Não existe fila, broker, worker nem webhook de pagamento. O único agendamento é o da conciliação (Vercel Schedules, `vercel.json`).
+- Não existe fila, broker nem worker. O único agendamento é o da conciliação (Vercel Schedules, `vercel.json`); o Mercado Pago avisa mudanças pelo webhook.
 - Trabalho de fundo roda no `after()` do Next, depois da resposta, ou quando uma tela consulta.
-- Sem tela consultando, confirmação automática e limpeza de dados pessoais não avançam; a conciliação avança pelo agendador.
+- Sem tela consultando, confirmação automática e limpeza de dados pessoais não avançam; a conciliação avança pelo agendador e pelos avisos.
 
 ### Macro flow: novidades da equipe
 
@@ -160,6 +160,23 @@ agendador --*/15--> GET|POST /mercado-pago/conciliar   público no middleware
 
 - A trava e o registro ficam em `private.reconcile_lock` e `private.reconcile_runs`.
 - A frequência vem do `vercel.json`, ou de `RECONCILE_EVERY_MINUTES`; só é registrada. O intervalo por cobrança é do banco.
+
+### Macro flow: aviso do Mercado Pago
+
+```
+Mercado Pago --> POST /mercado-pago/avisos      público no middleware
+                   | HMAC, antes de ler o corpo (401: soma em memória -> private.count_rejects)
+                   v
+          private.save_notice    grava o aviso; acha a cobrança pela referência e pela conta
+                   |
+          200 -> after(): reconcileNotice()
+                   |- private.claim_unresolved  só aquela cobrança, com 6 s e Retry-After
+                   |- consulta -> move_charge, charge_returned ou charge_disputed (origem `webhook`)
+                   '- private.charge_checked    encerra o aviso; com falha, ele segue pendente
+```
+
+- Aviso pendente torna a cobrança elegível em `claim_unresolved` e `claim_batch`, em qualquer estado e idade.
+- A entrega para contas conectadas por OAuth não está confirmada (NC-08, `README.md`).
 
 ### Macro flow: pagamento online
 

@@ -17,6 +17,8 @@ const schema = z.object({
   /** Aplicação do Mercado Pago. Sem as duas, o Pix pelo celular fica desligado. */
   MP_CLIENT_ID: z.string().min(1).optional(),
   MP_CLIENT_SECRET: z.string().min(1).optional(),
+  /** Segredo que assina os avisos do Mercado Pago. Sem ele, a rota dos avisos responde 401. */
+  MP_WEBHOOK_SECRET: z.preprocess((value) => value || undefined, z.string().min(16).optional()),
   /** Segredo com que o agendador chama a conciliação. Sem ele, a rota responde 401. */
   CRON_SECRET: z.string().min(16).optional(),
   /** Intervalo de outro agendador, em minutos. Sem ele, vale o do agendamento do `vercel.json`. */

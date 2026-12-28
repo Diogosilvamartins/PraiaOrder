@@ -109,6 +109,14 @@ Venda de balcão e a resposta (`tests/db/pdv.test.ts`):
 | --- | --- | --- | --- |
 | GET, POST | `/mercado-pago/conciliar` | `Authorization: Bearer <CRON_SECRET>`; `ce-id` opcional | `{checked, changed, failed}`; 401 sem o segredo |
 
+#### Avisos do Mercado Pago
+
+Pública. Autenticação: `x-signature` (`ts=...,v1=...`), HMAC-SHA256 com `MP_WEBHOOK_SECRET` de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, com `data.id` da query e par ausente omitido (`src/features/online-payment/webhook.ts`).
+
+| Method | Path | Request | Response (sem corpo) |
+| --- | --- | --- | --- |
+| POST | `/mercado-pago/avisos?data.id=<ordem>` | `{type, user_id, data: {external_reference}}`, até 16 KB | 200 aceita, repetida, de outro tópico ou de cobrança desconhecida; 401 assinatura ausente ou inválida, ou sem segredo; 413 corpo acima do limite; 500 falha antes de gravar |
+
 #### Conexão com o Mercado Pago
 
 Autenticação: sessão da equipe, só o dono.
@@ -339,7 +347,7 @@ Não existe fila nem tópico. Saem do servidor o push da equipe, depois da respo
 ```
 
 - `X-Idempotency-Key` é o id da cobrança. Há um envio só, para Pix e cartão: sem resposta, a cobrança fica incerta.
-- Sem webhook: cobranças `creating` e `pending` são consultadas pelas telas, pelo agendador e por "Conciliar agora"; sem número da ordem, pela referência externa (`domain_rules.md`).
+- Cobranças `creating` e `pending` são consultadas pelas telas, pelo agendador, por "Conciliar agora" e por aviso do webhook; sem número da ordem, pela referência externa (`domain_rules.md`).
 
 ## Related documents
 

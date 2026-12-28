@@ -3,6 +3,7 @@
  * A preparação fica no `beforeAll`, que guarda o valor observado: se ela quebrar, a suíte fica vermelha.
  * Os defeitos estão corrigidos: cada caso tem só a asserção do defeito. D2 vale no nível `completa`.
  */
+import { readdirSync, readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -460,5 +461,14 @@ describe('D12: Pix pendente que aparece parcialmente estornado', () => {
   })
   it('D12: o pagamento é registrado pelo valor original', () => {
     expect(payments).toEqual([{ amount_cents: 4001 }])
+  })
+})
+
+describe('fim da correção', () => {
+  it('não resta falha esperada desta feature em nenhum teste (RNF-11)', () => {
+    const found = readdirSync('tests', { recursive: true, encoding: 'utf8' })
+      .filter((file) => /[.](test|spec)[.]ts$/.test(file))
+      .filter((file) => /\b(it|test)[.]fails\b\s*[.(]/.test(readFileSync(`tests/${file}`, 'utf8')))
+    expect(found).toEqual([])
   })
 })

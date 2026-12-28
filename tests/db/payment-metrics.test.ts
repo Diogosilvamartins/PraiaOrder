@@ -202,7 +202,7 @@ describe('plataforma', () => {
     const found = await health(await platformAdmin())
     expect(found.places.find((x) => x.id === p.id)).toEqual({ id: p.id, unresolved: 1, oldestMinutes: 70, manual: 1, late: 1 })
     expect(found.scheduler).toMatchObject({ ok: true, remaining: 3, everyMinutes: 15, limitMinutes: 45, lastRun: { result: 'ok', seconds: 60 } })
-    expect(Object.keys(found)).toEqual(['places', 'scheduler'])
+    expect(Object.keys(found)).toEqual(['places', 'webhook', 'scheduler'])
     const text = JSON.stringify(found)
     for (const secret of ['9876543', 'Mesa secreta', 'Ana', '5573999990000', 'Barraca', 'cents']) expect(text).not.toContain(secret)
   })

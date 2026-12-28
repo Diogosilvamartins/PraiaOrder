@@ -577,6 +577,36 @@ for (const level of ['online', 'completa'] as const) {
   })
 }
 
+test('o admin vê as contagens dos avisos do Mercado Pago, sem valor nem estabelecimento, e o dono não', async ({ browser, page }) => {
+  const place = await newPlace()
+  const boss = await newUser()
+  await root`insert into public.platform_admins (user_id) values (${boss.id})`
+  await root`delete from private.webhook_rejects`
+  await root`delete from private.payment_notices`
+  await root`insert into private.webhook_rejects (window_start, rejected, writes, at_least) values
+    (date_trunc('hour', now(), 'UTC'), 1234, 60, true), (date_trunc('hour', now(), 'UTC') - interval '2 hours', 7, 2, false),
+    (date_trunc('hour', now(), 'UTC') - interval '3 days', 999, 1, false)`
+  await root`insert into private.payment_notices (order_id) values ('ORD-SEM-COBRANCA-1'), ('ORD-SEM-COBRANCA-2')`
+
+  await signIn(page, boss.username)
+  await page.goto('/plataforma')
+  const notices = page.getByRole('region', { name: 'Avisos do Mercado Pago' })
+  await expect(notices).toContainText('Autênticos sem cobrança correspondente: 2.')
+  await expect(notices.getByRole('listitem')).toHaveCount(2)
+  await expect(notices.getByRole('listitem').first()).toContainText(/: 1234 ou mais$/)
+  await expect(notices.getByRole('listitem').last()).toContainText(/: 7$/)
+  await expect(notices).not.toContainText(/R\$|ORD-|Barraca/)
+  await expect(notices).not.toContainText(place.name)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/avisos.png`, fullPage: true })
+
+  const owner = await (await browser.newContext()).newPage()
+  await signIn(owner, place.user.username)
+  expect((await owner.goto('/plataforma'))?.status()).toBe(404)
+  await expect(owner.getByText('Avisos do Mercado Pago')).toHaveCount(0)
+  await root`delete from private.webhook_rejects`
+  await root`delete from private.payment_notices`
+})
+
 test('o admin da plataforma vê o que falta, sobe o nível para online e desce', async ({ page }) => {
   const place = await newPlace()
   const boss = await newUser()

@@ -244,20 +244,31 @@ Em `db/migrations/20261227000018_intent_links.sql` e `src/features/online-paymen
 
 Em `db/migrations/20261227000020_payment_metrics.sql`.
 
-- `public.payment_metrics` (dono e gerente) e `public.platform_payment_health` (admin da plataforma, só contagens, idades e agendador).
+- `public.payment_metrics` (dono e gerente) e `public.platform_payment_health` (admin da plataforma, só contagens, idades, agendador e avisos: recusados por janela nas últimas 24 h e autênticos sem cobrança correspondente).
 - `private.late_after()`: 2 vezes a frequência informada na última execução (15 min se nenhuma) mais 15 min. Serve ao agendador e à cobrança sem consulta bem-sucedida (`private.charge_late`), contada do vencimento do intervalo de consulta.
 - `staff_feed` dá a dono e gerente 1 chave por condição: `duplicidade`, `pendencia`, `credito` (7 dias), `chave`, `atraso`, além de `resolver`, `legado`, `excedente`, `estorno`, `contestacao` e `conferir`.
 - Chave recusada: resposta 401 ou 403 num envio ou consulta grava `payment_accounts.key_rejected_at` (`private.key_checked`); consulta aceita ou chave nova limpa.
 
+### Avisos do webhook
+
+Em `db/migrations/20261227000022_payment_notices.sql` e `src/features/online-payment/webhook.ts`.
+
+- O aviso só dispara consulta: situação e valor do corpo nunca são prova.
+- `private.save_notice` acha a cobrança pela referência externa e exige `user_id` igual à conta que a gerou. Sem isso, o aviso fica sem cobrança e sem estabelecimento e nada muda.
+- 1 aviso pendente por cobrança. Ele se encerra com uma consulta respondida, separada depois da chegada; falha o mantém pendente.
+- Aviso novo espera só os 6 s; depois de uma falha, vale de novo o intervalo pela idade.
+- A consulta é da ordem já ligada à cobrança, mesmo que o aviso cite outra. Cobrança de conta que não está conectada continua sem consulta.
+- Sem assinatura válida, só o contador agregado: 1 linha por hora, até 60 gravações, contagem mínima no teto.
+
 ### Conciliação
 
-`reconcile()` (`src/features/online-payment/charges.ts`) consulta o Mercado Pago; não há webhook.
+`reconcile()` (`src/features/online-payment/charges.ts`) consulta o Mercado Pago.
 
 | Charge status | Meaning | Reconciled |
 | --- | --- | --- |
 | `creating` | Sem `mp_order_id`: envio em andamento ou sem resposta | sim, pela referência; envio com menos de 60 s fica de fora |
 | `pending` | Pedido existe no Mercado Pago, aguardando | sim |
-| `paid` | Pagamento registrado na comanda | não consulta mais |
+| `paid` | Pagamento registrado na comanda | só com aviso pendente |
 | `ended` | Recusada, cancelada, expirada, abandonada ou decidida como não cobrada | só "não cobrado" há até 30 dias e legada em verificação, pelo agendador |
 
 - Marca de resolução manual, calculada na leitura (`private.needs_decision`): Pix 5 min depois de vencer; cartão 5 min depois de criado, ou 30 min se em análise; ou `review_reason` preenchido.
@@ -345,7 +356,7 @@ Comportamento do código atual:
 | Cartão `unknown` só é conciliado quando a busca pela referência acha o pedido | Até lá o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão após 10 min, e pagar 2 vezes | `src/features/online-payment/charges.ts`, `private.claim_unresolved`, `private.start_charge` |
 | Com a proteção `desligada`, cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
 | No nível `online`, a equipe ainda pode receber valor reservado (D2) | O cliente pode pagar 2 vezes; há só o aviso. O nível `completa` impede | `public.add_payment`, `src/app/e/[establishmentId]/comandas/pay.tsx` |
-| Cobrança paga não é consultada de novo | Devolução feita no Mercado Pago não aparece no app | `private.claim_unresolved` |
+| Cobrança paga só é consultada de novo por aviso do webhook, cuja entrega não está confirmada (NC-08) | Sem o aviso, devolução feita no Mercado Pago não aparece no app | `private.claim_unresolved`, `private.save_notice` |
 | Confirmação automática e limpeza dependem de tela consultando | Sem consulta, as duas param; a conciliação segue pelo agendador | `src/app/e/[establishmentId]/novidades/route.ts` |
 | Sem redefinição da senha do dono | Dono que esquece a senha não a recupera pelo app | `private.manages` |
 

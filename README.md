@@ -125,7 +125,7 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 
 - O pagamento pelo celular exige `MP_CLIENT_ID` e `MP_CLIENT_SECRET`, a conta do Mercado Pago conectada pelo dono e, na mesa, a opção "cliente paga pela própria tela" ligada. No delivery essa opção não se aplica.
 - O banco decide o valor. Se não der para cobrar exatamente o que a pessoa viu, nada é cobrado.
-- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, e também pelo [agendador](#agendador-da-conciliação), sem tela aberta. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela. Não há prazo garantido para o resultado.
+- O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, pelo [agendador](#agendador-da-conciliação), sem tela aberta, e quando chega um [aviso do Mercado Pago](#avisos-do-mercado-pago-webhook). A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela. Não há prazo garantido para o resultado.
 - Cobrança sem resultado além do prazo (5 min depois de o Pix vencer, 5 min para o cartão sem resposta, 30 min para o cartão em análise) vai para a tela Pagamentos, onde dono ou gerente pede uma nova consulta ou decide com justificativa e evidência.
 - Só vira pagamento o que o Mercado Pago confirma como creditado, com a mesma referência e o mesmo valor. Se a comanda já tiver fechado, o Pix atrasado é registrado nela assim mesmo, e o recebido pode passar do total.
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
@@ -206,6 +206,53 @@ Antes de voltar o app, é preciso descer o nível ao que a versão de destino su
 
 As migrações ficam: nenhum dado é apagado.
 
+## Avisos do Mercado Pago (webhook)
+
+`POST /mercado-pago/avisos`, pública: o Mercado Pago não tem sessão. O aviso só dispara uma consulta; o que o corpo diz sobre situação ou valor nunca é usado. Se as notificações chegam para contas conectadas por OAuth **ainda não foi confirmado** (NC-08, no [portão de produção](#portão-de-produção)).
+
+- Só vale com assinatura `x-signature` conferida com `MP_WEBHOOK_SECRET` (HMAC-SHA256, comparação de tempo constante), como no SDK oficial. A idade do `ts` não é conferida, porque a unidade dele não está confirmada. Sem assinatura válida ou sem o segredo, responde 401 sem ler o corpo nem consultar nada.
+- Aviso autêntico é gravado em `private.payment_notices`, sem o corpo, antes do 200; a consulta roda depois da resposta. A cobrança é achada pela referência e só vale se for da conta que mandou. Cobrança desconhecida responde o mesmo 200, fica gravada sem valor e sem estabelecimento e não muda nada.
+- Se a consulta falhar, o aviso continua pendente, e o agendador e as telas tentam de novo. O aviso pendente reabre a consulta até de cobrança aprovada ou decidida como "não cobrado" há mais de 30 dias, respeitando os 6 s por cobrança e o `Retry-After`.
+- Recusados só viram contagem: somados em memória e gravados em lotes em `private.webhook_rejects`, 1 linha por hora para toda a plataforma e até 60 gravações por linha. No teto, a Plataforma mostra "ou mais". O log leva só o código e a contagem, no máximo 1 linha por minuto em cada instância. É uma contagem aproximada: o que ainda está em memória se perde se a instância encerrar.
+- Outras respostas: 413 para corpo acima de 16 KB; 500 quando não deu para gravar, para o Mercado Pago reenviar.
+
+**Ligar, só por responsável autorizado:** publicar o app com a migração aplicada, definir `MP_WEBHOOK_SECRET` em produção com a assinatura secreta do painel e cadastrar no painel da aplicação a URL `<APP_URL>/mercado-pago/avisos`, com o tópico de ordens (`order`).
+
+**Desligar:** remover a URL no painel do Mercado Pago, ou voltar o app. O agendador continua, o nível de proteção não precisa descer e a migração fica. Estorno de cobrança aprovada volta a não ser detectado.
+
+**Se NC-08 não se confirmar:** não cadastrar a URL (ou removê-la). A conciliação periódica passa a ser o mecanismo principal, estorno e contestação de cobrança aprovada continuam sem detecção, a integração não é declarada pronta para produção e a decisão volta ao desenvolvedor.
+
+## Portão de produção
+
+A integração com o Mercado Pago não é declarada pronta para produção enquanto faltar alguma das 3 conferências abaixo. **As 3 estão pendentes.** Ligar um nível de proteção antes disso é avaliação controlada.
+
+### 1. Webhook com conta conectada por OAuth (NC-08)
+
+Conferir, com confirmação oficial ou teste no Mercado Pago, que a notificação chega para uma conta conectada por OAuth, que a assinatura confere (inclusive as maiúsculas de `data.id` e a unidade de `ts`) e que o corpo traz `type`, `user_id` e `data.external_reference`.
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
+### 2. Estados de contestação e campos de valor e conta recebedora (NC-12)
+
+Conferir o que `settled` e `reimbursed` significam em `charged_back` e em que campos vêm o valor devolvido ou contestado, a conta que recebeu a ordem e a data de aprovação. Até lá, esses campos contam como ausentes (`src/features/online-payment/mercado-pago.ts`).
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
+### 3. Saída dos planos gratuitos
+
+Operação comercial fora dos planos gratuitos, com a Vercel Pro (o Hobby é só para uso não comercial) e o Neon pago.
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
 ## Agendador da conciliação
 
 1 agendamento global, `conciliar-pagamentos`, declarado só no `vercel.json`: `GET /mercado-pago/conciliar` a cada 15 min ([Vercel Schedules](https://vercel.com/docs/schedules)). Criar estabelecimento não cria agendamento.
@@ -263,7 +310,8 @@ O código se comporta assim hoje:
 - **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
 - **Mesmo no nível `online`, a equipe ainda pode receber valor reservado (D2).** Ver [Proteção contra cobrança duplicada](#proteção-contra-cobrança-duplicada).
 - **Com a proteção `desligada`, cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
-- **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
+- **Devolução feita no Mercado Pago só volta para o app pelo aviso:** cobrança paga só é consultada de novo quando chega um [aviso](#avisos-do-mercado-pago-webhook), e a entrega dele não está confirmada. O valor de estorno parcial também não (NC-12).
+- **O aviso consulta a ordem já ligada à cobrança,** mesmo que ele cite outra ordem da mesma referência.
 - **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
 - Sem sinal, só o cardápio da mesa já aberto antes reabre. Enviar pedido e usar as telas da equipe exige internet.
@@ -275,10 +323,10 @@ O código se comporta assim hoje:
 
 Nada desta lista existe no código:
 
-- Antes de tratar o nível `completa` como definitivo, cumprir as 3 conferências do portão de produção: webhook com conta conectada por OAuth, estados de contestação e valores validados no Mercado Pago, e saída dos planos gratuitos.
+- Antes de tratar o nível `completa` como definitivo, cumprir as 3 conferências do [portão de produção](#portão-de-produção).
 
 1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
-2. Receber webhook do Mercado Pago e refletir devoluções.
+2. Fazer o aviso de outra ordem da mesma referência disparar a busca pela referência.
 3. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
 4. Agendar confirmação automática e limpeza, sem depender de tela aberta.
 5. Criar a redefinição de senha do dono.

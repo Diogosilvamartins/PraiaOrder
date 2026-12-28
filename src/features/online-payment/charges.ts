@@ -7,7 +7,7 @@ import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEn
 import type { ChargeKind, ChargeState } from './order-state'
 
 /** Quem pediu a consulta, como fica no histórico. */
-type Asked = 'screen' | 'on_demand' | 'scheduler'
+type Asked = 'screen' | 'on_demand' | 'scheduler' | 'webhook'
 
 const parts = z.number().int().min(0).max(3).default(1) // 0 é só a parte de quem paga.
 /** O valor que a pessoa digitou e viu na tela: se não der para cobrar exatamente ele, nada é cobrado. */
@@ -220,6 +220,20 @@ export async function reconcileScheduled(claimed: (Unresolved & { state: string 
   const now = await Promise.all(claimed.map((c) => stateOf(c.id)))
   const changed = claimed.filter((c, i) => now[i] !== c.state)
   return { failed, changed: changed.length, establishments: changed.map((c) => c.establishment_id) }
+}
+
+/**
+ * A cobrança de um aviso do webhook, respeitando os 6 s e o `Retry-After`. Devolve se o estado mudou.
+ * Sem consulta agora, o aviso segue pendente para o agendador e as telas.
+ */
+export async function reconcileNotice({ charge_id: id, establishment_id: est }: { charge_id: string; establishment_id: string }): Promise<boolean> {
+  if (!onlineEnabled()) return false
+  const open = Array.from(await getDb().execute(sql`
+    select * from private.claim_unresolved(${est}::uuid, null::text, ${id}::uuid, false, 1)`)) as Unresolved[]
+  if (open.length === 0) return false
+  const before = await stateOf(id)
+  await consult(open, 'webhook')
+  return await stateOf(id) !== before
 }
 
 export type Consulted = { checked: number; resolved: number; failed: number }

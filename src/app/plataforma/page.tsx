@@ -14,8 +14,9 @@ import { createPlace, markFee, setPaymentLevel, setStatus } from './actions'
 type Protection = {
   level: ProtectionLevel; next: ProtectionLevel | null; missing: string[]; confirm: Confirmation[]; overReserved: number
 }
-/** O que `public.platform_payment_health` devolve: só contagens, idades e o agendador. */
+/** O que `public.platform_payment_health` devolve: só contagens, idades, o agendador e os avisos. */
 type Health = {
+  webhook: { rejects: { window: string; count: number; atLeast: boolean }[]; unmatched: number }
   scheduler: {
     ok: boolean; everyMinutes: number; limitMinutes: number; lastOkAt: string | null; failures: number; remaining: number
     lastRun: { startedAt: string; finishedAt: string | null; seconds: number | null; result: 'ok' | 'failed' | 'expired' | null } | null
@@ -84,6 +85,24 @@ function Level({ id, q, protection: { level, next, missing, confirm, overReserve
   )
 }
 
+/** Contagens da plataforma toda: nenhum valor, id ou estabelecimento. */
+function Notices({ webhook: { rejects, unmatched } }: { webhook: Health['webhook'] }) {
+  return (
+    <section aria-labelledby="notices" className="card space-y-2">
+      <h2 id="notices" className="font-display text-xl font-bold">Avisos do Mercado Pago</h2>
+      <p>Autênticos sem cobrança correspondente: {unmatched}.</p>
+      {rejects.length === 0 ? <p className="text-muted">Nenhum aviso recusado nas últimas 24 h.</p> : (
+        <div>
+          <p>Recusados nas últimas 24 h, por janela de 1 h:</p>
+          <ul className="list-disc pl-5">
+            {rejects.map((r) => <li key={r.window}>{moment.format(new Date(r.window))}: {r.count}{r.atLeast && ' ou mais'}</li>)}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Charges({ pending }: { pending?: Pending }) {
   if (!pending) return null
   return (
@@ -143,6 +162,7 @@ export default async function Platform({ searchParams }: { searchParams: Promise
           {lastRun?.seconds != null && ` Duração da última: ${lastRun.seconds} s.`} Falhas em 24 h: {scheduler.failures}. Pendências para a próxima: {scheduler.remaining}.
         </p>
       </section>
+      <Notices webhook={health.health.webhook} />
       <form action="/plataforma" className="space-y-3">
         <Field label="Buscar pelo nome" name="q" type="search" defaultValue={q} maxLength={80} />
         <Button variant="secondary">Buscar</Button>
