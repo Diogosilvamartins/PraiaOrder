@@ -84,10 +84,36 @@ export type Excess = Aged & { id: string; origin: 'overpaid' | 'legacy' | 'dupli
   disputed: boolean }
 export type Watch = { debts: Debt[]; excess: Excess[]; over: Aged[]; decided: Decided[] }
 
-/** Listas só de leitura da tela Pagamentos. Para quem não é dono nem gerente, vêm vazias. */
+/** Decisões sobre cobrança, comandas acima do total e o resumo de pendências e excedentes abertos. Para quem não é dono nem gerente, vêm vazias. */
 export async function listWatch(userId: string, establishmentId: string): Promise<Watch> {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.money_watch(${establishmentId}::uuid) as r`))
   return (row.r as Watch | null) ?? { debts: [], excess: [], over: [], decided: [] }
+}
+
+type Move = { cents: number; reason: string | null; evidence: string | null; by: string | null; at: string }
+export type DebtRecord = {
+  id: string; spot: string; minutes: number
+  pending: number; loss: number; courtesy: number; received: number
+  /** Cobranças online ainda sem resultado: sem baixa nem recebimento. */
+  charges: number
+  history: (Move & { kind: string; classification: 'prejuizo' | 'cortesia' | null })[]
+  /** `id` é o registro que se reverte; `cents`, o valor que volta. */
+  undo: { id: string; kind: 'write_off' | 'receive'; cents: number; classification: 'prejuizo' | 'cortesia' | null; backToLoss: number }[]
+}
+export type ExcessRecord = {
+  id: string; spot: string; minutes: number; origin: Excess['origin']; ownerOnly: boolean; disputed: boolean
+  /** O que ainda está sem desfecho, e o que já teve. */
+  cents: number; returned: number; destined: number
+  history: (Move & { kind: string; destination: string | null; consent: string | null; date: string | null })[]
+  /** `openBefore` e `openAfter`: o sem desfecho antes e depois de reverter. */
+  undo: { id: string; kind: 'returned' | 'destined'; cents: number; openBefore: number; openAfter: number }[]
+}
+export type Records = { debts: DebtRecord[]; excess: ExcessRecord[] }
+
+/** Pendências, baixadas e excedentes, com histórico. Para quem não é dono nem gerente, vêm vazios. */
+export async function listRecords(userId: string, establishmentId: string): Promise<Records> {
+  const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.money_records(${establishmentId}::uuid) as r`))
+  return (row.r as Records | null) ?? { debts: [], excess: [] }
 }
 
 /** As cobranças anteriores à correção, por grupo. Para quem não é dono nem gerente, vem vazio. */

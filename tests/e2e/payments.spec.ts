@@ -202,7 +202,7 @@ test('garçom e caixa não veem o aviso nem a área, e a tela responde 404', asy
   }
 })
 
-test('o dono libera a mesa com pendência, a mesa recebe nova ocupação sem dados da anterior e a lista é só de leitura', async ({ browser }) => {
+test('o dono libera a mesa com pendência, e a mesa recebe nova ocupação sem dados da anterior', async ({ browser }) => {
   const { place, screen, tab } = await lostCharge(browser)
   // Os R$ 10,00 em dinheiro e os R$ 30,00 sem resposta cobrem a comanda inteira: não há o que receber.
   const owner = await screen('owner')
@@ -237,7 +237,9 @@ test('o dono libera a mesa com pendência, a mesa recebe nova ocupação sem dad
   await expect(debts).toContainText('Mesa 3 (Areia)')
   await expect(debts).toContainText('R$ 30,00')
   await expect(debts).toContainText('sem evidência')
-  await expect(owner.getByRole('region', { name: 'Pagas acima do total' })).toContainText('Nenhuma')
+  await expect(owner.getByRole('region', { name: 'Excedentes', exact: true })).toContainText('Nenhuma')
+  // Com a cobrança ainda sem resultado, não há baixa nem recebimento.
+  await expect(debts).toContainText('Resolva a cobrança antes')
   await expect(debts.getByRole('button')).toHaveCount(0)
   expect((await root`select status from public.tabs where id = ${tab}`)[0].status).toBe('closed')
 })
@@ -262,6 +264,146 @@ test('o dono reverte uma decisão, e a cobrança volta para a lista', async ({ b
   await expect(owner.getByRole('listitem', { name: 'Cobrança de Mesa 3 (Areia)' })).toBeVisible()
   await expect(decided).toHaveCount(0)
   expect(await charge()).toMatchObject({ status: 'creating', state: 'uncertain' })
+})
+
+/** A comanda do `setup`, fechada devendo os R$ 30,00, como a liberação da mesa deixa. */
+async function owing(browser: Browser) {
+  const base = await setup(browser)
+  const { place, tab } = base
+  await root`update public.establishments set service_percent = 0 where id = ${place.id}`
+  await root`update public.tabs set status = 'closed', closed_at = now() where id = ${tab}`
+  const [{ id: debt }] = await root`insert into public.tab_debts (establishment_id, tab_id) values (${place.id}, ${tab}) returning id`
+  await root`insert into public.tab_debt_moves (establishment_id, debt_id, tab_id, kind, cents, actor_id, actor_role, reason)
+    values (${place.id}, ${debt}, ${tab}, 'released', 3000, ${place.user.id}, 'owner', 'Cliente saiu sem pagar')`
+  const actions = async () => Array.from(await root`select action from public.money_actions where tab_id = ${tab} order by created_at`).map((a) => a.action)
+  return { ...base, actions }
+}
+
+const cells = (dialog: Locator, label: string) => dialog.getByRole('row', { name: new RegExp(`^${label}`) }).getByRole('cell')
+
+async function justify(dialog: Locator, button: string) {
+  await dialog.getByLabel('Justificativa').fill('Conferido com o responsável do turno')
+  await dialog.getByLabel('Referência da evidência').fill(EVIDENCE)
+  await dialog.getByRole('button', { name: button }).click()
+}
+
+test('baixa como prejuízo, com a classificação escolhida na hora, recuperação em parte e reversões', async ({ browser }) => {
+  const { place, screen, actions } = await owing(browser)
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}/pagamentos`)
+  const open = owner.getByRole('listitem', { name: 'Pendência de Mesa 3 (Areia)' })
+  await open.getByRole('button', { name: 'Dar baixa' }).click()
+  const dialog = owner.getByRole('dialog', { name: 'Dar baixa em R$ 30,00?' })
+  await expect(dialog).toContainText('não conta como recebido')
+  await expect(dialog).toContainText('valor que o cliente deixou de pagar')
+  await expect(dialog).toContainText('a casa decidiu não cobrar')
+  for (const radio of await dialog.getByRole('radio').all()) await expect(radio).not.toBeChecked()
+  await expect(cells(dialog, 'Prejuízo')).toHaveText(['R$ 0,00', '—'])
+  // Sem classificação nada é enviado.
+  await justify(dialog, 'Confirmar baixa')
+  await expect(dialog).toBeVisible()
+  expect(await actions()).toEqual([])
+  await dialog.getByRole('radio', { name: /^Prejuízo/ }).check()
+  await expect(cells(dialog, 'Pendente')).toHaveText(['R$ 30,00', 'R$ 0,00'])
+  await expect(cells(dialog, 'Prejuízo')).toHaveText(['R$ 0,00', 'R$ 30,00'])
+  await dialog.getByRole('button', { name: 'Confirmar baixa' }).click()
+
+  const lost = owner.getByRole('listitem', { name: 'Baixa de Mesa 3 (Areia)' })
+  await expect(lost).toContainText('Prejuízo de R$ 30,00')
+  await expect(open).toHaveCount(0)
+  // Cabe na largura do celular.
+  expect(await owner.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+  await lost.getByRole('button', { name: 'Registrar recuperação' }).click()
+  const recover = owner.getByRole('dialog', { name: 'Registrar recuperação de Mesa 3 (Areia)' })
+  await recover.getByLabel('Valor recebido (R$)').fill('12,00')
+  await recover.getByLabel('Forma de recebimento').selectOption('pix')
+  await expect(cells(recover, 'Prejuízo')).toHaveText(['R$ 30,00', 'R$ 18,00'])
+  await expect(cells(recover, 'Recebido')).toHaveText(['R$ 10,00', 'R$ 22,00'])
+  await justify(recover, 'Confirmar recebimento')
+  await expect(lost).toContainText('Prejuízo de R$ 18,00')
+
+  await lost.getByRole('button', { name: 'Reverter recebimento de R$ 12,00' }).click()
+  const unreceive = owner.getByRole('dialog', { name: 'Reverter o recebimento de R$ 12,00?' })
+  await expect(cells(unreceive, 'Prejuízo')).toHaveText(['R$ 18,00', 'R$ 30,00'])
+  await expect(cells(unreceive, 'Recebido')).toHaveText(['R$ 22,00', 'R$ 10,00'])
+  await justify(unreceive, 'Confirmar reversão')
+  await expect(lost).toContainText('Prejuízo de R$ 30,00')
+
+  await lost.getByRole('button', { name: 'Reverter baixa de R$ 30,00' }).click()
+  const undo = owner.getByRole('dialog', { name: 'Reverter a baixa de R$ 30,00?' })
+  await expect(cells(undo, 'Pendente')).toHaveText(['R$ 0,00', 'R$ 30,00'])
+  await expect(cells(undo, 'Prejuízo')).toHaveText(['R$ 30,00', 'R$ 0,00'])
+  await justify(undo, 'Confirmar reversão')
+  await expect(open).toContainText('R$ 30,00')
+  await open.getByText('Ver histórico').click()
+  await expect(open).toContainText('Baixa revertida')
+  expect(await actions()).toEqual(['debt.write_off', 'debt.receive', 'debt.reverted', 'debt.reverted'])
+})
+
+test('o gerente baixa como cortesia, que não aceita recuperação na mão', async ({ browser }) => {
+  const { place, screen, actions } = await owing(browser)
+  const manager = await screen('manager')
+  await manager.goto(`/e/${place.id}/pagamentos`)
+  await manager.getByRole('listitem', { name: 'Pendência de Mesa 3 (Areia)' }).getByRole('button', { name: 'Dar baixa' }).click()
+  const dialog = manager.getByRole('dialog', { name: 'Dar baixa em R$ 30,00?' })
+  await dialog.getByRole('radio', { name: /^Cortesia/ }).check()
+  await expect(cells(dialog, 'Cortesia')).toHaveText(['R$ 0,00', 'R$ 30,00'])
+  await expect(cells(dialog, 'Recebido')).toHaveText(['R$ 10,00', 'R$ 10,00'])
+  await justify(dialog, 'Confirmar baixa')
+  const written = manager.getByRole('listitem', { name: 'Baixa de Mesa 3 (Areia)' })
+  await expect(written).toContainText('Cortesia de R$ 30,00')
+  await expect(written.getByRole('button', { name: 'Registrar recuperação' })).toHaveCount(0)
+  await expect(written.getByRole('button', { name: 'Reverter baixa de R$ 30,00' })).toBeVisible()
+  expect(await actions()).toEqual(['debt.write_off'])
+})
+
+test('devolução em parte e destinação do excedente em contestação, e a reversão da devolução', async ({ browser }) => {
+  const { place, screen, tab, id } = await lostCharge(browser)
+  // R$ 10,00 do `setup` e mais R$ 40,00 em dinheiro numa comanda de R$ 40,00, com o cartão não cobrado.
+  await root`update public.online_charges set status = 'ended', state = 'not_charged' where id = ${id}`
+  const [{ id: payment }] = await root`insert into public.payments (establishment_id, tab_id, method, amount_cents, request_key, created_by)
+    values (${place.id}, ${tab}, 'cash', 4000, ${randomUUID()}, ${place.user.id}) returning id`
+  await root`insert into public.charge_disputes (establishment_id, tab_id, charge_id, payment_id, cents, status)
+    values (${place.id}, ${tab}, ${id}, ${payment}, 3000, 'in_process')`
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}/pagamentos`)
+  const card = owner.getByRole('listitem', { name: 'Excedente de Mesa 3 (Areia)' })
+  await expect(card).toContainText('R$ 10,00 a mais')
+  await expect(card).toContainText('em contestação')
+
+  await card.getByRole('button', { name: 'Registrar devolução' }).click()
+  const back = owner.getByRole('dialog', { name: 'Registrar devolução de Mesa 3 (Areia)' })
+  await expect(back).toContainText('em contestação')
+  await expect(back.getByLabel('Meio da devolução')).toHaveValue('')
+  await expect(back.getByLabel('Valor (R$)')).toHaveValue('')
+  await back.getByLabel('Valor (R$)').fill('4,00')
+  await back.getByLabel('Meio da devolução').selectOption('cash')
+  await back.getByLabel('Data da devolução').fill('2026-01-10')
+  await expect(cells(back, 'Sem desfecho')).toHaveText(['R$ 10,00', 'R$ 6,00'])
+  await expect(cells(back, 'Devolvido')).toHaveText(['R$ 0,00', 'R$ 4,00'])
+  await justify(back, 'Confirmar devolução')
+  await expect(card).toContainText('R$ 6,00 a mais')
+
+  await card.getByRole('button', { name: 'Registrar destinação autorizada' }).click()
+  const destined = owner.getByRole('dialog', { name: 'Registrar destinação autorizada de Mesa 3 (Areia)' })
+  await expect(destined).toContainText('O nome e o WhatsApp informados na mesa não são autorização')
+  await destined.getByLabel('Valor (R$)').fill('6,00')
+  await destined.getByLabel('Destinação', { exact: true }).fill('Gorjeta para a equipe')
+  await destined.getByLabel('Como o cliente autorizou').fill('Disse no balcão que deixava o troco')
+  await destined.getByLabel('Data da autorização').fill('2026-01-10')
+  await expect(cells(destined, 'Destinado')).toHaveText(['R$ 0,00', 'R$ 6,00'])
+  await justify(destined, 'Confirmar destinação')
+  await expect(owner.getByRole('region', { name: 'Excedentes', exact: true })).toContainText('Nenhuma')
+
+  await card.getByRole('button', { name: 'Reverter devolução de R$ 4,00' }).click()
+  const undo = owner.getByRole('dialog', { name: 'Reverter a devolução de R$ 4,00?' })
+  await expect(cells(undo, 'Sem desfecho')).toHaveText(['R$ 0,00', 'R$ 4,00'])
+  await expect(cells(undo, 'Devolvido')).toHaveText(['R$ 4,00', 'R$ 0,00'])
+  await justify(undo, 'Confirmar reversão')
+  await expect(card).toContainText('R$ 4,00 a mais')
+  expect(Array.from(await root`select action from public.money_actions where tab_id = ${tab} order by created_at`).map((a) => a.action))
+    .toEqual(['excess.returned', 'excess.destined', 'excess.reverted'])
 })
 
 /** A mesma comanda, com a proteção ligada e um Pix de R$ 20,00 em aberto, gerado pelo celular do cliente. */

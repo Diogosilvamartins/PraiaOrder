@@ -4,7 +4,14 @@ import { Badge, Button, Empty, Field, Notice } from '@/components/ui'
 import { formatPrice } from '@/features/money'
 import type { Case, Decided, MoneyResult } from '@/features/online-payment/resolve'
 import { useMoney } from './use-money'
-import { age } from './watch'
+
+/** A idade de um registro, na maior unidade inteira. */
+export const age = (minutes: number) => {
+  if (minutes < 60) return `há ${minutes} min`
+  if (minutes < 24 * 60) return `há ${Math.floor(minutes / 60)} h`
+  const days = Math.floor(minutes / (24 * 60))
+  return days === 1 ? 'há 1 dia' : `há ${days} dias`
+}
 
 /** Um caso como a página entrega: as datas já vêm escritas no fuso das barracas. */
 export type CaseView = Omit<Case, 'createdAt' | 'history'> & { created: string; history: { at: string; text: string }[] }
@@ -24,7 +31,7 @@ const MARK: Record<string, string> = {
   account_unavailable: 'A conta do Mercado Pago que gerou esta cobrança não está conectada. Confira no extrato dela.',
 }
 const NAMES: Record<Decision, string> = { charged: 'cobrado', not_charged: 'não cobrado' }
-const NO_ANSWER = 'Sem resposta. Confira a lista antes de tentar de novo.'
+export const NO_ANSWER = 'Sem resposta. Confira a lista antes de tentar de novo.'
 const FAILURES: Partial<Record<MoneyResult['result'], string>> = {
   forbidden: 'Você não pode fazer isso.',
   stale: 'A cobrança mudou antes da sua ação. Confira a lista.',
@@ -65,8 +72,8 @@ function Values({ total, paid, reserved, paidAfter, reservedAfter }: { total: nu
   )
 }
 
-/** A confirmação de uma decisão ou reversão: nada é enviado sem justificativa e referência da evidência. */
-function Confirm({ title, action, children, error, sending, busy, onClose, onConfirm }: {
+/** A confirmação de uma ação financeira: nada é enviado sem justificativa e referência da evidência. */
+export function Confirm({ title, action, children, error, sending, busy, onClose, onConfirm }: {
   title: string; action: string; children: ReactNode; error: string; sending: boolean; busy: boolean
   onClose: () => void; onConfirm: (reason: string, evidence: string) => void
 }) {
@@ -101,7 +108,7 @@ function Confirm({ title, action, children, error, sending, busy, onClose, onCon
   )
 }
 
-const WARNING = 'rounded-control bg-warn-soft p-3 font-semibold text-warn'
+export const WARNING = 'rounded-control bg-warn-soft p-3 font-semibold text-warn'
 
 export function Cases({ establishmentId, cases, decided }: { establishmentId: string; cases: CaseView[]; decided: Decided[] }) {
   const { send, sending, busy } = useMoney(establishmentId)
