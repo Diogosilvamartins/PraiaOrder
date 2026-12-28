@@ -125,6 +125,31 @@ export async function listInventory(userId: string, establishmentId: string): Pr
     .map((row) => ({ ...row, cents: Number(row.cents) })) as LegacyLine[])
 }
 
+type Amount = { count: number; cents: number }
+/** O que `public.payment_metrics` devolve. Cada classe de valor vem em separado. */
+export type Metrics = {
+  unresolved: (Amount & { state: string; oldestMinutes: number })[]
+  manual: { open: number; resolved: number; avgMinutes: number | null }
+  duplicates: number
+  debts: Amount; excess: Amount; loss: Amount; courtesy: Amount
+  recovery: { loss: number; courtesy: number }
+  pixCancels: { cancelled: number; unconfirmed: number }
+  queries: { lastOkAt: string | null; failures: number }
+}
+export type OverReserved = { id: string; spot: string; total: number; paid: number; reserved: number; over: number }
+
+/** Os números e as comandas a conferir. Só para dono e gerente: o banco confere o papel. */
+export async function listMetrics(userId: string, establishmentId: string): Promise<{ metrics: Metrics | null; over: OverReserved[] }> {
+  return withUser(userId, async (tx) => {
+    const [numbers] = await tx.execute(sql`select public.payment_metrics(${establishmentId}::uuid) as r`)
+    const metrics = numbers.r as Metrics | null
+    // A lista recusa quem não é da gestão: sem métricas, não se pergunta.
+    if (!metrics) return { metrics, over: [] }
+    const [list] = await tx.execute(sql`select public.over_reserved_tabs(${establishmentId}::uuid) as r`)
+    return { metrics, over: (list.r as { tabs: OverReserved[] }).tabs }
+  })
+}
+
 /** Separa e consulta já as pendências do estabelecimento, ou só `id`. O banco confere o papel. */
 async function consultNow(userId: string, establishmentId: string, id?: string): Promise<Consulted | 'forbidden'> {
   let claimed: Unresolved[]

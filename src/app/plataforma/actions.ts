@@ -45,7 +45,7 @@ export async function setPaymentLevel(form: FormData) {
   const input = z.object({
     id: z.uuid(),
     level: z.enum(Object.keys(PROTECTION_LEVELS) as [ProtectionLevel, ...ProtectionLevel[]]),
-    confirmations: z.array(z.enum(['published', 'inventory'])),
+    confirmations: z.array(z.enum(['published', 'inventory', 'over_reserved'])),
   }).safeParse({ id: form.get('id'), level: form.get('level'), confirmations: form.getAll('confirm') })
   if (!input.success) redirect('/plataforma?m=invalid')
   // A função do banco recusa quem não é admin da plataforma e confere as condições.

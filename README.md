@@ -68,7 +68,7 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 | Contas e equipe | Login por usuário e senha, 7 funções, gestão de usuários, áreas do menu escondidas por função |
 | Mesa | QR, cardápio, pedido, chamada do garçom, conta por pessoa, cancelamento, cupom |
 | Operação | Quadro de pedidos, mapa de mesas, lista de espera, comandas, PDV com caixa |
-| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional); conciliação, resolução manual, pendências e proteção parcial contra cobrança duplicada |
+| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional); conciliação, resolução manual, pendências, baixas, excedentes, métricas e proteção contra cobrança duplicada, em avaliação controlada |
 | Delivery | Pedido por link, tela do entregador com GPS, acompanhamento pelo cliente |
 | Gestão | Cardápio com custos, eventos, estoque, relatórios, comissão, página pública |
 | Plataforma | Cadastro e suspensão de estabelecimentos, mensalidade marcada à mão, nível de proteção contra cobrança duplicada |
@@ -153,24 +153,46 @@ Dono e gerente recebem 1 aviso por estabelecimento e veem o próprio inventário
 | --- | --- |
 | `desligada` (padrão) | Regras anteriores: só a cobrança de outra pessoa feita há menos de 10 min desconta do que falta |
 | `online` | Nenhuma cobrança online nova passa do que falta descontado o que está reservado. Reserva toda cobrança sem resultado, de qualquer pessoa e idade |
-| `completa` | Ainda não está disponível: a função do banco recusa |
+| `completa` | As regras de `online` e, além delas, o caixa, o PDV e a entrega deixam de receber o que está reservado |
 
 ### Implementado
 
 - O nível sobe um de cada vez e desce sempre, inclusive com cobranças abertas. Nada é apagado, e cada mudança vai para `audit_log` com o nível anterior, o novo e as confirmações.
-- Para subir a `online`, o banco confere que o agendador concluiu uma execução nos últimos 45 min e que não há cobrança sem resultado sem parcela. Quem ativa confirma o que o banco não sabe: a versão publicada tem a proteção e o inventário de cobranças antigas foi conferido.
+- Para subir a `online`, o banco confere que o agendador concluiu uma execução dentro do limite (2 vezes a frequência dele mais 15 min; 45 min na configuração inicial) e que não há cobrança sem resultado sem parcela. Quem ativa confirma o que o banco não sabe: a versão publicada tem a proteção e o inventário de cobranças antigas foi conferido.
+- Para subir a `completa`, só a partir de `online`. Quem ativa confirma a versão publicada e a lista, conferida com o dono, das comandas abertas em que pago + reservado passa do total. A auditoria guarda quantas eram. A lista aparece para dono e gerente em Pagamentos; a Plataforma vê só a quantidade.
 - No nível `online`, a sessão com cobrança sem resultado não abre outra, a divisão da conta fica travada enquanto houver cobrança sem resultado, e as telas mostram o valor reservado.
-- A Plataforma mostra o nível, o que falta para subir, a última execução do agendador e a falha quando não há execução concluída há 45 min.
+- No nível `completa`, o recebimento presencial vai só até o disponível, a venda do PDV que passaria dele é recusada inteira, e a entrega com cobrança sem resultado só é concluída pela exceção de dono ou gerente ("Entregar com pendência").
+- A Plataforma mostra o nível, o que falta para subir, a situação do agendador e, por estabelecimento, só contagens e idades. A falha do agendador é calculada na leitura: cobre erro, agendamento desligado e execução pulada.
+
+### Depois da cobrança: pendência, baixa, excedente e estorno
+
+Vale em todos os níveis. Só dono e gerente, na tela Pagamentos, com justificativa; cada decisão fica registrada e não se apaga.
+
+- **Pendência:** liberar a mesa ou concluir a entrega sem receber deixa o valor em aberto na comanda original.
+- **Baixa:** como prejuízo ou cortesia, sem registrar pagamento. As duas classes nunca são somadas. Recebimento posterior na mão recupera a pendência e o prejuízo, mas não a cortesia; crédito do Mercado Pago recupera qualquer uma.
+- **Excedente:** o pago a mais fica aberto até ser devolvido ou destinado com autorização do cliente.
+- **Estorno e contestação:** quando uma consulta ao Mercado Pago os informa, o valor devolvido sai do recebido e volta a ser devido em separado ("saldo por estorno"). Contestação encerrada fica "a conferir" e não é contada como perda. O app não emite estorno.
+- **Reversão:** baixa, recebimento de pendência, desfecho de excedente e decisão de cobrança podem ser revertidos; o registro original permanece.
+
+### Código entre aparelhos
+
+Com a proteção em `online` ou `completa`, quem gerou a cobrança pode mostrar na tela da mesa um código para continuar o mesmo pagamento em outro celular. Ele vale por 10 minutos, só 1 por vez, e é invalidado no 5º erro. O banco guarda só o hash da parte secreta. O vínculo não permite cancelar nem estornar, e não existe no delivery.
+
+### Métricas e alertas
+
+Dono e gerente veem em Pagamentos os números do próprio estabelecimento e os alertas abertos: cobrança para resolver, suspeita de pagamento em dobro, excedente, pendência, crédito depois de "não cobrado" ou de baixa, estorno, contestação, chave do Mercado Pago recusada e cobrança sem consulta no prazo. Cada condição gera 1 alerta até terminar; o de crédito depois de uma decisão e o de estorno aparecem por 7 dias. Sem tela aberta, o aviso no celular depende do agendador.
 
 ### Limitações do nível `online`
+
+No nível `completa`, o banco fecha a primeira delas.
 
 - A equipe ainda pode receber valor reservado (D2): em Comandas, na venda do PDV para a mesa e na entrega concluída. A tela avisa, mas não impede, e o cliente pode pagar 2 vezes.
 - Em Entregas, concluir ainda exige registrar o que falta como recebido. A saída é cancelar o Pix, conciliar agora ou resolver a cobrança.
 - O banco não sabe qual versão do app está publicada: vale a confirmação de quem ativa.
 
-### Ativar e voltar atrás
+### Ativar
 
-Ativar é passo de um responsável autorizado, um estabelecimento por vez: conferir o inventário (`pnpm payments:inventory`), resolver os casos de conta desconhecida ou trocada, conferir a última execução do agendador, explicar à equipe que o aviso não bloqueia e só então subir o nível.
+Ativar é passo de um responsável autorizado, um estabelecimento por vez: conferir o inventário (`pnpm payments:inventory`), resolver os casos de conta desconhecida ou trocada, conferir a última execução do agendador, explicar à equipe que o aviso não bloqueia e só então subir o nível. Para `completa`, conferir antes com o dono a lista de comandas com pago + reservado acima do total, resolver cada uma e ter dono ou gerente disponível no turno. Um estabelecimento por vez.
 
 ### Voltar atrás
 
@@ -178,7 +200,8 @@ Antes de voltar o app, é preciso descer o nível ao que a versão de destino su
 
 | Versão de destino | Passo | O que volta a acontecer |
 | --- | --- | --- |
-| Tem a ativação (`20261227000013_payment_activation.sql`) | Manter em `online` (se estiver em `completa`, descer o nível para `online`) | Saindo de `completa`, a equipe volta a poder receber valor reservado (D2) |
+| Tem as métricas (`20261227000020_payment_metrics.sql`) | Nenhum: o nível pode ficar | Nada |
+| Tem a ativação (`20261227000013_payment_activation.sql`), sem as métricas | Manter em `online` (se estiver em `completa`, descer o nível para `online`) | Saindo de `completa`, a equipe volta a poder receber valor reservado (D2); alertas novos aparecem com texto genérico, e a chave recusada deixa de ser anotada |
 | Anterior à ativação | Descer o nível para `desligada` e só então voltar o app | Cobrança online pode cobrar de novo o que já está reservado há mais de 10 min ou pela própria pessoa, e a divisão destrava depois de 10 min |
 
 As migrações ficam: nenhum dado é apagado.
@@ -252,7 +275,7 @@ O código se comporta assim hoje:
 
 Nada desta lista existe no código:
 
-- Liberar o nível `completa`, em que o banco recusa o recebimento presencial acima do disponível.
+- Antes de tratar o nível `completa` como definitivo, cumprir as 3 conferências do portão de produção: webhook com conta conectada por OAuth, estados de contestação e valores validados no Mercado Pago, e saída dos planos gratuitos.
 
 1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
 2. Receber webhook do Mercado Pago e refletir devoluções.

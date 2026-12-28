@@ -1,11 +1,13 @@
 import { PanelPage } from '@/components/panel'
 import { formatPrice } from '@/features/money'
 import { LEGACY_GROUPS, type LegacyLine } from '@/features/online-payment/legacy-groups'
-import { listCases, listInventory, listRecords, listWatch, type Case } from '@/features/online-payment/resolve'
+import { listCases, listInventory, listMetrics, listRecords, listWatch, type Case } from '@/features/online-payment/resolve'
+import { staffFeed } from '@/features/service/staff'
 import { pageContext } from '../page-context'
 import { Cases } from './cases'
 import { Debts } from './debts'
 import { ExcessList } from './excess'
+import { Alerts, MetricsPanel, OverReservedTabs } from './metrics'
 
 const when = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Bahia' })
 
@@ -50,11 +52,16 @@ export default async function Payments({ params }: { params: Promise<{ establish
   const { over, decided } = await listWatch(user.id, place.id)
   const { debts, excess } = await listRecords(user.id, place.id)
   const inventory = await listInventory(user.id, place.id)
+  const { metrics, over: overReserved } = await listMetrics(user.id, place.id)
+  const feed = await staffFeed(user.id, place.id)
   return (
     <PanelPage title="Pagamentos" subtitle="Cobranças online sem resultado, pendências e valores pagos a mais." narrow>
+      <Alerts keys={feed?.alerts ?? []} />
       <Cases establishmentId={place.id} cases={cases.map(({ createdAt, history, ...item }) => ({ ...item, created: when.format(createdAt), history: history.map(step) }))} decided={decided} />
       <Debts establishmentId={place.id} debts={debts} />
       <ExcessList establishmentId={place.id} excess={excess} over={over} owner={place.role === 'owner'} />
+      <OverReservedTabs tabs={overReserved} />
+      {metrics && <MetricsPanel metrics={metrics} states={STATES} />}
       <LegacyInventory lines={inventory} />
     </PanelPage>
   )

@@ -196,21 +196,58 @@ Condições para cobrar:
 
 ### Nível de proteção
 
-Em `db/migrations/20261227000003_tab_money.sql` e `20261227000013_payment_activation.sql`. **Avaliação controlada, não pronta para produção.**
+Em `db/migrations/20261227000003_tab_money.sql`, `20261227000013_payment_activation.sql`, `20261227000019_counter_payments.sql` e `20261227000020_payment_metrics.sql`. **Avaliação controlada, não pronta para produção.**
 
 | Level | Effect |
 | --- | --- |
 | `desligada` | Sem linha em `payment_protection`; é o padrão |
 | `online` | Bloqueia cobrança online nova sobre valor reservado |
-| `completa` | Recusado por `public.set_payment_level` (`full_unavailable`) |
+| `completa` | As regras de `online`, mais o recebimento presencial limitado ao disponível e a entrega à espera da cobrança |
 
 - Só o admin da plataforma lê e muda (`public.payment_level_status`, `public.set_payment_level`), um estabelecimento por vez.
 - Sobe um nível por vez e desce sempre; repetir o nível atual não grava nada.
-- Para `online`: execução do agendador com resultado `ok` nos últimos 45 min (`scheduler`), nenhuma cobrança não resolvida sem parcela (`legacy`) e as confirmações `published` e `inventory`. A recusa devolve os códigos que faltam.
+- Para `online`: execução do agendador com resultado `ok` dentro de `private.late_after()` (`scheduler`), nenhuma cobrança não resolvida sem parcela (`legacy`) e as confirmações `published` e `inventory`. A recusa devolve os códigos que faltam.
+- Para `completa`: só a partir de `online` (`one_step`), com as confirmações `published` e `over_reserved`. A lista conferida vem de `public.over_reserved_tabs` (comandas abertas com pago + reservado acima do total); a auditoria guarda a quantidade em `overReserved`. A lista não bloqueia a subida.
 - Cada mudança grava `payment.level_changed` em `audit_log`, com `from`, `to` e `confirmations`.
 - Cobrança iniciada antes da mudança segue na conciliação e conta na reserva do nível novo.
 - No nível `online`, a equipe ainda pode receber valor reservado (D2): Comandas, PDV e Entregas só avisam.
-- Rollback: antes de voltar o app, descer o nível ao que a versão de destino suporta: `online` se ela incluir a ativação, `desligada` se for anterior. Passo a passo no `README.md`.
+- No nível `completa`, lido depois da trava da comanda: `public.add_payment` responde `bad` acima do disponível; `public.pdv_sale` recusa a venda inteira com `reserved`; `public.delivery_step('done')` responde `pending_online`. A saída é `public.deliver_with_debt` (dono ou gerente), que conclui a entrega com pendência.
+- Rollback: antes de voltar o app, descer o nível ao que a versão de destino suporta: o atual se ela incluir as métricas, `online` se incluir só a ativação, `desligada` se for anterior. Passo a passo no `README.md`.
+
+### Pendência, baixa e recuperação
+
+Em `db/migrations/20261227000008_tab_debts.sql`, `20261227000014_debt_outcomes.sql` e `20261227000017_action_revert.sql`; vale em todos os níveis.
+
+- `public.release_tab` e `public.deliver_with_debt` encerram a comanda com o valor em aberto (`tab_debts`); o pendente é calculado na leitura (`private.tab_money`).
+- `public.write_off_debt` baixa como `prejuizo` ou `cortesia`; exige nada reservado. `public.receive_debt` recebe na mão o pendente ou o prejuízo, nunca a cortesia; crédito do Mercado Pago recupera os dois.
+- `public.revert_action` desfaz baixa, recebimento, desfecho de excedente ou decisão de cobrança com um lançamento novo; a reversão não se reverte e não reabre comanda.
+
+### Excedente e estorno
+
+Em `db/migrations/20261227000015_tab_excess.sql` e `20261227000016_payment_returns.sql`; vale em todos os níveis.
+
+- `tab_excess`: pago acima do total (`overpaid`, `legacy`) ou segunda ordem aprovada (`duplicate_order`). `public.resolve_excess` registra devolução (`returned`) ou destinação autorizada (`destined`, com destino, autorização e data). O devolvido e o destinado não quitam consumo novo.
+- Devolução manual segue o limite de anulação: o gerente só no dia do recebimento e com o caixa original aberto; sem um recebimento único de origem, só o dono.
+- Estorno informado pelo Mercado Pago (`private.charge_returned`) entra em `payment_returns`; o valor volta a ser devido em separado (`tabs.refund_due_cents`, ou pendência na comanda encerrada). Parcial sem valor confirmado não muda o saldo e marca a cobrança para conferir.
+- Contestação (`charge_disputes`): `settled` e `reimbursed` ficam como resultado a conferir, sem contar perda.
+
+### Código entre aparelhos
+
+Em `db/migrations/20261227000018_intent_links.sql` e `src/features/online-payment/link.ts`; vale em `online` e `completa`, só na mesa.
+
+- A sessão que criou a parcela com cobrança sem resultado gera o código; a outra sessão da mesma comanda o apresenta (`POST /mesa/pagar/vinculo`).
+- Identificador público de 8 letras e parte secreta de 128 bits; o banco guarda só o hash. Validade de 10 min e 1 código em vigor por parcela.
+- Limites: 5 erros por código; 10 tentativas por sessão e 15 erros por parcela em 10 min (`private.link_limits`).
+- A sessão vinculada vê o Pix ou cartão daquela parcela. O vínculo não permite cancelar nem estornar.
+
+### Métricas e alertas
+
+Em `db/migrations/20261227000020_payment_metrics.sql`.
+
+- `public.payment_metrics` (dono e gerente) e `public.platform_payment_health` (admin da plataforma, só contagens, idades e agendador).
+- `private.late_after()`: 2 vezes a frequência informada na última execução (15 min se nenhuma) mais 15 min. Serve ao agendador e à cobrança sem consulta bem-sucedida (`private.charge_late`), contada do vencimento do intervalo de consulta.
+- `staff_feed` dá a dono e gerente 1 chave por condição: `duplicidade`, `pendencia`, `credito` (7 dias), `chave`, `atraso`, além de `resolver`, `legado`, `excedente`, `estorno`, `contestacao` e `conferir`.
+- Chave recusada: resposta 401 ou 403 num envio ou consulta grava `payment_accounts.key_rejected_at` (`private.key_checked`); consulta aceita ou chave nova limpa.
 
 ### Conciliação
 
@@ -307,7 +344,7 @@ Comportamento do código atual:
 | --- | --- | --- |
 | Cartão `unknown` só é conciliado quando a busca pela referência acha o pedido | Até lá o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão após 10 min, e pagar 2 vezes | `src/features/online-payment/charges.ts`, `private.claim_unresolved`, `private.start_charge` |
 | Com a proteção `desligada`, cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
-| No nível `online`, a equipe ainda pode receber valor reservado (D2) | O cliente pode pagar 2 vezes; há só o aviso | `public.add_payment`, `src/app/e/[establishmentId]/comandas/pay.tsx` |
+| No nível `online`, a equipe ainda pode receber valor reservado (D2) | O cliente pode pagar 2 vezes; há só o aviso. O nível `completa` impede | `public.add_payment`, `src/app/e/[establishmentId]/comandas/pay.tsx` |
 | Cobrança paga não é consultada de novo | Devolução feita no Mercado Pago não aparece no app | `private.claim_unresolved` |
 | Confirmação automática e limpeza dependem de tela consultando | Sem consulta, as duas param; a conciliação segue pelo agendador | `src/app/e/[establishmentId]/novidades/route.ts` |
 | Sem redefinição da senha do dono | Dono que esquece a senha não a recupera pelo app | `private.manages` |

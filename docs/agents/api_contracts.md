@@ -29,7 +29,7 @@ Autenticação: cookie de sessão do Better Auth, conferido por `sessionUser()`.
 | --- | --- | --- | --- |
 | POST | `/acao` | ação por `kind` | `{result}` |
 | POST | `/pdv/acao` | caixa ou venda por `kind` | venda: `{number, cents, closed}` ou `{error}`; outros: `{result}` |
-| POST | `/pagamentos/acao` | `{kind: reconcile, id?}`, `{kind: cancel-pix, id, reason}`, `{kind: resolve, id, decision: charged\|not_charged, reason, evidence, seen}`, `{kind: release-tab, id, reason, evidence?}` ou `{kind: revert, id, reason, evidence}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad`; `resolve`, `release-tab` e `revert`: `ok\|stale\|forbidden\|bad\|in_review` |
+| POST | `/pagamentos/acao` | `{kind: reconcile, id?}`, `{kind: cancel-pix, id, reason}`, `{kind: resolve, id, decision: charged\|not_charged, reason, evidence, seen}`, `{kind: release-tab, id, reason, evidence?}`, `{kind: deliver-with-debt, id, reason, evidence?}`, `{kind: revert, id, reason, evidence}`, `{kind: write-off, id, classification: prejuizo\|cortesia, reason, evidence}`, `{kind: receive-debt, id, method, cents, key, reason, evidence}` ou `{kind: resolve-excess, id, outcome: returned\|destined, cents, date, key, method?, destination?, consent?, reason, evidence}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad`; os demais: `ok\|stale\|forbidden\|bad\|in_review` |
 | GET | `/novidades` | nenhum | `{rev, alerts[]}` |
 | GET | `/avisos` | nenhum | `{key}` (chave pública VAPID) |
 | POST | `/avisos` | `{endpoint, keys: {p256dh, auth}}` | `{result: ok\|bad\|forbidden}` |
@@ -55,7 +55,7 @@ Tipos de `POST /acao` (`src/features/service/staff.ts`):
 | `queue` | `id`, `step: call\|seat\|cancel`, `spotId?` |
 | `deliver` | `id`, `step: take\|back\|done`, `courier?`, `method?` |
 
-- Resultados: `ok`, `closed`, `locked`, `busy`, `delivery`, `unpaid`, `tab_open`, `called`, `stale`, `forbidden`, `bad`.
+- Resultados: `ok`, `closed`, `locked`, `busy`, `delivery`, `unpaid`, `tab_open`, `called`, `stale`, `forbidden`, `bad`. No nível `completa`, `pay` responde `bad` acima do disponível, e `deliver` com `done` responde `pending_online` com cobrança sem resultado.
 
 Confirmar um pedido (`tests/db/delivery.test.ts`):
 
@@ -78,7 +78,7 @@ Tipos de `POST /pdv/acao` (`src/features/pdv/pdv.ts`):
 | `close` | `id`, `counted`, `note` |
 | `sale` | `key`, `note`, `spotId\|null`, `place`, `method: cash\|pix\|credit\|debit\|null`, `cents`, `handed`, `items[]` |
 
-- Erros da venda: `forbidden`, `invalid`, `cash_closed`, `gone`, `unavailable_item`, `doneness`, `price`. `price` vale para toda venda; `cash_closed`, só com pagamento.
+- Erros da venda: `forbidden`, `invalid`, `cash_closed`, `gone`, `unavailable_item`, `doneness`, `price` e, no nível `completa`, `reserved`. `price` vale para toda venda; `cash_closed`, só com pagamento.
 - Resultados do caixa: `ok`, `stale`, `forbidden`, `bad`.
 
 Venda de balcão e a resposta (`tests/db/pdv.test.ts`):
@@ -131,6 +131,7 @@ Autenticação: cookie `praia_mesa` (12 h).
 | POST | `/mesa/garcom` | `{on}` | `{result: ok\|session}` |
 | POST | `/mesa/conta` | `{cashFor\|null, card?, value?}` | `{result: ok\|session\|bad\|off}` |
 | POST | `/mesa/pagar` | Pix ou cartão | `{result}` |
+| POST | `/mesa/pagar/vinculo` | `{}` gera o código; `{code}` o usa | `{result: ok\|invalid\|session\|too_many, code?, until?}` |
 | POST | `/mesa/cancelar` | `{orderId, reason}` | `{result: ok\|cancelled\|out\|stale\|session\|bad}` |
 | POST | `/mesa/sair` | conteúdo JSON | `{result: ok}` |
 
@@ -269,12 +270,16 @@ A maioria termina em redirecionamento com `?m=<code>`. `save` (cardápio e event
 | `src/app/e/[establishmentId]/mesas/espera/actions.ts` | `add` |
 | `src/app/e/[establishmentId]/usuarios/actions.ts` | `create`, `resetPassword`, `changeRole`, `remove` |
 
-`setPaymentLevel` recebe `id`, `level` (`desligada`, `online` ou `completa`) e `confirm` (`published`, `inventory`) e redireciona com `m=ok` ou `m=level&missing=<códigos>`. Funções que ela e a tela usam, só para o admin da plataforma (`42501` para os demais):
+`setPaymentLevel` recebe `id`, `level` (`desligada`, `online` ou `completa`) e `confirm` (`published`, `inventory`, `over_reserved`) e redireciona com `m=ok` ou `m=level&missing=<códigos>`. Funções que ela e a tela usam, só para o admin da plataforma (`42501` para os demais):
 
 | Function | Returns |
 | --- | --- |
-| `public.payment_level_status(est)` | `{level, next, missing[], unadopted, schedulerOk, lastRun}`; com `est` nulo, só o agendador |
-| `public.set_payment_level(est, new_level, confirmations)` | lista vazia se mudou ou já estava; senão `scheduler`, `legacy`, `confirm_published`, `confirm_inventory`, `one_step`, `full_unavailable` ou `bad` |
+| `public.payment_level_status(est)` | `{level, next, missing[], confirm[], overReserved, unadopted, schedulerOk, lastRun}` |
+| `public.platform_payment_health()` | `{scheduler, places[{id, unresolved, oldestMinutes, manual, late}]}`, sem valor, nome, mesa ou WhatsApp |
+| `public.over_reserved_tabs(est)` | dono e gerente: `{count, tabs[]}`; admin da plataforma: `{count}` |
+| `public.set_payment_level(est, new_level, confirmations)` | lista vazia se mudou ou já estava; senão `scheduler`, `legacy`, `confirm_published`, `confirm_inventory`, `confirm_over_reserved`, `one_step` ou `bad` |
+
+`public.payment_metrics(est)` devolve a dono e gerente os números da tela Pagamentos, e nulo aos demais.
 
 ### Message formats
 
@@ -296,6 +301,10 @@ Não existe fila nem tópico. Saem do servidor o push da equipe, depois da respo
 | `levar`, `entrega` | Entrega esperando; a própria entrega mudou |
 | `resolver` | Cobrança online para resolver, só para dono e gerente |
 | `legado` | Cobranças antigas para conferir, 1 por estabelecimento, só para dono e gerente |
+| `excedente`, `pendencia` | Pago a mais sem desfecho; conta em aberto. Só dono e gerente |
+| `duplicidade`, `credito` | Suspeita de pagamento em dobro; crédito depois de "não cobrado" ou de baixa. Só dono e gerente |
+| `estorno`, `contestacao`, `conferir` | Devolução, contestação ou valor a conferir. Só dono e gerente |
+| `chave`, `atraso` | Chave do Mercado Pago recusada; cobrança sem consulta no prazo. 1 por estabelecimento, só dono e gerente |
 
 **Corpo do Web Push** (`tests/db/push.test.ts`); `url` é `/e/<establishmentId>`:
 

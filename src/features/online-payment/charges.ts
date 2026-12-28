@@ -79,6 +79,11 @@ export function safeMessage(error: unknown): string {
 
 const ended: ChargeState[] = ['refused', 'cancelled', 'expired']
 
+/** Recusa da própria chave, e não do pedido: a cobrança segue reservada e o dono é avisado. */
+const keyRejected = (error: unknown) => error instanceof MercadoPagoError && (error.status === 401 || error.status === 403)
+const markKey = (establishment: string, account: string | null, rejected: boolean) =>
+  getDb().execute(sql`select private.key_checked(${establishment}, ${account}, ${rejected})`)
+
 /** O valor é do banco. Com `order`, cobra aquele pedido de delivery; sem, a comanda da mesa. */
 export async function startPayment(hash: string, body: unknown, order?: { id: string }): Promise<{ result: PayResult }> {
   if (!onlineEnabled()) return { result: 'off' }
@@ -126,6 +131,7 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   } catch (error) {
     log(error)
     const status = error instanceof MercadoPagoError ? error.status : null
+    if (keyRejected(error)) await markKey(started.establishment, null, true).catch(log)
     // 402 no único envio é a prova de que nada foi cobrado.
     if (error instanceof MercadoPagoError && error.refused) {
       await move(started.id, 'refused', 'send', { reason: 'http_402' })
@@ -174,6 +180,7 @@ async function ask(charges: Unresolved[], origin: Asked): Promise<number> {
   const checked = (id: string, ok: boolean, retryAfter: number | null = null) =>
     getDb().execute(sql`select private.charge_checked(${id}, ${ok}, ${retryAfter}::integer)`)
   let failed = 0
+  let rejected = false
   await Promise.all(charges.map(async (c) => {
     try {
       // Prova de recusa, cancelamento ou expiração encerra nesta mesma consulta.
@@ -182,11 +189,16 @@ async function ask(charges: Unresolved[], origin: Asked): Promise<number> {
       await checked(c.id, true)
     } catch (error) {
       failed++
+      rejected ||= keyRejected(error)
       console.error('Consulta de cobrança falhou', c.id, safeMessage(error))
       const retryAfter = error instanceof MercadoPagoError ? error.retryAfter : undefined
       await checked(c.id, false, retryAfter ?? null).catch((failure) => console.error('Consulta de cobrança sem registro', c.id, safeMessage(failure)))
     }
   }))
+  // Uma recusa basta; sem nenhuma, uma resposta aceita encerra o aviso.
+  if (rejected || failed < charges.length) {
+    await markKey(establishment, account, rejected).catch((failure) => console.error('Chave sem registro', establishment, safeMessage(failure)))
+  }
   return failed
 }
 

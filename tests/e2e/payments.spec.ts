@@ -2,7 +2,7 @@
  * Ações que mexem em dinheiro são de dono ou gerente (T16 e T20 da SPEC pagamentos-duplicados-mercado-pago):
  * a rota CT-07, as telas e a tela Pagamentos. As respostas do Mercado Pago são cobertas em `tests/db/pix-cancel.test.ts`
  * e `tests/db/payment-resolve.test.ts`. Só os testes do aviso de pagamento em verificação (T34) conectam a conta.
- * No fim, o nível de proteção na tela da Plataforma (T38).
+ * No fim, o nível de proteção na tela da Plataforma (T38) e as métricas com o nível `completa` (T58).
  */
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
@@ -581,8 +581,8 @@ test('o admin da plataforma vê o que falta, sobe o nível para online e desce',
   const place = await newPlace()
   const boss = await newUser()
   await root`insert into public.platform_admins (user_id) values (${boss.id})`
-  // O agendador é global: aqui ele não conclui há 2 dias.
-  await root`update private.reconcile_runs set finished_at = now() - interval '2 days' where finished_at > now() - interval '2 days'`
+  // O agendador é global: aqui ele não conclui há 10 dias.
+  await root`update private.reconcile_runs set finished_at = now() - interval '10 days' where finished_at > now() - interval '10 days'`
   const level = async () => (await root`select level from public.payment_protection where establishment_id = ${place.id}`)[0]?.level ?? 'desligada'
 
   await signIn(page, boss.username)
@@ -592,7 +592,7 @@ test('o admin da plataforma vê o que falta, sobe o nível para online e desce',
   await expect(panel).toContainText('Falha do agendador')
   const row = page.getByTestId(`place-${place.name}`)
   await expect(row).toContainText('Proteção: desligada')
-  await expect(row).toContainText('O agendador não concluiu uma execução nos últimos 45 minutos.')
+  await expect(row).toContainText('O agendador não concluiu uma execução no prazo esperado.')
   await expect(row).not.toContainText('a equipe ainda pode receber valor reservado')
 
   const raise = async () => {
@@ -602,7 +602,7 @@ test('o admin da plataforma vê o que falta, sobe o nível para online e desce',
     await row.getByRole('button', { name: 'Subir para online' }).click()
   }
   await raise()
-  await expect(page.getByRole('status')).toContainText('Nível não alterado. O agendador não concluiu uma execução nos últimos 45 minutos.')
+  await expect(page.getByRole('status')).toContainText('Nível não alterado. O agendador não concluiu uma execução no prazo esperado.')
   expect(await level()).toBe('desligada')
 
   await root`insert into private.reconcile_runs (finished_at, result) values (now(), 'ok')`
@@ -613,7 +613,7 @@ test('o admin da plataforma vê o que falta, sobe o nível para online e desce',
   await expect(page.getByRole('status')).toHaveText('Salvo.')
   await expect(row).toContainText('Proteção: online')
   await expect(row).toContainText('No nível online, a equipe ainda pode receber valor reservado')
-  await expect(row).toContainText('O nível completa ainda não está disponível.')
+  await expect(row.getByText('Ligar o nível completa')).toBeVisible()
   expect(await level()).toBe('online')
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/protecao.png`, fullPage: true })
 
@@ -624,4 +624,48 @@ test('o admin da plataforma vê o que falta, sobe o nível para online e desce',
   await row.getByRole('button', { name: 'Desligar a proteção' }).click()
   await expect(row).toContainText('Proteção: desligada')
   expect(await level()).toBe('desligada')
+})
+
+test('o admin sobe de online para completa, vê o agendador parado, e o dono vê os números em separado', async ({ browser, page }) => {
+  const { place, tab, screen } = await setup(browser)
+  await root`update public.establishments set service_percent = 0 where id = ${place.id}`
+  await protectPayments(place.id, 'online')
+  // R$ 10,00 recebidos e R$ 40,00 reservados numa conta de R$ 40,00.
+  await root`insert into public.online_charges (establishment_id, tab_id, amount_cents, kind, status, state, created_at, state_at)
+    values (${place.id}, ${tab}, 4000, 'card', 'creating', 'uncertain', now() - interval '2 hours', now() - interval '2 hours')`
+  await root`update private.reconcile_runs set finished_at = now() - interval '10 days' where finished_at > now() - interval '10 days'`
+  const boss = await newUser()
+  await root`insert into public.platform_admins (user_id) values (${boss.id})`
+
+  await signIn(page, boss.username)
+  await page.goto(`/plataforma?q=${encodeURIComponent(place.name)}`)
+  const panel = page.getByRole('region', { name: 'Proteção contra cobrança duplicada' })
+  await expect(panel).toContainText('Falha do agendador: nenhuma execução concluída')
+  await expect(panel).toContainText('Avaliação controlada, ainda não pronta para produção')
+  const row = page.getByTestId(`place-${place.name}`)
+  await expect(row).toContainText('Cobranças sem resultado: 1')
+  await expect(row).toContainText('Comandas com pago + reservado acima do total: 1')
+  await expect(row).not.toContainText(/R\$|Mesa 3/)
+
+  await row.getByText('Ligar o nível completa').click()
+  await row.getByLabel('A versão publicada já tem a proteção').check()
+  await row.getByLabel('A lista de comandas com valor acima do total foi conferida com o dono').check()
+  await row.getByRole('button', { name: 'Subir para completa' }).click()
+  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  await expect(row).toContainText('Proteção: completa')
+  await expect(panel).toContainText('Avaliação controlada, ainda não pronta para produção')
+
+  for (const role of ['owner', 'manager'] as const) {
+    const staff = await screen(role)
+    await staff.goto(`/e/${place.id}/pagamentos`)
+    const numbers = staff.getByRole('region', { name: 'Números da proteção' })
+    await expect(numbers.getByRole('listitem').filter({ hasText: /^Prejuízo/ })).toHaveText('Prejuízo: 0R$ 0,00')
+    await expect(numbers.getByRole('listitem').filter({ hasText: /^Cortesia/ })).toHaveText('Cortesia: 0R$ 0,00')
+    await expect(numbers).toContainText('Sem resposta: 1')
+    await expect(staff.getByRole('region', { name: 'Alertas abertos' })).toContainText('Cobranças antigas para conferir')
+    const over = staff.getByRole('region', { name: 'Pago + reservado acima do total' })
+    await expect(over).toContainText('Mesa 3 (Areia)')
+    await expect(over).toContainText('R$ 10,00 acima')
+    if (process.env.SHOTS) await staff.screenshot({ path: `${process.env.SHOTS}/metricas-${role}.png`, fullPage: true })
+  }
 })
