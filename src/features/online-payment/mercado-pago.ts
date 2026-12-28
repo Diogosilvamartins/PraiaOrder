@@ -1,7 +1,7 @@
 import 'server-only'
 import { z } from 'zod'
 import { env } from '@/env'
-import { chargeState, type ChargeKind } from './order-state'
+import { chargeState, type ChargeKind, type ChargeState } from './order-state'
 
 /**
  * `refused`: o Mercado Pago processou e recusou (402). Tentar de novo igual não costuma resolver.
@@ -128,29 +128,57 @@ const status = z.object({
   external_reference: z.string(), total_amount: z.coerce.string(),
 })
 
+// NC-12 e P13: os campos abaixo ainda não foram confirmados oficialmente. Até lá, contam como dado ausente: o
+// saldo não muda, e contestação sem pagamento vai para resolução manual. Só estas funções os leem.
+/** Total já devolvido da ordem, em centavos. */
+const refundedCents: (order: Order) => number | null = () => null
+/** Conta que recebeu a ordem. */
+const receiverAccount: (order: Order) => string | null = () => null
+/** Data de aprovação do pagamento. */
+const approvalDate: (order: Order) => string | null = () => null
+
+type Order = z.infer<typeof status>
+
+/** O que a ordem informa. `detail` separa contestação em andamento da concluída. */
+export type OrderFacts = {
+  state: ChargeState; detail?: string; orderId: string; reference: string; cents: number
+  refunded: number | null; account: string | null; approvedAt: string | null
+}
+
+const contested = (state: ChargeState) => state === 'disputed' || state === 'dispute_closed'
+
+const facts = (order: Order, kind: ChargeKind): OrderFacts => ({
+  state: chargeState(order.status, order.status_detail, kind), detail: order.status_detail, orderId: order.id,
+  reference: order.external_reference, cents: Math.round(Number(order.total_amount) * 100),
+  refunded: refundedCents(order), account: receiverAccount(order), approvedAt: approvalDate(order),
+})
+
 /**
- * Situação da ordem, só se for da nossa cobrança e no valor certo.
+ * Situação da ordem, só se for da nossa cobrança e no valor certo. A contestação volta mesmo divergente: quem
+ * confere é o banco, e a divergência não é falha de consulta.
  * O meio vem da cobrança registrada no banco.
  */
-export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number; kind: ChargeKind }) {
+export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number; kind: ChargeKind }): Promise<OrderFacts> {
   const found = await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, status, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
-  if (found.id !== charge.orderId || found.external_reference !== charge.id || Number(found.total_amount) !== charge.cents / 100) {
+  const order = facts(found, charge.kind)
+  if (found.id !== charge.orderId || (!contested(order.state)
+    && (found.external_reference !== charge.id || Number(found.total_amount) !== charge.cents / 100))) {
     throw new Error('Mercado Pago: a cobrança consultada não confere')
   }
-  return chargeState(found.status, found.status_detail, charge.kind)
+  return order
 }
 
 const DAY = 86_400_000
 const found = z.object({
-  data: z.array(z.object({
-    id: z.string().min(1), status: z.string(), status_detail: z.string().optional(),
-    external_reference: z.string(), total_amount: z.coerce.string(),
+  data: z.array(status.extend({
+    id: z.string().min(1),
     transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1).optional() }).optional() })) }).optional(),
   })),
 })
 
 /**
- * Procura a ordem de uma cobrança que ficou sem número, pela referência externa. Só volta o que confere em referência e valor.
+ * Procura a ordem de uma cobrança que ficou sem número, pela referência externa. Só volta o que confere em referência e valor,
+ * e, com `stray`, a contestação de mesma referência e outro valor, que só serve para marcar.
  * Lista vazia não prova que não houve cobrança. O período aceito é de até 30 dias e cobre a criação, com um dia de folga.
  */
 export async function searchOrders(accessToken: string, charge: { id: string; cents: number; kind: ChargeKind; createdAt: Date }) {
@@ -161,9 +189,9 @@ export async function searchOrders(accessToken: string, charge: { id: string; ce
     end_date: new Date(Math.min(Date.now() + DAY, begin + 30 * DAY)).toISOString(),
   })
   const { data } = await call(`/v1/orders?${query}`, found, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
-  return data.filter((o) => o.external_reference === charge.id && Number(o.total_amount) === charge.cents / 100).map((o) => ({
-    orderId: o.id, state: chargeState(o.status, o.status_detail, charge.kind), code: o.transactions?.payments[0]?.payment_method?.qr_code ?? null,
-  }))
+  return data.filter((o) => o.external_reference === charge.id).map((o) => ({
+    ...facts(o, charge.kind), stray: Number(o.total_amount) !== charge.cents / 100, code: o.transactions?.payments[0]?.payment_method?.qr_code ?? null,
+  })).filter((o) => !o.stray || contested(o.state))
 }
 
 const cancelled = (orderId: string) => z.object({ id: z.literal(orderId), status: z.string(), status_detail: z.string().optional() })

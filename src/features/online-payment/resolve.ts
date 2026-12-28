@@ -74,7 +74,9 @@ export type Decided = Aged & {
   closed: boolean; total: number; paid: number; reserved: number
 }
 /** Valor pago a mais, sem desfecho. `ownerOnly`: só o dono pode registrar a devolução (K2). */
-export type Excess = Aged & { id: string; origin: 'overpaid' | 'legacy' | 'duplicate_order'; ownerOnly: boolean }
+export type Excess = Aged & { id: string; origin: 'overpaid' | 'legacy' | 'duplicate_order'; ownerOnly: boolean
+  /** A comanda tem pagamento em contestação. */
+  disputed: boolean }
 export type Watch = { debts: Debt[]; excess: Excess[]; over: Aged[]; decided: Decided[] }
 
 /** Listas só de leitura da tela Pagamentos. Para quem não é dono nem gerente, vêm vazias. */

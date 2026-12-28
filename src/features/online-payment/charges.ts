@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { getDb } from '@/db/client'
 import { accessToken } from './account'
-import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled, searchOrders } from './mercado-pago'
+import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled, searchOrders, type OrderFacts } from './mercado-pago'
 import type { ChargeKind, ChargeState } from './order-state'
 
 /** Quem pediu a consulta, como fica no histórico. */
@@ -43,15 +43,32 @@ function repeated(kind: ChargeKind, { state }: Extract<Started, { error?: undefi
 
 /**
  * Grava o que se sabe da cobrança. Quem decide se a transição vale é o banco.
- * Estorno parcial ou contestação de cobrança sem pagamento não aprova nem libera: fica incerta e marcada.
+ * Estorno parcial e contestação precisam dos dados da ordem: sem eles, a cobrança fica incerta até a consulta.
  */
 async function move(id: string, state: ChargeState | 'not_sent', origin: 'send' | Asked,
   { reason = null, orderId = null, code = null }: { reason?: string | null; orderId?: string | null; code?: string | null } = {}) {
-  const flag = state === 'partially_refunded' ? 'partially_refunded' : state === 'disputed' || state === 'dispute_closed' ? 'charged_back' : null
-  const to = flag ? 'uncertain' : state
-  await getDb().execute(sql`select private.move_charge(${id}, ${to}, ${origin}, ${flag ?? reason}, ${orderId}, ${code})`)
+  const to = state === 'partially_refunded' || state === 'disputed' || state === 'dispute_closed' ? 'uncertain' : state
+  await getDb().execute(sql`select private.move_charge(${id}, ${to}, ${origin}, ${reason}, ${orderId}, ${code})`)
   return to
 }
+
+/** O que a consulta achou. Estorno e contestação têm regras próprias no banco, que repetir não duplica. */
+async function apply(c: Unresolved, found: OrderFacts, origin: Asked, code: string | null = null) {
+  switch (found.state) {
+    case 'refunded': case 'partially_refunded':
+      await getDb().execute(sql`select private.charge_returned(${c.id}, ${found.refunded}::integer, ${found.state === 'refunded'}, ${origin})`)
+      return
+    case 'disputed': case 'dispute_closed':
+      // A consulta foi feita com a chave da conta que gerou a cobrança, do estabelecimento dela.
+      await getDb().execute(sql`select private.charge_disputed(${c.id}, ${found.detail ?? null}, ${c.establishment_id}::uuid,
+        ${found.account}, ${found.cents}::integer, ${found.orderId}, ${found.reference}, ${found.approvedAt}::timestamptz, ${origin})`)
+      return
+    default:
+      await move(c.id, found.state, origin, { orderId: found.orderId, code: found.state === 'waiting_pix' ? code : null })
+  }
+}
+
+const returnedOrContested: ChargeState[] = ['refunded', 'partially_refunded', 'disputed', 'dispute_closed']
 
 /** Só o código e a mensagem que nós mesmos montamos: erro do banco repete os parâmetros, que incluem o código Pix. */
 export function safeMessage(error: unknown): string {
@@ -127,13 +144,17 @@ export type Unresolved = {
 /** Sem número da ordem: procura pela referência. Nada achado não muda nada. */
 async function search(token: string, c: Unresolved, origin: Asked) {
   const found = await searchOrders(token, { id: c.id, cents: c.cents, kind: c.kind, createdAt: new Date(c.created_at) })
-  if (found.length === 0) return
-  const orders = JSON.stringify(found.map((o) => ({ id: o.orderId, state: o.state })))
+  const matched = found.filter((o) => !o.stray)
+  // Contestação de outro valor: nunca vira a ordem da cobrança, só a marca para conferir.
+  if (matched.length === 0) {
+    if (found.length > 0) await apply(c, found[0], origin)
+    return
+  }
+  const orders = JSON.stringify(matched.map((o) => ({ id: o.orderId, state: o.state })))
   const [row] = await getDb().execute(sql`select private.charge_found(${c.id}, ${orders}::jsonb, ${origin}) as r`)
-  // Mais de uma ordem para a mesma referência: o banco já decidiu.
-  if (row.r === true) return
-  const [{ orderId, state, code }] = found
-  await move(c.id, state, origin, { orderId, code: state === 'waiting_pix' ? code : null })
+  // Mais de uma ordem para a mesma referência: o banco já decidiu. A única, devolvida ou contestada, ainda segue.
+  if (row.r === true && !(matched.length === 1 && returnedOrContested.includes(matched[0].state))) return
+  await apply(c, matched[0], origin, matched[0].code)
 }
 
 /**
@@ -156,7 +177,7 @@ async function ask(charges: Unresolved[], origin: Asked): Promise<number> {
   await Promise.all(charges.map(async (c) => {
     try {
       // Prova de recusa, cancelamento ou expiração encerra nesta mesma consulta.
-      if (c.order_id) await move(c.id, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), origin)
+      if (c.order_id) await apply(c, await orderState(token, { id: c.id, orderId: c.order_id, cents: c.cents, kind: c.kind }), origin)
       else await search(token, c, origin)
       await checked(c.id, true)
     } catch (error) {

@@ -459,7 +459,7 @@ describe('D12: Pix pendente que aparece parcialmente estornado', () => {
   it('D12, cenário: o Mercado Pago informa o estorno parcial do Pix cobrado', () => {
     expect(order).toMatchObject({ status: 'processed', status_detail: 'partially_refunded', total_amount: '40.01' })
   })
-  it.fails('D12 [converte na Fase 18]: o pagamento é registrado pelo valor original', () => {
+  it('D12: o pagamento é registrado pelo valor original', () => {
     expect(payments).toEqual([{ amount_cents: 4001 }])
   })
 })

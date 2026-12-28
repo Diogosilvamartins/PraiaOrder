@@ -19,6 +19,7 @@ const MARK: Record<string, string> = {
   deadline: 'O prazo venceu sem resultado.',
   partially_refunded: 'Há estorno parcial sem pagamento registrado.',
   charged_back: 'Há contestação sem pagamento registrado.',
+  dispute_unmatched: 'Contestação a conferir: os dados da ordem não bastam para registrar o pagamento.',
   duplicate_order: 'O Mercado Pago tem mais de uma ordem para esta cobrança.',
   account_unavailable: 'A conta do Mercado Pago que gerou esta cobrança não está conectada. Confira no extrato dela.',
 }

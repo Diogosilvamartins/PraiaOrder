@@ -26,7 +26,7 @@ async function ask(token: string, c: Begun): Promise<Proof> {
     const already = error.reason.includes('order_already_canceled')
     // Recusa de cancelar pode ser um Pix que acabou de ser pago. Só a consulta diz.
     if (!already && !error.reason.includes('cannot_cancel_order')) return 'waiting'
-    const state = await orderState(token, { id: c.charge, orderId: c.order, cents: c.cents, kind: 'pix' })
+    const { state } = await orderState(token, { id: c.charge, orderId: c.order, cents: c.cents, kind: 'pix' })
     if (state === 'approved') return 'approved'
     return already && released(state) ? state : 'waiting'
   }

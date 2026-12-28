@@ -9,7 +9,7 @@ const when = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit'
 const STATES: Record<string, string> = {
   creating: 'Em criação', waiting_pix: 'Aguardando Pix', in_review: 'Em análise', uncertain: 'Sem resposta', approved: 'Paga',
   refused: 'Recusada', cancelled: 'Cancelada', expired: 'Vencida', not_sent: 'Não enviada', not_charged: 'Não cobrada',
-  refunded: 'Estornada', partially_refunded: 'Estornada em parte', disputed: 'Contestada', dispute_closed: 'Contestação encerrada',
+  refunded: 'Estornada', partially_refunded: 'Estornada em parte', disputed: 'Contestada', dispute_closed: 'Contestação concluída, resultado a conferir',
 }
 const ORIGINS: Record<string, string> = { send: 'no envio', screen: 'por uma tela aberta', on_demand: 'em "Conciliar agora"', manual: 'por decisão' }
 
@@ -17,6 +17,7 @@ const ORIGINS: Record<string, string> = { send: 'no envio', screen: 'por uma tel
 function step({ from, to, origin, reason, at }: Case['history'][number]) {
   const what = reason === 'deadline' && from === to ? 'Marcada para resolver: prazo vencido'
     : reason === 'reverted' ? 'Decisão revertida'
+    : reason === 'dispute_unmatched' ? 'Marcada para resolver: contestação a conferir'
     : reason === 'account_unavailable' ? 'Marcada para resolver: conta do Mercado Pago não conectada' : STATES[to ?? ''] ?? 'Atualizada'
   return { at: when.format(new Date(at)), text: `${what}${ORIGINS[origin] && reason !== 'reverted' ? `, ${ORIGINS[origin]}` : ''}.` }
 }

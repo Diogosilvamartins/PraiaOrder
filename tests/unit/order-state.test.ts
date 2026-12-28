@@ -59,7 +59,26 @@ describe('envio e consulta usam o mapa', () => {
   })
   it('a consulta devolve o estado do mapa', async () => {
     answer(JSON.stringify({ ...order, status: 'canceled', status_detail: 'canceled_transaction' }))
-    expect(await orderState(TOKEN, { ...charge, orderId: 'ORD1', kind: 'card' })).toBe('cancelled')
+    expect(await orderState(TOKEN, { ...charge, orderId: 'ORD1', kind: 'card' })).toMatchObject({ state: 'cancelled' })
+  })
+})
+
+describe('estorno e contestação', () => {
+  const consult = () => orderState(TOKEN, { ...charge, orderId: 'ORD1', kind: 'card' })
+  it('valor devolvido, conta recebedora e data de aprovação ficam nulos até a confirmação oficial (NC-12, P13)', async () => {
+    answer(JSON.stringify({ ...order, status: 'processed', status_detail: 'partially_refunded', refunded_amount: '5.00', user_id: '9' }))
+    expect(await consult()).toEqual({
+      state: 'partially_refunded', detail: 'partially_refunded', orderId: 'ORD1', reference: 'c1', cents: 4001,
+      refunded: null, account: null, approvedAt: null,
+    })
+  })
+  it('contestação com valor ou referência diferentes é devolvida para a conferência, e não vira falha de consulta', async () => {
+    answer(JSON.stringify({ ...order, external_reference: 'outra', total_amount: '45.00', status: 'charged_back', status_detail: 'settled' }))
+    expect(await consult()).toMatchObject({ state: 'dispute_closed', detail: 'settled', reference: 'outra', cents: 4500 })
+  })
+  it('fora da contestação, valor diferente segue sendo falha', async () => {
+    answer(JSON.stringify({ ...order, total_amount: '45.00', status: 'processed', status_detail: 'accredited' }))
+    await expect(consult()).rejects.toThrow('não confere')
   })
 })
 

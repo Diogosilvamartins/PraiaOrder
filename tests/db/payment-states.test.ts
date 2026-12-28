@@ -428,17 +428,24 @@ describe('envio e consulta pelo app', () => {
     expect(await p.last()).toMatchObject({ state, status: 'ended' })
   })
 
-  it.each([
-    ['processed', 'partially_refunded', 'partially_refunded'],
-    ['charged_back', 'in_process', 'charged_back'],
-    ['charged_back', 'settled', 'charged_back'],
-  ])('%s / %s sem pagamento: incerto com marca de revisão, sem aprovar nem liberar', async (status, detail, reason) => {
+  it('processed / partially_refunded sem pagamento: entra pelo valor original, 1 vez, marcado para conferir', async () => {
     const p = await connected()
     await p.pay('pix')
-    mp.set(mp.orders.at(-1)!, status, detail)
+    mp.set(mp.orders.at(-1)!, 'processed', 'partially_refunded')
     await p.check()
     await p.check()
-    expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'pending', review_reason: reason })
+    expect(await p.last()).toMatchObject({ state: 'partially_refunded', status: 'paid', review_reason: 'partially_refunded' })
+    expect(await payments((await p.last()).id)).toBe(1)
+  })
+
+  // A conta recebedora ainda não é lida da ordem (NC-12, P13): a correspondência nunca é segura.
+  it.each(['in_process', 'settled'])('charged_back / %s sem pagamento: incerto com marca de revisão, sem aprovar nem liberar', async (detail) => {
+    const p = await connected()
+    await p.pay('pix')
+    mp.set(mp.orders.at(-1)!, 'charged_back', detail)
+    await p.check()
+    await p.check()
+    expect(await p.last()).toMatchObject({ state: 'uncertain', status: 'pending', review_reason: 'dispute_unmatched' })
     expect(await payments((await p.last()).id)).toBe(0)
   })
 

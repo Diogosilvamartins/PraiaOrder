@@ -89,6 +89,8 @@ export type Tab = OnlineNotice & {
   debt: number | null
   /** Só para dono e gerente: o banco aceita liberar a mesa com pendência. */
   releasable: boolean
+  /** Parte do que falta que voltou a ser devida por estorno, só na comanda aberta. */
+  refundDue: number
   /** A taxa de entrega vem sem `id` e sem `shares`. */
   items: { id?: string; name: string; quantity: number; cents: number; shares?: { id: string; cents: number; fixed: boolean }[] }[]
   payments: { id: string; method: 'cash' | 'card' | 'pix'; cents: number; by: string | null; online: boolean; payer: string | null; received: number | null }[]

@@ -254,7 +254,7 @@ describe('busca pela referência e conciliação', () => {
     const created = new Date(Date.now() - 45 * 86_400_000)
     p.order.created_date = created.toISOString()
     const found = await searchOrders('APP_USR-9001', { id: p.chargeId, cents: 4000, kind: 'card', createdAt: created })
-    expect(found).toEqual([{ orderId: p.order.id, state: 'approved', code: null }])
+    expect(found).toEqual([expect.objectContaining({ orderId: p.order.id, state: 'approved', code: null })])
     const url = new URL(mp.requests.at(-1)!.url, 'http://mp')
     expect(url.pathname).toBe('/v1/orders')
     expect(url.searchParams.get('external_reference')).toBe(p.chargeId)
