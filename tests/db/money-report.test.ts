@@ -168,8 +168,11 @@ describe('bruto, devolvido e líquido', () => {
 })
 
 describe('contestação', () => {
-  const dispute = async (charge: string, b: Barraca, detail: string) => (await getDb().execute(sql`select private.charge_disputed(
-    ${charge}, ${detail}, ${b.id}, '9', 2000, null, ${charge}) as r`))[0].r as string
+  const dispute = async (charge: string, b: Barraca, detail: string) => {
+    const [row] = await root`select mp_order_id from public.online_charges where id = ${charge}`
+    return (await getDb().execute(sql`select private.charge_disputed(
+      ${charge}, ${detail}, ${b.id}, '9', 2000, ${row.mp_order_id}, ${charge}) as r`))[0].r as string
+  }
 
   it('em andamento aparece em separado, fora do devolvido e do prejuízo; concluída vai para "a conferir"', async () => {
     const b = await barraca()

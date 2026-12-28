@@ -229,6 +229,7 @@ Em `db/migrations/20261227000015_tab_excess.sql` e `20261227000016_payment_retur
 - `tab_excess`: pago acima do total (`overpaid`, `legacy`) ou segunda ordem aprovada (`duplicate_order`). `public.resolve_excess` registra devolução (`returned`) ou destinação autorizada (`destined`, com destino, autorização e data). O devolvido e o destinado não quitam consumo novo.
 - Devolução manual segue o limite de anulação: o gerente só no dia do recebimento e com o caixa original aberto; sem um recebimento único de origem, só o dono.
 - Estorno informado pelo Mercado Pago (`private.charge_returned`) entra em `payment_returns`; o valor volta a ser devido em separado (`tabs.refund_due_cents`, ou pendência na comanda encerrada). Parcial sem valor confirmado não muda o saldo e marca a cobrança para conferir.
+- Mesmo com pagamento registrado, a contestação exige ordem vinculada, referência e valor original iguais. Conta informada divergente também exige conferência (`dispute_unmatched`). Sem pagamento, a conta recebedora é obrigatória.
 - Contestação (`charge_disputes`): `settled` e `reimbursed` ficam como resultado a conferir, sem contar perda.
 
 ### Código entre aparelhos

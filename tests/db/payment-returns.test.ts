@@ -310,15 +310,37 @@ describe('devolução registrada à mão', () => {
 type Seen = { est?: string; account?: string | null; cents?: number | null; order?: string | null; reference?: string | null; detail?: string }
 /** A contestação como o Mercado Pago a informa. Sem nada em `seen`, todos os dados conferem com a cobrança. */
 async function disputed(p: Place, charge: string, seen: Seen = {}) {
+  const saved = (await chargeRow(charge)).mp_order_id as string | null
   const has = (key: keyof Seen) => key in seen
   const [row] = await getDb().execute(sql`select private.charge_disputed(${charge}, ${seen.detail ?? 'in_process'},
     ${seen.est ?? p.id}::uuid, ${has('account') ? seen.account! : '9'}::text, ${has('cents') ? seen.cents! : 4000}::integer,
-    ${has('order') ? seen.order! : `ORD-${charge}`}::text, ${has('reference') ? seen.reference! : charge}::text,
+    ${has('order') ? seen.order! : saved ?? `ORD-${charge}`}::text, ${has('reference') ? seen.reference! : charge}::text,
     ${'2026-12-20T10:00:00Z'}::timestamptz) as r`)
   return row.r as string
 }
 
 describe('contestação com pagamento registrado', () => {
+  it.each<[string, Seen]>([
+    ['ordem divergente', { order: 'ORD-OUTRA' }],
+    ['ordem ausente', { order: null }],
+    ['conta divergente', { account: '10' }],
+    ['valor divergente', { cents: 4500 }],
+    ['valor ausente', { cents: null }],
+    ['referência divergente', { reference: 'outra' }],
+    ['referência ausente', { reference: null }],
+  ])('%s: preserva a venda e só registra a contestação depois da conferência', async (_, seen) => {
+    const p = await place()
+    const charge = await paid(p, 4000)
+    const before = await money(p)
+    expect(await disputed(p, charge, seen)).toBe('unmatched')
+    expect(await disputes(p)).toEqual([])
+    expect(await chargeRow(charge)).toMatchObject({ state: 'approved', review_reason: 'dispute_unmatched' })
+    expect(await money(p)).toEqual(before)
+    expect(await disputed(p, charge, { account: null })).toBe('recorded')
+    expect(await chargeRow(charge)).toMatchObject({ state: 'disputed', review_reason: null })
+    expect(await disputes(p)).toEqual([['in_process', 4000]])
+  })
+
   it('em andamento não muda saldo nem cria pendência; o fim atualiza a mesma linha', async () => {
     const p = await place()
     const charge = await paid(p, 4000)

@@ -437,6 +437,19 @@ describe('rota do webhook', () => {
     expect(await settled(id)).toMatchObject({ state: 'approved', payments: 1, approvals: [expect.any(String)] })
   })
 
+  it('contestação com valor divergente em consultas simultâneas preserva o pagamento', async () => {
+    const { p, order, id } = await pix()
+    fake.pay(order)
+    await race(p, order, id)
+    fake.dispute(order)
+    order.total_amount = (Number(order.total_amount) + 1).toFixed(2)
+    await race(p, order, id)
+    expect(await settled(id)).toMatchObject({ state: 'approved', payments: 1 })
+    const [row] = await root`select review_reason from public.online_charges where id = ${id}`
+    expect(row.review_reason).toBe('dispute_unmatched')
+    expect(await root`select 1 from public.charge_disputes where charge_id = ${id}`).toHaveLength(0)
+  })
+
   it('a mesma contestação por webhook, agendador e tela gera 1 registro', async () => {
     const { p, order, id } = await pix()
     fake.pay(order)
