@@ -18,7 +18,7 @@ language sql stable security definer set search_path = '' as $$
       from public.tab_debts d
       join public.tabs t on t.id = d.tab_id
       cross join lateral private.tab_money(t.id) m
-      cross join lateral (select jsonb_agg(jsonb_build_object('kind', v.kind, 
+      cross join lateral (select jsonb_agg(jsonb_build_object('kind', v.kind,
             -- O valor do lançamento: a recuperação só mexe no baixado; a anulação dela, nos dois.
             'cents', greatest(abs(v.cents), abs(v.cents + v.written_off_cents)),
             'classification', v.classification, 'reason', v.reason,
