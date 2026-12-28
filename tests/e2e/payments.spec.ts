@@ -669,3 +669,43 @@ test('o admin sobe de online para completa, vê o agendador parado, e o dono vê
     if (process.env.SHOTS) await staff.screenshot({ path: `${process.env.SHOTS}/metricas-${role}.png`, fullPage: true })
   }
 })
+
+test('o dono vê o dinheiro do período em linhas separadas, e o garçom não vê', async ({ browser }) => {
+  const { place, tab, screen } = await owing(browser)
+  const [{ id: debt }] = await root`select id from public.tab_debts where tab_id = ${tab}`
+  // Dos R$ 30,00 devidos: R$ 8,00 em prejuízo, R$ 12,00 em cortesia e R$ 10,00 pendentes.
+  for (const [category, cents] of [['prejuizo', 800], ['cortesia', 1200]] as const) {
+    await root`insert into public.tab_debt_moves (establishment_id, debt_id, tab_id, kind, cents, written_off_cents, classification, actor_id, actor_role)
+      values (${place.id}, ${debt}, ${tab}, 'written_off', ${-cents}, ${cents}, ${category}, ${place.user.id}, 'owner')`
+  }
+  const [{ id: charge }] = await root`insert into public.online_charges (establishment_id, tab_id, amount_cents, kind, status, state)
+    values (${place.id}, ${tab}, 1000, 'card', 'paid', 'disputed') returning id`
+  const [{ id: payment }] = await root`select id from public.payments where tab_id = ${tab}`
+  await root`insert into public.charge_disputes (establishment_id, tab_id, charge_id, payment_id, cents, status)
+    values (${place.id}, ${tab}, ${charge}, ${payment}, 500, 'in_process')`
+  await root`insert into public.online_charges (establishment_id, tab_id, amount_cents, kind, status, state, review_reason)
+    values (${place.id}, ${tab}, 700, 'card', 'ended', 'expired', 'dispute_unmatched')`
+
+  const owner = await screen('owner')
+  await owner.goto(`/e/${place.id}?periodo=hoje`)
+  const block = owner.getByRole('region', { name: 'Dinheiro do período' })
+  for (const [key, label, value] of [
+    ['gross', 'Recebido bruto', 'R$ 10,00'], ['returned', 'Devolvido', 'R$ 0,00'], ['net', 'Recebido líquido', 'R$ 10,00'],
+    ['disputed', 'Em contestação', 'R$ 5,00'], ['disputedToCheck', 'Contestação a conferir', 'a conferir'],
+    ['excess', 'Excedente em aberto', 'R$ 0,00'], ['destined', 'Destinado com autorização', 'R$ 0,00'], ['pending', 'Pendente', 'R$ 10,00'],
+    ['loss', 'Prejuízo', 'R$ 8,00'], ['recoveredLoss', 'Prejuízo recuperado', 'R$ 0,00'], ['lossNet', 'Prejuízo líquido', 'R$ 8,00'],
+    ['courtesy', 'Cortesia', 'R$ 12,00'], ['recoveredCourtesy', 'Cortesia recuperada', 'R$ 0,00'], ['courtesyNet', 'Cortesia líquida', 'R$ 12,00'],
+  ]) {
+    const line = block.getByTestId(`money-${key}`)
+    await expect(line.getByRole('term')).toContainText(label)
+    await expect(line.getByRole('definition')).toHaveText(value)
+  }
+  await expect(block.getByTestId('money-disputed')).toContainText('ainda não é perda')
+  if (process.env.SHOTS) await owner.screenshot({ path: `${process.env.SHOTS}/relatorio-dinheiro.png`, fullPage: true })
+
+  const waiter = await screen('waiter')
+  await waiter.goto(`/e/${place.id}?periodo=hoje`)
+  await expect(waiter.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(waiter.getByRole('region', { name: 'Dinheiro do período' })).toHaveCount(0)
+  await expect(waiter.getByText('Recebido bruto')).toHaveCount(0)
+})

@@ -169,7 +169,8 @@ describe('baixa de pendência', () => {
       stock: Array.from(await root`select * from public.stock_moves where establishment_id = ${p.id} order by created_at`),
       ingredients: Array.from(await root`select * from public.ingredients where establishment_id = ${p.id}`),
       costs: Array.from(await root`select * from public.order_item_costs where establishment_id = ${p.id}`),
-      report: (await asUser(p.owner, sql`select public.sales_report(${p.id}, current_date - 1, current_date + 1) as r`))[0].r,
+      // `money` é o relatório financeiro, que muda com a baixa (`money-report.test.ts`).
+      report: (await asUser(p.owner, sql`select public.sales_report(${p.id}, current_date - 1, current_date + 1) - 'money' as r`))[0].r,
     })
     const before = await snapshot()
     expect((before.report as { waiters: { commission: number }[] }).waiters[0].commission).toBeGreaterThan(0)
