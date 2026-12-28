@@ -128,10 +128,34 @@ const status = z.object({
   external_reference: z.string(), total_amount: z.coerce.string(),
 })
 
-// NC-12 e P13: os campos abaixo ainda não foram confirmados oficialmente. Até lá, contam como dado ausente: o
-// saldo não muda, e contestação sem pagamento vai para resolução manual. Só estas funções os leem.
-/** Total já devolvido da ordem, em centavos. */
-const refundedCents: (order: Order) => number | null = () => null
+// GET por id: https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/refunds-cancellations
+const refundProof = z.object({
+  payments: z.array(z.object({ id: z.string().trim().min(1) })).length(1),
+  refunds: z.array(z.object({
+    id: z.string().trim().min(1), transaction_id: z.string().trim().min(1),
+    amount: z.string().regex(/^\d{1,8}(?:\.\d{1,2})?$/), status: z.literal('processed'),
+  })).min(1),
+})
+
+/** Só a soma confirmada para o pagamento único da ordem. Prova incompleta fica para conferência. */
+function refundedCents(transactions: unknown, total: number): number | null {
+  const proof = refundProof.safeParse(transactions)
+  if (!proof.success) return null
+  const ids = new Set<string>()
+  let sum = 0
+  for (const refund of proof.data.refunds) {
+    if (refund.transaction_id !== proof.data.payments[0].id || ids.has(refund.id)) return null
+    ids.add(refund.id)
+    const [whole, fraction = ''] = refund.amount.split('.')
+    const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'))
+    if (cents <= 0) return null
+    sum += cents
+  }
+  return sum < total ? sum : null
+}
+
+const byId = status.extend({ transactions: z.unknown().optional() })
+// NC-12 ainda exige confirmar a conta recebedora e a data de aprovação.
 /** Conta que recebeu a ordem. */
 const receiverAccount: (order: Order) => string | null = () => null
 /** Data de aprovação do pagamento. */
@@ -150,7 +174,7 @@ const contested = (state: ChargeState) => state === 'disputed' || state === 'dis
 const facts = (order: Order, kind: ChargeKind): OrderFacts => ({
   state: chargeState(order.status, order.status_detail, kind), detail: order.status_detail, orderId: order.id,
   reference: order.external_reference, cents: Math.round(Number(order.total_amount) * 100),
-  refunded: refundedCents(order), account: receiverAccount(order), approvedAt: approvalDate(order),
+  refunded: null, account: receiverAccount(order), approvedAt: approvalDate(order),
 })
 
 /**
@@ -159,17 +183,20 @@ const facts = (order: Order, kind: ChargeKind): OrderFacts => ({
  * O meio vem da cobrança registrada no banco.
  */
 export async function orderState(accessToken: string, charge: { id: string; orderId: string; cents: number; kind: ChargeKind }): Promise<OrderFacts> {
-  const found = await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, status, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
+  const found = await call(`/v1/orders/${encodeURIComponent(charge.orderId)}`, byId, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
   const order = facts(found, charge.kind)
   if (found.id !== charge.orderId || (!contested(order.state)
     && (found.external_reference !== charge.id || Number(found.total_amount) !== charge.cents / 100))) {
     throw new Error('Mercado Pago: a cobrança consultada não confere')
   }
+  if (order.state === 'partially_refunded') order.refunded = refundedCents(found.transactions, charge.cents)
   return order
 }
 
 const DAY = 86_400_000
+const pageNumber = z.union([z.number(), z.string().regex(/^\d+$/)]).transform(Number).pipe(z.number().int().nonnegative())
 const found = z.object({
+  paging: z.object({ total: pageNumber, total_pages: pageNumber, offset: pageNumber, limit: pageNumber }),
   data: z.array(status.extend({
     id: z.string().min(1),
     transactions: z.object({ payments: z.array(z.object({ payment_method: z.object({ qr_code: z.string().min(1).optional() }).optional() })) }).optional(),
@@ -188,7 +215,32 @@ export async function searchOrders(accessToken: string, charge: { id: string; ce
     begin_date: new Date(begin).toISOString(),
     end_date: new Date(Math.min(Date.now() + DAY, begin + 30 * DAY)).toISOString(),
   })
-  const { data } = await call(`/v1/orders?${query}`, found, { headers: { Authorization: `Bearer ${accessToken}` } }, 5_000)
+  // Só conciliar depois de conferir todas as páginas, dentro do prazo da consulta original.
+  const deadline = Date.now() + 5_000
+  const data: z.infer<typeof found>['data'] = []
+  const ids = new Set<string>()
+  const incomplete = () => new Error('Mercado Pago: busca de ordens incompleta')
+  let total: number | undefined
+  let limit: number | undefined
+  for (let page = 1; ; page++) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0 || page > 10) throw incomplete()
+    query.set('page', String(page))
+    query.set('page_size', '100')
+    const result = await call(`/v1/orders?${query}`, found, { headers: { Authorization: `Bearer ${accessToken}` } }, remaining)
+    const { paging } = result
+    total ??= paging.total
+    limit ??= paging.limit
+    if (!limit || limit > 100 || paging.limit !== limit || paging.total !== total || paging.offset !== data.length
+      || (paging.total_pages !== Math.ceil(total / limit) && !(total === 0 && paging.total_pages === 1))
+      || result.data.length !== Math.min(limit, total - data.length)) throw incomplete()
+    for (const order of result.data) {
+      if (ids.has(order.id)) throw incomplete()
+      ids.add(order.id)
+      data.push(order)
+    }
+    if (data.length === total) break
+  }
   return data.filter((o) => o.external_reference === charge.id).map((o) => ({
     ...facts(o, charge.kind), stray: Number(o.total_amount) !== charge.cents / 100, code: o.transactions?.payments[0]?.payment_method?.qr_code ?? null,
   })).filter((o) => !o.stray || contested(o.state))

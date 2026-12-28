@@ -443,6 +443,18 @@ async function openPix(p: Place) {
 }
 
 describe('conciliação: estorno', () => {
+  it('soma somente devoluções processadas vinculadas ao pagamento da ordem', async () => {
+    const p = await place()
+    const charge = await openPix(p)
+    mp.refund(order(), 'partial')
+    const refunds = ['1.01', '3.99'].map((amount, i) => ({ id: 'R' + i, transaction_id: 'P1', status: 'processed', amount }))
+    Object.assign(order(), { transactions: { payments: [{ id: 'P1' }], refunds } })
+    await check(p)
+    expect(await returns(p)).toEqual([['mercado_pago', 500]])
+    expect(await chargeRow(charge)).toMatchObject({ state: 'partially_refunded', review_reason: null })
+  })
+
+
   it('Pix pendente que aparece parcialmente estornado registra o valor original, sem mexer no saldo', async () => {
     const p = await place()
     const charge = await openPix(p)

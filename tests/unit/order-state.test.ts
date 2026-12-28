@@ -1,6 +1,6 @@
 /** Mapa único de situações do Mercado Pago e erros do envio (SPEC pagamentos-duplicados-mercado-pago). */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createCardOrder, createPixOrder, MercadoPagoError, orderState } from '@/features/online-payment/mercado-pago'
+import { createCardOrder, createPixOrder, MercadoPagoError, orderState, searchOrders } from '@/features/online-payment/mercado-pago'
 import { chargeState } from '@/features/online-payment/order-state'
 
 vi.mock('@/env', () => ({ env: () => ({ MP_API_URL: 'http://mp.test', APP_URL: 'http://localhost' }) }))
@@ -112,4 +112,57 @@ describe('erros', () => {
     expect(error).toMatchObject({ status: 201, refused: false })
     expect(error.message).not.toMatch(SENSITIVE)
   })
+})
+
+describe('busca paginada por referência', () => {
+  const search = () => searchOrders(TOKEN, { ...charge, kind: 'pix', createdAt: new Date() })
+  const page = (id: string, offset: number, total = 2) => Response.json({
+    data: [{ ...order, id, status: 'processed', status_detail: 'accredited' }],
+    paging: { total: String(total), total_pages: String(total), offset: String(offset), limit: '1' },
+  })
+
+  it('reúne duas aprovações em páginas diferentes para o banco decidir', async () => {
+    const fetchPage = vi.fn().mockResolvedValueOnce(page('ORD1', 0)).mockResolvedValueOnce(page('ORD2', 1))
+    vi.stubGlobal('fetch', fetchPage)
+    expect((await search()).map((o) => o.orderId)).toEqual(['ORD1', 'ORD2'])
+    const urls = fetchPage.mock.calls.map(([url]) => new URL(url))
+    expect(urls.map((url) => url.searchParams.get('page'))).toEqual(['1', '2'])
+    for (const url of urls) url.searchParams.delete('page')
+    expect(urls[0].href).toBe(urls[1].href)
+  })
+
+  it.each([
+    ['ordem repetida', () => page('ORD1', 1)],
+    ['offset repetido', () => page('ORD2', 0)],
+    ['total alterado', () => page('ORD2', 1, 3)],
+    ['falha HTTP', () => new Response(null, { status: 500 })],
+    ['sem paginação', () => Response.json({ data: [] })],
+  ] as const)('não devolve resultado parcial com %s', async (_, second) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(page('ORD1', 0)).mockResolvedValueOnce(second()))
+    await expect(search()).rejects.toThrow()
+  })
+
+  it.each([0, 1])('aceita busca vazia com %i páginas', async (pages) => {
+    answer(JSON.stringify({ data: [], paging: { total: 0, total_pages: pages, offset: 0, limit: 100 } }))
+    expect(await search()).toEqual([])
+  })
+})
+
+describe('prova de devolução parcial por ID', () => {
+  const refund = { id: 'R1', transaction_id: 'P1', amount: '1.25', status: 'processed' }
+  const read = async (refunds: unknown[], payments = [{ id: 'P1' }]) => {
+    answer(JSON.stringify({ ...order, status: 'processed', status_detail: 'partially_refunded', transactions: { payments, refunds } }))
+    return (await orderState(TOKEN, { ...charge, orderId: order.id, kind: 'card' })).refunded
+  }
+  it('soma os centavos sem arredondar cada devolução', async () => {
+    expect(await read([refund, { ...refund, id: 'R2', amount: '0.01' }])).toBe(126)
+  })
+  it('mantém em conferência ID repetido ou mais de um pagamento', async () => {
+    expect(await read([refund, refund])).toBeNull()
+    expect(await read([refund], [{ id: 'P1' }, { id: 'P2' }])).toBeNull()
+  })
+  it.each([{ amount: '1.001' }, { amount: '0' }, { amount: '40.01' }, { amount: '55' }, { transaction_id: 'P2' }, { status: 'pending' }])(
+    'recusa a soma inteira com dado inconsistente %j', async (change) => {
+      expect(await read([refund, { ...refund, id: 'R2', ...change }])).toBeNull()
+    })
 })

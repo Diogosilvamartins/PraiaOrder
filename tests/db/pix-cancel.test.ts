@@ -163,8 +163,11 @@ describe('cancelar pedido', () => {
   it('recusar pedido pendente anula a venda: é só de dono ou gerente', async () => {
     const { order } = await a.table()
     expect(await rejectOrder(a.waiter, order)).toBe('forbidden')
-    // A função antiga de decisão já não é executável pelo app.
-    expect(await errorCode(asUser(a.owner, sql`select public.decide_order(${order}, false)`))).toBe('42501')
+    // A migração board removeu a assinatura antiga. Se ainda existir no legado, o app não pode executá-la.
+    const [old] = await root`select coalesce(has_function_privilege('app_user',
+      to_regprocedure('public.decide_order(uuid,boolean)'), 'EXECUTE'), false) as executable`
+    expect(old.executable).toBe(false)
+    expect(await rejectOrder(a.cashier, order)).toBe('forbidden')
     expect(await orderStatus(order)).toBe('pending')
   })
 })

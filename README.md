@@ -237,7 +237,7 @@ Conferir, com confirmação oficial ou teste no Mercado Pago, que a notificaçã
 
 ### 2. Estados de contestação e campos de valor e conta recebedora (NC-12)
 
-Conferir o que `settled` e `reimbursed` significam em `charged_back` e em que campos vêm o valor devolvido ou contestado, a conta que recebeu a ordem e a data de aprovação. Até lá, esses campos contam como ausentes (`src/features/online-payment/mercado-pago.ts`).
+Conferir o que `settled` e `reimbursed` significam em `charged_back` e em que campos vêm o valor devolvido ou contestado, a conta que recebeu a ordem e a data de aprovação. O GET por ID já soma reembolsos parciais com status `processed` vinculados a um único pagamento, conforme o [exemplo oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/refunds-cancellations). Validar o fluxo na conta conectada. Conta recebedora e data de aprovação ainda contam como ausentes (`src/features/online-payment/mercado-pago.ts`).
 
 - Situação: pendente
 - Data:
@@ -310,7 +310,7 @@ O código se comporta assim hoje:
 - **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
 - **Mesmo no nível `online`, a equipe ainda pode receber valor reservado (D2).** Ver [Proteção contra cobrança duplicada](#proteção-contra-cobrança-duplicada).
 - **Com a proteção `desligada`, cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
-- **Devolução feita no Mercado Pago só volta para o app pelo aviso:** cobrança paga só é consultada de novo quando chega um [aviso](#avisos-do-mercado-pago-webhook), e a entrega dele não está confirmada. O valor de estorno parcial também não (NC-12).
+- **Devolução feita no Mercado Pago só volta para o app pelo aviso:** cobrança paga só é consultada de novo quando chega um [aviso](#avisos-do-mercado-pago-webhook), e a entrega dele não está confirmada. Sem dados válidos de devolução, o valor parcial requer conferência (NC-12).
 - **O aviso consulta a ordem já ligada à cobrança,** mesmo que ele cite outra ordem da mesma referência.
 - **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
