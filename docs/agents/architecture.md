@@ -77,6 +77,7 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 - Funções `private.*` que recebem o id do estabelecimento confiam em quem chama: o servidor confere o vínculo antes.
 - `tests/db/catalog.test.ts` confere RLS ativa e forçada em `public` e `private`, falta de privilégio de PUBLIC e papéis sem `BYPASSRLS`. Nenhum teste confere automaticamente a checagem de permissão de cada função.
 - Admin da plataforma lê `establishments`, `profiles` e `billing`; não lê pedidos nem comandas sem vínculo.
+- O nível de proteção contra cobrança duplicada fica em `payment_protection`, sem grant para os papéis do app: a Plataforma usa `public.payment_level_status` e `public.set_payment_level`, e cada cobrança lê o nível dentro da própria transação, depois de travar a comanda. A chave fica no banco porque a migração vale antes de o app novo ser publicado.
 
 ### Autenticação e sessões
 
@@ -119,9 +120,9 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 
 ### Modelo assíncrono
 
-- Não existe fila, broker, worker, cron nem webhook de pagamento.
+- Não existe fila, broker nem worker. O único agendamento é o da conciliação (Vercel Schedules, `vercel.json`); o Mercado Pago avisa mudanças pelo webhook.
 - Trabalho de fundo roda no `after()` do Next, depois da resposta, ou quando uma tela consulta.
-- Sem tela consultando, confirmação automática, conciliação e limpeza de dados pessoais não avançam.
+- Sem tela consultando, confirmação automática e limpeza de dados pessoais não avançam; a conciliação avança pelo agendador e pelos avisos.
 
 ### Macro flow: novidades da equipe
 
@@ -141,26 +142,62 @@ tela da equipe --3s--> GET /e/<id>/novidades
   (Mercado Pago) (Web Push)   (no máximo 1 vez por dia)
 ```
 
+### Macro flow: conciliação agendada
+
+```
+agendador --*/15--> GET|POST /mercado-pago/conciliar   público no middleware
+                      | Bearer CRON_SECRET, tempo constante, antes do banco (401)
+                      v
+             runSchedule(ce-id, frequência)   src/features/online-payment/schedule.ts
+              |- private.begin_run    trava de 120 s; nulo se ocupada ou `ce-id` repetido
+              |- private.claim_batch  levas de 10, até 100 cobranças ou 30 s; rodízio por estabelecimento
+              |    '- reconcileScheduled() -> Mercado Pago, com a chave de cada estabelecimento
+              '- private.end_run      contagens, o que sobrou e solta a trava
+                      |
+                      v
+             200 {checked, changed, failed} -> after(): notify() da equipe de quem mudou
+```
+
+- A trava e o registro ficam em `private.reconcile_lock` e `private.reconcile_runs`.
+- A frequência vem do `vercel.json`, ou de `RECONCILE_EVERY_MINUTES`; só é registrada. O intervalo por cobrança é do banco.
+
+### Macro flow: aviso do Mercado Pago
+
+```
+Mercado Pago --> POST /mercado-pago/avisos      público no middleware
+                   | HMAC, antes de ler o corpo (401: soma em memória -> private.count_rejects)
+                   v
+          private.save_notice    grava o aviso; acha a cobrança pela referência e pela conta
+                   |
+          200 -> after(): reconcileNotice()
+                   |- private.claim_unresolved  só aquela cobrança, com 6 s e Retry-After
+                   |- consulta -> move_charge, charge_returned ou charge_disputed (origem `webhook`)
+                   '- private.charge_checked    encerra o aviso; com falha, ele segue pendente
+```
+
+- Aviso pendente torna a cobrança elegível em `claim_unresolved` e `claim_batch`, em qualquer estado e idade.
+- A entrega para contas conectadas por OAuth não está confirmada (NC-08, `README.md`).
+
 ### Macro flow: pagamento online
 
 ```
 cliente             app                         Postgres                 Mercado Pago
-   |-- POST pagar -->|-- private.start_charge --->| status = creating         |
+   |-- POST pagar -->|-- private.start_charge --->| trava a comanda, lê o nível
+   |                 |                            | status = creating         |
    |                 |<-- {id, cents, ready} -----|                           |
-   |                 |-- POST /v1/orders (X-Idempotency-Key = id) ----------->|
-   |                 |-- private.charge_created ->| status = pending          |
+   |                 |-- POST /v1/orders (X-Idempotency-Key = id), 1 envio -->|
+   |                 |-- private.move_charge ---->| estado, histórico; aprovado vira pagamento
    |<-- {result} ----|                            |                           |
    |-- GET estado -->|== after(): reconcile() ==  |                           |
-   |                 |-- private.claim_charges -->| só pending, até 5         |
-   |                 |-- GET /v1/orders/<id> -------------------------------->|
-   |                 |-- private.charge_paid ---->| pagamento; fecha comanda  |
+   |                 |-- private.claim_unresolved>| creating e pending, até 5 |
+   |                 |-- GET /v1/orders/<id> ou busca pela referência ------->|
+   |                 |-- private.move_charge ---->|                           |
 
-cartão sem resposta nas 2 tentativas:
-   |<-- unknown -----|   fica em creating, sem mp_order_id: reconcile() NÃO a alcança
+envio sem resposta:
+   |<-- unknown -----|   estado incerto; a conciliação procura pela referência externa
 ```
 
-- Cartão aprovado na primeira resposta chama `private.charge_paid` direto (`src/features/online-payment/charges.ts`).
-- Estados e efeitos em `domain_rules.md`, seção Conciliação.
+- Estados e efeitos em `domain_rules.md`, seções Nível de proteção e Conciliação.
 
 ### Macro flow: aviso no celular
 

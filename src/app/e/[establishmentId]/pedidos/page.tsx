@@ -1,8 +1,10 @@
 import { can, sees } from '@/auth/permissions'
 import { ActionButton } from '@/components/action-button'
 import { PanelPage } from '@/components/panel'
+import { ReasonButton } from '@/components/reason-button'
 import { formatPrice } from '@/features/money'
 import { CANCEL_REASONS } from '@/features/orders/cancel'
+import { cancelWarning } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
 import { orderBoard } from '@/features/orders/list'
 import { openCalls, staffFeed } from '@/features/service/staff'
@@ -40,8 +42,12 @@ export default async function Orders({ params }: { params: Promise<{ establishme
                 <p className="text-muted">{order.items.map(line).join(', ')}. {formatPrice(order.totalCents)}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <ActionButton establishmentId={place.id} variant="secondary" label={`Manter o pedido ${order.number}`} body={{ kind: 'decide-cancel', id: order.id, approve: false }}>Manter</ActionButton>
-                  <ActionButton establishmentId={place.id} variant="danger" label={`Autorizar o cancelamento do pedido ${order.number}`} body={{ kind: 'decide-cancel', id: order.id, approve: true }}>Autorizar</ActionButton>
+                  {can(place.role, 'orders.cancel') && (
+                    <ReasonButton establishmentId={place.id} label={`Autorizar o cancelamento do pedido ${order.number}`} question={`Autorizar o cancelamento do pedido ${order.number}?`}
+                      warning={cancelWarning(order)} body={{ kind: 'decide-cancel', id: order.id, approve: true }}>Autorizar</ReasonButton>
+                  )}
                 </div>
+                {!can(place.role, 'orders.cancel') && <p className="text-base text-muted">Para autorizar, chame o dono ou gerente.</p>}
               </li>
             ))}
           </ul>

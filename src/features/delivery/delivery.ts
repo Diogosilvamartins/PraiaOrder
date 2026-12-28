@@ -54,7 +54,7 @@ export async function track(code: string, orderId: string): Promise<Track | null
   if (!hash || !isCode(code) || !z.uuid().safeParse(orderId).success) return null
   const [row] = await getDb().execute(sql`select private.delivery_track(${code}, ${hash}, ${orderId}) as t`)
   const found = row.t as Track | null
-  if (found?.charge?.kind === 'pix') found.charge.qr = await qrImage(found.charge.code)
+  if (found?.charge?.kind === 'pix' && found.charge.code) found.charge.qr = await qrImage(found.charge.code)
   return found
 }
 

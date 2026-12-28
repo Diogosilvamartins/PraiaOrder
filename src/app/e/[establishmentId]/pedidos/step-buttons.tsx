@@ -2,9 +2,10 @@
 import Link from 'next/link'
 import { can, type MemberRole } from '@/auth/permissions'
 import { Icon } from '@/components/icons'
+import { ReasonButton } from '@/components/reason-button'
 import { Button, buttonClass } from '@/components/ui'
 import { useAct } from '@/components/use-act'
-import { canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
+import { cancelWarning, canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
 
 const FORWARD: Partial<Record<Step, string>> = { pending: 'Preparar', preparing: 'Pronto', ready: 'Entregue' }
 const BACK: Partial<Record<Step, string>> = { preparing: 'Aguardando confirmação', ready: 'Preparando', delivered: 'Pronto' }
@@ -15,10 +16,12 @@ export function StepButtons({ ticket, establishmentId, role, deliveries }: { tic
   const { order, station, step } = ticket
   const forward = canStep(role, ticket, true)
   const back = canStep(role, ticket, false)
-  const reject = step === 'pending' && can(role, 'orders.decide')
+  // Recusar tira o pedido da conta: é de dono ou gerente. O salão é orientado a chamar.
+  const reject = step === 'pending' && can(role, 'orders.cancel')
+  const call = step === 'pending' && !reject && can(role, 'orders.decide')
   // Pronto, quem anda o pedido de delivery é a tela Entregas.
   const away = !!order.delivery && step === 'ready' && deliveries
-  if (!forward && !back && !reject && !away) return null
+  if (!forward && !back && !reject && !away && !call) return null
   const move = (ahead: boolean) => void send({ kind: 'step', id: order.id, station: station ?? order.items[0].station, from: step, forward: ahead })
   const name = `pedido ${order.number}${station ? `, ${STATION_LABELS[station]}` : ''}`
   return (
@@ -31,12 +34,12 @@ export function StepButtons({ ticket, establishmentId, role, deliveries }: { tic
           </Button>
         )}
         {reject && (
-          <Button
-            type="button" variant="danger" className="w-16! shrink-0" disabled={busy} aria-label={`Recusar o ${name}`}
-            onClick={() => void send({ kind: 'reject', id: order.id }, `Recusar o pedido ${order.number}?`)}
+          <ReasonButton
+            establishmentId={establishmentId} body={{ kind: 'reject', id: order.id }} question={`Recusar o pedido ${order.number}?`} warning={order.moneyAtRisk ? cancelWarning(order) : undefined}
+            className="w-16! shrink-0" label={`Recusar o ${name}`}
           >
             <Icon name="close" />
-          </Button>
+          </ReasonButton>
         )}
         {forward && (
           <Button type="button" disabled={busy} aria-label={`${FORWARD[step]}: ${name}`} onClick={() => move(true)}>
@@ -44,6 +47,7 @@ export function StepButtons({ ticket, establishmentId, role, deliveries }: { tic
           </Button>
         )}
       </div>
+      {call && <p className="text-base text-muted">Para recusar, chame o dono ou gerente.</p>}
       {error && <p role="alert" className="text-base font-semibold text-price">{error}</p>}
     </div>
   )

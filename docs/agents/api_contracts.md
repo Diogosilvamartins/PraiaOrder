@@ -29,6 +29,7 @@ Autenticação: cookie de sessão do Better Auth, conferido por `sessionUser()`.
 | --- | --- | --- | --- |
 | POST | `/acao` | ação por `kind` | `{result}` |
 | POST | `/pdv/acao` | caixa ou venda por `kind` | venda: `{number, cents, closed}` ou `{error}`; outros: `{result}` |
+| POST | `/pagamentos/acao` | `{kind: reconcile, id?}`, `{kind: cancel-pix, id, reason}`, `{kind: resolve, id, decision: charged\|not_charged, reason, evidence, seen}`, `{kind: release-tab, id, reason, evidence?}`, `{kind: deliver-with-debt, id, reason, evidence?}`, `{kind: revert, id, reason, evidence}`, `{kind: write-off, id, classification: prejuizo\|cortesia, reason, evidence}`, `{kind: receive-debt, id, method, cents, key, reason, evidence}` ou `{kind: resolve-excess, id, outcome: returned\|destined, cents, date, key, method?, destination?, consent?, reason, evidence}` | `{result}`; `cancel-pix`: `ok\|paid\|waiting\|stale\|forbidden\|bad`; os demais: `ok\|stale\|forbidden\|bad\|in_review` |
 | GET | `/novidades` | nenhum | `{rev, alerts[]}` |
 | GET | `/avisos` | nenhum | `{key}` (chave pública VAPID) |
 | POST | `/avisos` | `{endpoint, keys: {p256dh, auth}}` | `{result: ok\|bad\|forbidden}` |
@@ -40,20 +41,21 @@ Tipos de `POST /acao` (`src/features/service/staff.ts`):
 
 | Kind | Fields |
 | --- | --- |
-| `reject`, `cancel`, `resolve` | `id` |
-| `decide-cancel` | `id`, `approve` |
+| `resolve` | `id` |
+| `reject`, `cancel`, `void` | `id`, `reason` (obrigatória no banco) |
+| `decide-cancel` | `id`, `approve`, `reason` (obrigatória ao aprovar) |
 | `step` | `id`, `station`, `from`, `forward` |
 | `split` | `id`, `people[]` (até 50) |
 | `split-item` | `id`, `shares[{id, cents\|null}]` |
 | `pay` | `id`, `method: cash\|card\|pix`, `cents`, `key`, `payer?`, `received?` |
-| `close`, `void`, `reopen` | `id` |
+| `close`, `reopen` | `id` |
 | `service` | `id`, `waived` |
 | `hold` | `id`, `seen`, `next` |
 | `table-waiter` | `id`, `waiter\|null` |
 | `queue` | `id`, `step: call\|seat\|cancel`, `spotId?` |
 | `deliver` | `id`, `step: take\|back\|done`, `courier?`, `method?` |
 
-- Resultados: `ok`, `closed`, `locked`, `busy`, `delivery`, `unpaid`, `tab_open`, `called`, `stale`, `forbidden`, `bad`.
+- Resultados: `ok`, `closed`, `locked`, `busy`, `delivery`, `unpaid`, `tab_open`, `called`, `stale`, `forbidden`, `bad`. No nível `completa`, `pay` responde `bad` acima do disponível, e `deliver` com `done` responde `pending_online` com cobrança sem resultado.
 
 Confirmar um pedido (`tests/db/delivery.test.ts`):
 
@@ -76,7 +78,7 @@ Tipos de `POST /pdv/acao` (`src/features/pdv/pdv.ts`):
 | `close` | `id`, `counted`, `note` |
 | `sale` | `key`, `note`, `spotId\|null`, `place`, `method: cash\|pix\|credit\|debit\|null`, `cents`, `handed`, `items[]` |
 
-- Erros da venda: `forbidden`, `invalid`, `cash_closed`, `gone`, `unavailable_item`, `doneness`, `price`. `price` vale para toda venda; `cash_closed`, só com pagamento.
+- Erros da venda: `forbidden`, `invalid`, `cash_closed`, `gone`, `unavailable_item`, `doneness`, `price` e, no nível `completa`, `reserved`. `price` vale para toda venda; `cash_closed`, só com pagamento.
 - Resultados do caixa: `ok`, `stale`, `forbidden`, `bad`.
 
 Venda de balcão e a resposta (`tests/db/pdv.test.ts`):
@@ -101,6 +103,20 @@ Venda de balcão e a resposta (`tests/db/pdv.test.ts`):
 { "number": 1, "cents": 2000, "closed": true }
 ```
 
+#### Agendador
+
+| Method | Path | Request | Response |
+| --- | --- | --- | --- |
+| GET, POST | `/mercado-pago/conciliar` | `Authorization: Bearer <CRON_SECRET>`; `ce-id` opcional | `{checked, changed, failed}`; 401 sem o segredo |
+
+#### Avisos do Mercado Pago
+
+Pública. Autenticação: `x-signature` (`ts=...,v1=...`), HMAC-SHA256 com `MP_WEBHOOK_SECRET` de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, com `data.id` da query e par ausente omitido (`src/features/online-payment/webhook.ts`).
+
+| Method | Path | Request | Response (sem corpo) |
+| --- | --- | --- | --- |
+| POST | `/mercado-pago/avisos?data.id=<ordem>` | `{type, user_id, data: {external_reference}}`, até 16 KB | 200 aceita, repetida, de outro tópico ou de cobrança desconhecida; 401 assinatura ausente ou inválida, ou sem segredo; 413 corpo acima do limite; 500 falha antes de gravar |
+
 #### Conexão com o Mercado Pago
 
 Autenticação: sessão da equipe, só o dono.
@@ -123,6 +139,7 @@ Autenticação: cookie `praia_mesa` (12 h).
 | POST | `/mesa/garcom` | `{on}` | `{result: ok\|session}` |
 | POST | `/mesa/conta` | `{cashFor\|null, card?, value?}` | `{result: ok\|session\|bad\|off}` |
 | POST | `/mesa/pagar` | Pix ou cartão | `{result}` |
+| POST | `/mesa/pagar/vinculo` | `{}` gera o código; `{code}` o usa | `{result: ok\|invalid\|session\|too_many, code?, until?}` |
 | POST | `/mesa/cancelar` | `{orderId, reason}` | `{result: ok\|cancelled\|out\|stale\|session\|bad}` |
 | POST | `/mesa/sair` | conteúdo JSON | `{result: ok}` |
 
@@ -151,8 +168,8 @@ Pagamento, mesmo corpo para mesa e delivery (`src/features/online-payment/charge
 
 | Kind | Fields |
 | --- | --- |
-| `pix` | `parts` 0 a 3 (padrão 1; 0 = só a parte de quem paga), `cents?` |
-| `card` | `parts`, `cents`, `token`, `method`, `type: credit_card\|debit_card`, `document?` |
+| `pix` | `parts` 0 a 3 (padrão 1; 0 = só a parte de quem paga), `cents?`, `key?` |
+| `card` | `parts`, `cents`, `key?`, `token`, `method`, `type: credit_card\|debit_card`, `document?` |
 
 | Result | Meaning |
 | --- | --- |
@@ -160,14 +177,14 @@ Pagamento, mesmo corpo para mesa e delivery (`src/features/online-payment/charge
 | `invalid` | Corpo fora do formato |
 | `session` | Sessão do cliente inválida ou vencida |
 | `off` | Sem credenciais, sem conta conectada ou, na mesa, `customer_pays` desligado |
-| `waiting` | O que falta já está sendo pago por outra pessoa, ou há cartão da mesma pessoa em `creating` há menos de 10 min |
+| `waiting` | O que falta já está reservado ou sendo pago, ou a própria sessão tem cobrança sem resultado (nível `online`); com a proteção `desligada`, também há cartão da mesma pessoa em `creating` há menos de 10 min |
 | `paid` | Nada a pagar, ou comanda fechada |
 | `too_many` | 20 cobranças na comanda em 1 hora |
 | `changed` | O valor pedido não pode ser cobrado; nada foi cobrado |
 | `refused` | O Mercado Pago recusou; nada foi cobrado |
 | `failed` | Erro antes de cobrar; a cobrança foi encerrada |
 | `review` | Cartão em análise; a conciliação confirma depois |
-| `unknown` | Cartão enviado sem resposta. Pode ter sido cobrado, e a conciliação **não** o alcança (`domain_rules.md`) |
+| `unknown` | Envio sem resposta. Pode ter sido cobrado; a conciliação procura pela referência (`domain_rules.md`) |
 
 Pagamento com cartão (`tests/db/online-payment.test.ts`):
 
@@ -252,7 +269,7 @@ A maioria termina em redirecionamento com `?m=<code>`. `save` (cardápio e event
 | --- | --- |
 | `src/app/entrar/actions.ts` | `login`, `logout` |
 | `src/app/senha/actions.ts` | `changePassword` |
-| `src/app/plataforma/actions.ts` | `createPlace`, `markFee`, `setStatus` |
+| `src/app/plataforma/actions.ts` | `createPlace`, `markFee`, `setStatus`, `setPaymentLevel` |
 | `src/app/e/[establishmentId]/cardapio/actions.ts` | `change`, `save` |
 | `src/app/e/[establishmentId]/configuracoes/actions.ts` | `saveProfile`, `saveOperation`, `saveDelivery`, `savePalette`, `saveAreas`, `saveCustomerPays`, `disconnect`, `changeImage` |
 | `src/app/e/[establishmentId]/estoque/actions.ts` | `change` |
@@ -260,6 +277,17 @@ A maioria termina em redirecionamento com `?m=<code>`. `save` (cardápio e event
 | `src/app/e/[establishmentId]/mesas/actions.ts` | `change` |
 | `src/app/e/[establishmentId]/mesas/espera/actions.ts` | `add` |
 | `src/app/e/[establishmentId]/usuarios/actions.ts` | `create`, `resetPassword`, `changeRole`, `remove` |
+
+`setPaymentLevel` recebe `id`, `level` (`desligada`, `online` ou `completa`) e `confirm` (`published`, `inventory`, `over_reserved`) e redireciona com `m=ok` ou `m=level&missing=<códigos>`. Funções que ela e a tela usam, só para o admin da plataforma (`42501` para os demais):
+
+| Function | Returns |
+| --- | --- |
+| `public.payment_level_status(est)` | `{level, next, missing[], confirm[], overReserved, unadopted, schedulerOk, lastRun}` |
+| `public.platform_payment_health()` | `{scheduler, places[{id, unresolved, oldestMinutes, manual, late}]}`, sem valor, nome, mesa ou WhatsApp |
+| `public.over_reserved_tabs(est)` | dono e gerente: `{count, tabs[]}`; admin da plataforma: `{count}` |
+| `public.set_payment_level(est, new_level, confirmations)` | lista vazia se mudou ou já estava; senão `scheduler`, `legacy`, `confirm_published`, `confirm_inventory`, `confirm_over_reserved`, `one_step` ou `bad` |
+
+`public.payment_metrics(est)` devolve a dono e gerente os números da tela Pagamentos, e nulo aos demais.
 
 ### Message formats
 
@@ -279,6 +307,12 @@ Não existe fila nem tópico. Saem do servidor o push da equipe, depois da respo
 | `cancelar` | Pedido de cancelamento |
 | `espera` | Alguém entrou na fila |
 | `levar`, `entrega` | Entrega esperando; a própria entrega mudou |
+| `resolver` | Cobrança online para resolver, só para dono e gerente |
+| `legado` | Cobranças antigas para conferir, 1 por estabelecimento, só para dono e gerente |
+| `excedente`, `pendencia` | Pago a mais sem desfecho; conta em aberto. Só dono e gerente |
+| `duplicidade`, `credito` | Suspeita de pagamento em dobro; crédito depois de "não cobrado" ou de baixa. Só dono e gerente |
+| `estorno`, `contestacao`, `conferir` | Devolução, contestação ou valor a conferir. Só dono e gerente |
+| `chave`, `atraso` | Chave do Mercado Pago recusada; cobrança sem consulta no prazo. 1 por estabelecimento, só dono e gerente |
 
 **Corpo do Web Push** (`tests/db/push.test.ts`); `url` é `/e/<establishmentId>`:
 
@@ -312,8 +346,8 @@ Não existe fila nem tópico. Saem do servidor o push da equipe, depois da respo
 }
 ```
 
-- `X-Idempotency-Key` é o id da cobrança. Cartão sem resposta é enviado mais 1 vez com a mesma chave.
-- Sem webhook: `reconcile()` consulta só cobranças `pending`, até 5 por chamada, com pelo menos 6 s entre consultas e intervalo maior conforme a idade (`private.claim_charges`). Cobrança em `creating` não é consultada.
+- `X-Idempotency-Key` é o id da cobrança. Há um envio só, para Pix e cartão: sem resposta, a cobrança fica incerta.
+- Cobranças `creating` e `pending` são consultadas pelas telas, pelo agendador, por "Conciliar agora" e por aviso do webhook; sem número da ordem, pela referência externa (`domain_rules.md`).
 
 ## Related documents
 

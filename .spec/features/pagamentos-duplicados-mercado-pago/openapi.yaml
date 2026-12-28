@@ -1,0 +1,611 @@
+openapi: 3.1.0
+info:
+  title: PraiaOrder - pagamentos sem cobrança duplicada
+  version: 1.7.0
+  description: >-
+    Rotas novas ou alteradas pela SPEC v1.7 de pagamentos-duplicados-mercado-pago.
+    Falha de negócio responde HTTP 200 com um código em `result` ou `error`.
+    RF-41. A proteção começa desligada. O nível online restringe novas cobranças online.
+    O nível completa também restringe recebimentos presenciais e a conclusão da entrega.
+    Cancelar Pix, conciliar, resolver, reverter cobrança e liberar mesa independem do nível.
+    Toda resposta JSON leva `Cache-Control: no-store`.
+servers:
+  - url: https://praia-order.vercel.app
+  - url: http://localhost:3000
+tags:
+  - name: cliente
+  - name: equipe
+  - name: integracao
+paths:
+  /mesa/pagar:
+    post:
+      tags: [cliente]
+      operationId: payTable
+      summary: Paga a comanda da mesa por Pix ou cartão (alterada)
+      description: CT-03. RF-02 a RF-05, RF-08 e RF-09. Novo campo opcional `key`.
+      security: [{ mesaCookie: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Pay' }
+      responses:
+        '200': { $ref: '#/components/responses/PayResult' }
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /delivery/{code}/{orderId}/pagar:
+    parameters:
+      - $ref: '#/components/parameters/Code'
+      - $ref: '#/components/parameters/OrderId'
+    post:
+      tags: [cliente]
+      operationId: payDelivery
+      summary: Paga o pedido de delivery por Pix ou cartão (alterada)
+      description: CT-03. RF-02 a RF-05, RF-08 e RF-09. Novo campo opcional `key`.
+      security: [{ deliveryCookie: [] }]
+      requestBody: { $ref: '#/components/requestBodies/Pay' }
+      responses:
+        '200': { $ref: '#/components/responses/PayResult' }
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /mesa/pagar/vinculo:
+    post:
+      tags: [cliente]
+      operationId: linkDevice
+      summary: Gera ou usa o código que liga outro aparelho à parcela (nova)
+      description: >-
+        CT-08. RF-46. Disponível nos níveis `online` e `completa`. Sem `code`, gera um código e invalida o anterior; só a sessão que criou
+        a parcela gera. Com `code`, vincula a sessão. Validade de 10 min e 1 uso. Limites: 5 erros
+        por código, 10 tentativas por sessão e 15 erros por parcela em 10 min.
+      security: [{ mesaCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/Empty'
+                - $ref: '#/components/schemas/LinkUse'
+      responses:
+        '200':
+          description: >-
+            `too_many` vale para o limite da sessão ou, ao gerar, para o da parcela.
+            Quem apresenta código no limite da parcela recebe `invalid`.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/LinkCreated'
+                  - $ref: '#/components/schemas/LinkResult'
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /e/{establishmentId}/pagamentos/acao:
+    parameters:
+      - $ref: '#/components/parameters/EstablishmentId'
+    post:
+      tags: [equipe]
+      operationId: moneyAction
+      summary: Ações financeiras da equipe (nova)
+      description: >-
+        CT-06. RF-18, RF-25, RF-27, RF-29, RF-32, RF-33, RF-42, RF-43 e RF-44.
+        CT-07. Somente dono ou gerente ativo da barraca do recurso pode autorizar cancelamento ou estorno.
+        Conferir a sessão, o papel e a barraca no servidor e no banco. Uma sessão de cliente não autoriza.
+        K2. Gerente cancela venda no dia local da venda. Para estornar, exigir o dia local do pagamento
+        e o caixa original aberto. Fora desses limites, só o dono. Pix pendente segue RF-25.
+        O app não emite estornos no provedor.
+      security: [{ staffCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MoneyAction' }
+      responses:
+        '200':
+          description: Resultado da ação.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ReconcileResult'
+                  - $ref: '#/components/schemas/MoneyResult'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /e/{establishmentId}/acao:
+    parameters:
+      - $ref: '#/components/parameters/EstablishmentId'
+    post:
+      tags: [equipe]
+      operationId: staffAction
+      summary: Ações de atendimento (alterada em `pay` e `deliver`)
+      description: >-
+        CT-06. RF-06 e RF-29. Só os tipos com resposta alterada estão descritos; os demais
+        continuam como em `docs/agents/api_contracts.md`. Só no nível `completa`, `pay` acima do
+        disponível responde `bad`, e `deliver` com `done` pode responder `pending_online`.
+      security: [{ staffCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/StaffPay'
+                - $ref: '#/components/schemas/StaffDeliver'
+              discriminator:
+                propertyName: kind
+                mapping:
+                  pay: '#/components/schemas/StaffPay'
+                  deliver: '#/components/schemas/StaffDeliver'
+      responses:
+        '200':
+          description: Resultado da ação.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [result]
+                properties:
+                  result:
+                    type: string
+                    enum: [ok, closed, unpaid, stale, forbidden, bad, pending_online]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /e/{establishmentId}/pdv/acao:
+    parameters:
+      - $ref: '#/components/parameters/EstablishmentId'
+    post:
+      tags: [equipe]
+      operationId: pdvSale
+      summary: Venda do PDV (alterada no tipo `sale`)
+      description: >-
+        CT-06. RF-06. Só o tipo `sale` muda: em mesa, só no nível `completa`, pagamento acima do
+        disponível recusa a venda inteira com `reserved`.
+      security: [{ staffCookie: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PdvSale' }
+      responses:
+        '200':
+          description: Venda registrada ou motivo da recusa.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/NoStore' }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    additionalProperties: false
+                    required: [number, cents, closed]
+                    properties:
+                      number: { type: integer, minimum: 1 }
+                      cents: { $ref: '#/components/schemas/Cents' }
+                      closed: { type: boolean }
+                  - type: object
+                    additionalProperties: false
+                    required: [error]
+                    properties:
+                      error:
+                        type: string
+                        enum: [forbidden, invalid, cash_closed, gone, unavailable_item, doneness, price, reserved]
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/WrongOrigin' }
+  /mercado-pago/conciliar:
+    parameters:
+      - name: ce-id
+        in: header
+        required: false
+        description: Id da execução no agendador; repetido, não refaz o lote.
+        schema: { type: string, maxLength: 200 }
+    get:
+      tags: [integracao]
+      operationId: reconcileByGet
+      summary: Conciliação global chamada pelo agendador (nova)
+      description: CT-01. RF-20 e RF-39. Mesmo efeito do POST; repetir é seguro.
+      security: [{ cronBearer: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/RunResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Failed' }
+    post:
+      tags: [integracao]
+      operationId: reconcileByPost
+      summary: Conciliação global chamada pelo agendador (nova)
+      description: CT-01. RF-20 e RF-39. Mesmo efeito do GET; repetir é seguro.
+      security: [{ cronBearer: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/RunResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Failed' }
+  /mercado-pago/avisos:
+    post:
+      tags: [integracao]
+      operationId: receiveNotice
+      summary: Aviso do Mercado Pago (nova)
+      description: >-
+        CT-02. RF-21 e RF-15. HMAC-SHA256 em hexadecimal, com `MP_WEBHOOK_SECRET`, do texto
+        `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, com `data.id` da query e par ausente omitido.
+        A situação informada no corpo nunca é prova. A entrega para contas OAuth não está confirmada (NC-08).
+      security: [{ mpSignature: [] }]
+      parameters:
+        - name: data.id
+          in: query
+          required: false
+          description: Id da ordem usado na assinatura. Par ausente é omitido do texto assinado.
+          schema: { type: string, maxLength: 100 }
+        - name: x-request-id
+          in: header
+          required: false
+          schema: { type: string, maxLength: 200 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Notice' }
+      responses:
+        '200': { description: 'Aceita, repetida, de tópico ignorado ou de cobrança desconhecida; os casos não se distinguem. Sem corpo.' }
+        '401': { description: Assinatura ausente ou inválida, ou segredo não definido. Só o contador agregado de RF-21 pode ser gravado. Sem corpo. }
+        '413': { description: Corpo acima do limite da rota. Sem corpo. }
+        '500': { $ref: '#/components/responses/Failed' }
+components:
+  securitySchemes:
+    mesaCookie: { type: apiKey, in: cookie, name: praia_mesa }
+    deliveryCookie: { type: apiKey, in: cookie, name: praia_delivery }
+    staffCookie:
+      type: apiKey
+      in: cookie
+      name: praia
+      description: Cookie de sessão do Better Auth com prefixo `praia`, conferido por `sessionUser()`.
+    cronBearer: { type: http, scheme: bearer, description: '`CRON_SECRET`, em comparação de tempo constante.' }
+    mpSignature: { type: apiKey, in: header, name: x-signature, description: 'Formato `ts=...,v1=...`.' }
+  parameters:
+    Code:
+      name: code
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[0-9a-f]{32}$' }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EstablishmentId:
+      name: establishmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  headers:
+    NoStore:
+      schema: { type: string, const: no-store }
+  requestBodies:
+    Pay:
+      required: true
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: '#/components/schemas/PayPix'
+              - $ref: '#/components/schemas/PayCard'
+            discriminator:
+              propertyName: kind
+              mapping:
+                pix: '#/components/schemas/PayPix'
+                card: '#/components/schemas/PayCard'
+  responses:
+    PayResult:
+      description: >-
+        `unknown` é incerto e em conciliação. `waiting` é valor já reservado ou cobrança desta
+        parcela ainda não resolvida. `changed` é valor acima do disponível.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [result]
+            properties:
+              result:
+                type: string
+                enum: [ok, invalid, session, 'off', waiting, paid, too_many, refused, failed, changed, review, unknown]
+    RunResult:
+      description: Execução concluída. Os 3 valores são 0 se houver outra em andamento, id repetido ou nada a consultar.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/NoStore' }
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [checked, changed, failed]
+            properties:
+              checked: { type: integer, minimum: 0 }
+              changed: { type: integer, minimum: 0 }
+              failed: { type: integer, minimum: 0 }
+    WrongOrigin: { description: '`Origin` diferente do `Host` ou conteúdo que não é JSON. Sem corpo.' }
+    Unauthorized: { description: Credencial ausente ou inválida. Sem corpo. }
+    Failed: { description: Falha geral. Sem corpo. }
+  schemas:
+    Cents: { type: integer, minimum: 1, maximum: 100000000, description: Valor em centavos. }
+    Empty: { type: object, additionalProperties: false, maxProperties: 0 }
+    SafeText:
+      type: string
+      minLength: 10
+      maxLength: 500
+      description: Recusa sequência com formato de número de cartão, CPF ou CNPJ.
+    PayPix:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, const: pix }
+        parts: { type: integer, minimum: 0, maximum: 3, default: 1 }
+        cents: { $ref: '#/components/schemas/Cents' }
+        key: { type: string, format: uuid }
+    PayCard:
+      type: object
+      additionalProperties: false
+      required: [kind, cents, token, method, type]
+      properties:
+        kind: { type: string, const: card }
+        parts: { type: integer, minimum: 0, maximum: 3, default: 1 }
+        cents: { $ref: '#/components/schemas/Cents' }
+        token: { type: string, minLength: 8, maxLength: 200 }
+        method: { type: string, pattern: '^[a-z_]{2,30}$' }
+        type: { type: string, enum: [credit_card, debit_card] }
+        document:
+          type: object
+          additionalProperties: false
+          required: [type, number]
+          properties:
+            type: { type: string, enum: [CPF, CNPJ] }
+            number: { type: string, pattern: '^[0-9A-Z]{11,14}$' }
+        key: { type: string, format: uuid }
+    LinkUse:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 20
+          maxLength: 100
+          description: Identificador não secreto e parte secreta de 128 bits ou mais.
+    LinkCreated:
+      type: object
+      additionalProperties: false
+      required: [result, code, expiresAt]
+      properties:
+        result: { type: string, const: ok }
+        code: { type: string, minLength: 20, maxLength: 100 }
+        expiresAt: { type: string, format: date-time }
+    LinkResult:
+      type: object
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [ok, invalid, session, too_many] }
+    MoneyAction:
+      oneOf:
+        - $ref: '#/components/schemas/Reconcile'
+        - $ref: '#/components/schemas/CancelPix'
+        - $ref: '#/components/schemas/Resolve'
+        - $ref: '#/components/schemas/ReleaseTab'
+        - $ref: '#/components/schemas/DeliverWithDebt'
+        - $ref: '#/components/schemas/WriteOff'
+        - $ref: '#/components/schemas/ReceiveDebt'
+        - $ref: '#/components/schemas/ExcessReturned'
+        - $ref: '#/components/schemas/ExcessAssigned'
+        - $ref: '#/components/schemas/Revert'
+    Reconcile:
+      type: object
+      description: RF-42. Sem `id`, consulta as pendências do estabelecimento.
+      additionalProperties: false
+      required: [kind]
+      properties:
+        kind: { type: string, const: reconcile }
+        id: { type: string, format: uuid, description: Cobrança. }
+    CancelPix:
+      type: object
+      description: RF-25 e CT-07. Exclusivo de dono ou gerente local. Sem confirmação externa o valor continua reservado.
+      additionalProperties: false
+      required: [kind, id, reason]
+      properties:
+        reason: { $ref: '#/components/schemas/SafeText' }
+        kind: { type: string, const: cancel-pix }
+        id: { type: string, format: uuid, description: Cobrança. }
+    Resolve:
+      type: object
+      description: RF-18.
+      additionalProperties: false
+      required: [kind, id, decision, reason, evidence]
+      properties:
+        kind: { type: string, const: resolve }
+        id: { type: string, format: uuid, description: Cobrança. }
+        decision: { type: string, enum: [charged, not_charged] }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    ReleaseTab:
+      type: object
+      description: RF-27. A evidência é opcional.
+      additionalProperties: false
+      required: [kind, id, reason]
+      properties:
+        kind: { type: string, const: release-tab }
+        id: { type: string, format: uuid, description: Comanda. }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    DeliverWithDebt:
+      type: object
+      description: RF-29. A evidência é opcional.
+      additionalProperties: false
+      required: [kind, id, reason]
+      properties:
+        kind: { type: string, const: deliver-with-debt }
+        id: { type: string, format: uuid, description: Pedido. }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    WriteOff:
+      type: object
+      description: RF-43. A classificação é obrigatória, sem valor padrão, e não muda depois de gravada.
+      additionalProperties: false
+      required: [kind, id, classification, reason, evidence]
+      properties:
+        kind: { type: string, const: write-off }
+        id: { type: string, format: uuid, description: Pendência. }
+        classification: { type: string, enum: [prejuizo, cortesia] }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    ReceiveDebt:
+      type: object
+      description: RF-44. Valor baixado como cortesia responde `bad`.
+      additionalProperties: false
+      required: [kind, id, method, cents, key, reason, evidence]
+      properties:
+        kind: { type: string, const: receive-debt }
+        id: { type: string, format: uuid, description: Pendência. }
+        method: { type: string, enum: [cash, card, pix] }
+        cents: { $ref: '#/components/schemas/Cents' }
+        key: { type: string, format: uuid }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    ExcessReturned:
+      type: object
+      description: RF-32 e K2. Devolução externa registrada manualmente. A data informada não estabelece permissão.
+      additionalProperties: false
+      required: [kind, id, outcome, cents, method, date, reason, evidence]
+      properties:
+        kind: { type: string, const: resolve-excess }
+        id: { type: string, format: uuid, description: Excedente. }
+        outcome: { type: string, const: returned }
+        cents: { $ref: '#/components/schemas/Cents' }
+        method: { type: string, enum: [mercado_pago, cash, card, pix] }
+        date: { type: string, format: date }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    ExcessAssigned:
+      type: object
+      description: RF-32, destinação com autorização expressa do cliente.
+      additionalProperties: false
+      required: [kind, id, outcome, cents, purpose, authorizedHow, authorizedOn, reason, evidence]
+      properties:
+        kind: { type: string, const: resolve-excess }
+        id: { type: string, format: uuid, description: Excedente. }
+        outcome: { type: string, const: assigned }
+        cents: { $ref: '#/components/schemas/Cents' }
+        purpose: { $ref: '#/components/schemas/SafeText' }
+        authorizedHow: { $ref: '#/components/schemas/SafeText' }
+        authorizedOn: { type: string, format: date }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    Revert:
+      type: object
+      description: RF-33.
+      additionalProperties: false
+      required: [kind, id, reason, evidence]
+      properties:
+        kind: { type: string, const: revert }
+        id: { type: string, format: uuid, description: Registro da decisão a desfazer. }
+        reason: { $ref: '#/components/schemas/SafeText' }
+        evidence: { $ref: '#/components/schemas/SafeText' }
+    ReconcileResult:
+      type: object
+      additionalProperties: false
+      required: [result, checked, resolved, failed]
+      properties:
+        result: { type: string, const: ok }
+        checked: { type: integer, minimum: 0 }
+        resolved: { type: integer, minimum: 0 }
+        failed: { type: integer, minimum: 0 }
+    MoneyResult:
+      type: object
+      description: '`in_review` só em `resolve`; `paid` e `waiting` só em `cancel-pix`; `before` e `after` só no `ok` de `revert`.'
+      additionalProperties: false
+      required: [result]
+      properties:
+        result: { type: string, enum: [ok, stale, forbidden, bad, in_review, paid, waiting] }
+        before: { $ref: '#/components/schemas/TabValues' }
+        after: { $ref: '#/components/schemas/TabValues' }
+    TabValues:
+      type: object
+      description: Valores da comanda, em centavos.
+      additionalProperties: false
+      required: [total, paid, refunded, reserved, available, refund_due, pending, loss, courtesy, excess]
+      properties:
+        total: { type: integer, minimum: 0 }
+        paid: { type: integer, minimum: 0 }
+        refunded: { type: integer, minimum: 0 }
+        reserved: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
+        refund_due: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0 }
+        loss: { type: integer, minimum: 0 }
+        courtesy: { type: integer, minimum: 0 }
+        excess: { type: integer, minimum: 0 }
+    StaffPay:
+      type: object
+      additionalProperties: false
+      required: [kind, id, method, cents, key]
+      properties:
+        kind: { type: string, const: pay }
+        id: { type: string, format: uuid }
+        method: { type: string, enum: [cash, card, pix] }
+        cents: { $ref: '#/components/schemas/Cents' }
+        key: { type: string, format: uuid }
+        payer: { type: string, format: uuid }
+        received: { $ref: '#/components/schemas/Cents' }
+    StaffDeliver:
+      type: object
+      additionalProperties: false
+      required: [kind, id, step]
+      properties:
+        kind: { type: string, const: deliver }
+        id: { type: string, format: uuid }
+        step: { type: string, enum: [take, back, done] }
+        courier: { type: string, format: uuid }
+        method: { type: string, enum: [cash, card, pix] }
+    PdvSale:
+      type: object
+      additionalProperties: false
+      required: [kind, key, note, spotId, place, method, cents, handed, items]
+      properties:
+        kind: { type: string, const: sale }
+        key: { type: string, format: uuid }
+        note: { type: string, maxLength: 200 }
+        spotId: { type: [string, 'null'], format: uuid }
+        place: { type: string, maxLength: 40 }
+        method: { type: [string, 'null'], enum: [cash, pix, credit, debit, null] }
+        cents: { type: integer, minimum: 0, maximum: 1000000000 }
+        handed: { type: boolean }
+        items:
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            required: [productId, quantity, optionIds]
+            properties:
+              productId: { type: string, format: uuid }
+              quantity: { type: integer, minimum: 1, maximum: 20 }
+              optionIds:
+                type: array
+                maxItems: 20
+                items: { type: string, format: uuid }
+              doneness: { type: [string, 'null'], enum: [Mal passada, Ao ponto, Bem passada, null] }
+    Notice:
+      type: object
+      description: Campos usados do tópico `order`. Campos adicionais do Mercado Pago são ignorados.
+      required: [type, data]
+      properties:
+        action: { type: string, maxLength: 100 }
+        application_id: { type: [string, integer] }
+        type: { type: string, maxLength: 50 }
+        user_id: { type: [string, integer] }
+        live_mode: { type: boolean }
+        data:
+          type: object
+          required: [id]
+          properties:
+            id: { type: string, maxLength: 100 }
+            external_reference: { type: string, maxLength: 64 }

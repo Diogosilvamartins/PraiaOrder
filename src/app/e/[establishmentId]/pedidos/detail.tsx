@@ -1,12 +1,12 @@
 'use client'
 import { useEffect, useId, useRef } from 'react'
 import { can, type MemberRole } from '@/auth/permissions'
-import { ActionButton } from '@/components/action-button'
 import { Icon } from '@/components/icons'
+import { ReasonButton } from '@/components/reason-button'
 import { Badge, buttonClass } from '@/components/ui'
 import { formatWhatsapp } from '@/features/customer/identity'
 import { formatPrice } from '@/features/money'
-import { STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
+import { cancelWarning, STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { DeliveryBadge } from './delivery-badge'
@@ -20,7 +20,9 @@ export function OrderDetail({ order, role, deliveries, establishmentId, close }:
   const heading = useId()
   useEffect(() => { dialog.current!.showModal() }, [])
   const tickets = ticketsOf(order)
-  const cancel = !['pending', 'delivered', 'cancelled'].includes(order.status) && can(role, 'orders.cancel')
+  const open = !['pending', 'delivered', 'cancelled'].includes(order.status)
+  const cancel = open && can(role, 'orders.cancel')
+  const call = open && (role === 'waiter' || role === 'cashier')
   return (
     <dialog ref={dialog} className="sheet" aria-labelledby={heading} onClose={close} onClick={(event) => { if (event.target === dialog.current) dialog.current.close() }}>
       <div className="pb-safe">
@@ -62,7 +64,15 @@ export function OrderDetail({ order, role, deliveries, establishmentId, close }:
           ))}
           {!!order.delivery?.feeCents && <p className="flex justify-between text-muted"><span>Taxa de entrega</span><span>{formatPrice(order.delivery.feeCents)}</span></p>}
           <p className="flex justify-between text-2xl font-bold"><span>Total</span><span>{formatPrice(order.totalCents)}</span></p>
-          {cancel && <ActionButton establishmentId={establishmentId} variant="danger" body={{ kind: 'cancel', id: order.id }} confirm={`Cancelar o pedido ${order.number}?`}>Cancelar pedido</ActionButton>}
+          {cancel && (
+            <ReasonButton
+              establishmentId={establishmentId} body={{ kind: 'cancel', id: order.id }} question={`Cancelar o pedido ${order.number}?`}
+              warning={cancelWarning(order)}
+            >
+              Cancelar pedido
+            </ReasonButton>
+          )}
+          {call && <p className="text-muted">Para cancelar o pedido, chame o dono ou gerente.</p>}
         </div>
       </div>
     </dialog>

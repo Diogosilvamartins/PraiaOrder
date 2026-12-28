@@ -68,10 +68,10 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 | Contas e equipe | Login por usuário e senha, 7 funções, gestão de usuários, áreas do menu escondidas por função |
 | Mesa | QR, cardápio, pedido, chamada do garçom, conta por pessoa, cancelamento, cupom |
 | Operação | Quadro de pedidos, mapa de mesas, lista de espera, comandas, PDV com caixa |
-| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional) |
+| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional); conciliação, resolução manual, pendências, baixas, excedentes, métricas e proteção contra cobrança duplicada, em avaliação controlada |
 | Delivery | Pedido por link, tela do entregador com GPS, acompanhamento pelo cliente |
 | Gestão | Cardápio com custos, eventos, estoque, relatórios, comissão, página pública |
-| Plataforma | Cadastro e suspensão de estabelecimentos, mensalidade marcada à mão |
+| Plataforma | Cadastro e suspensão de estabelecimentos, mensalidade marcada à mão, nível de proteção contra cobrança duplicada |
 | Celular | App instalável, cardápio da mesa guardado sem sinal, aviso com a tela bloqueada |
 
 Detalhes por assunto em [`docs/agents/`](docs/agents/project_overview.md).
@@ -125,10 +125,158 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 
 - O pagamento pelo celular exige `MP_CLIENT_ID` e `MP_CLIENT_SECRET`, a conta do Mercado Pago conectada pelo dono e, na mesa, a opção "cliente paga pela própria tela" ligada. No delivery essa opção não se aplica.
 - O banco decide o valor. Se não der para cobrar exatamente o que a pessoa viu, nada é cobrado.
-- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças `pending` enquanto alguma tela da equipe ou do cliente estiver consultando novidades.
+- O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, pelo [agendador](#agendador-da-conciliação), sem tela aberta, e quando chega um [aviso do Mercado Pago](#avisos-do-mercado-pago-webhook). A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela. Não há prazo garantido para o resultado.
+- Cobrança sem resultado além do prazo (5 min depois de o Pix vencer, 5 min para o cartão sem resposta, 30 min para o cartão em análise) vai para a tela Pagamentos, onde dono ou gerente pede uma nova consulta ou decide com justificativa e evidência.
 - Só vira pagamento o que o Mercado Pago confirma como creditado, com a mesma referência e o mesmo valor. Se a comanda já tiver fechado, o Pix atrasado é registrado nela assim mesmo, e o recebido pode passar do total.
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
 - Recebimentos entram no caixa que estiver aberto. Sem caixa aberto, o recebimento em Comandas é aceito e fica fora de qualquer caixa; no PDV, a venda com pagamento é recusada.
+
+### Cobranças anteriores à correção
+
+Ao aplicar a migração `20261227000012_legacy_charges.sql`, o banco grava a data de implantação. Nenhuma cobrança antiga é apagada nem encerrada pela idade.
+
+| Grupo | Tratamento |
+| --- | --- |
+| Não resolvida | O agendador dá uma parcela própria a ela, em lotes, e a consulta. Com a proteção ligada, o valor fica reservado |
+| Não resolvida, de conta trocada, desconectada ou desconhecida | Não é consultada; vai para resolução manual em Pagamentos |
+| Encerrada sem número da ordem, de até 30 dias antes da implantação | Procurada pela referência por 30 dias depois da implantação; só muda com prova de crédito. A conta não é desconectada nem trocada nesse período |
+| Encerrada sem número da ordem, mais antiga | Só aparece no inventário |
+| Comanda paga acima do total | Só aparece no inventário e na lista de Pagamentos |
+
+Dono e gerente recebem 1 aviso por estabelecimento e veem o próprio inventário em Pagamentos. O inventário de todos os estabelecimentos sai por `MIGRATION_DATABASE_URL=... pnpm payments:inventory`: quantidade e valor por grupo e id do estabelecimento, sem nome, mesa ou WhatsApp, numa transação somente leitura. Em um banco remoto, a URL termina em `?sslmode=verify-full`. **Em produção, só responsável autorizado o executa**; agentes não.
+
+## Proteção contra cobrança duplicada
+
+**Avaliação controlada: a integração ainda não está pronta para produção.** Cada estabelecimento tem um nível, guardado no banco (`payment_protection`), que só o admin da plataforma muda, na tela Plataforma.
+
+| Nível | O que o banco faz |
+| --- | --- |
+| `desligada` (padrão) | Regras anteriores: só a cobrança de outra pessoa feita há menos de 10 min desconta do que falta |
+| `online` | Nenhuma cobrança online nova passa do que falta descontado o que está reservado. Reserva toda cobrança sem resultado, de qualquer pessoa e idade |
+| `completa` | As regras de `online` e, além delas, o caixa, o PDV e a entrega deixam de receber o que está reservado |
+
+### Implementado
+
+- O nível sobe um de cada vez e desce sempre, inclusive com cobranças abertas. Nada é apagado, e cada mudança vai para `audit_log` com o nível anterior, o novo e as confirmações.
+- Para subir a `online`, o banco confere que o agendador concluiu uma execução dentro do limite (2 vezes a frequência dele mais 15 min; 45 min na configuração inicial) e que não há cobrança sem resultado sem parcela. Quem ativa confirma o que o banco não sabe: a versão publicada tem a proteção e o inventário de cobranças antigas foi conferido.
+- Para subir a `completa`, só a partir de `online`. Quem ativa confirma a versão publicada e a lista, conferida com o dono, das comandas abertas em que pago + reservado passa do total. A auditoria guarda quantas eram. A lista aparece para dono e gerente em Pagamentos; a Plataforma vê só a quantidade.
+- No nível `online`, a sessão com cobrança sem resultado não abre outra, a divisão da conta fica travada enquanto houver cobrança sem resultado, e as telas mostram o valor reservado.
+- No nível `completa`, o recebimento presencial vai só até o disponível, a venda do PDV que passaria dele é recusada inteira, e a entrega com cobrança sem resultado só é concluída pela exceção de dono ou gerente ("Entregar com pendência").
+- A Plataforma mostra o nível, o que falta para subir, a situação do agendador e, por estabelecimento, só contagens e idades. A falha do agendador é calculada na leitura: cobre erro, agendamento desligado e execução pulada.
+
+### Depois da cobrança: pendência, baixa, excedente e estorno
+
+Vale em todos os níveis. Só dono e gerente, na tela Pagamentos, com justificativa; cada decisão fica registrada e não se apaga.
+
+- **Pendência:** liberar a mesa ou concluir a entrega sem receber deixa o valor em aberto na comanda original.
+- **Baixa:** como prejuízo ou cortesia, sem registrar pagamento. As duas classes nunca são somadas. Recebimento posterior na mão recupera a pendência e o prejuízo, mas não a cortesia; crédito do Mercado Pago recupera qualquer uma.
+- **Excedente:** o pago a mais fica aberto até ser devolvido ou destinado com autorização do cliente.
+- **Estorno e contestação:** quando uma consulta ao Mercado Pago os informa, o valor devolvido sai do recebido e volta a ser devido em separado ("saldo por estorno"). Contestação encerrada fica "a conferir" e não é contada como perda. O app não emite estorno.
+- **Reversão:** baixa, recebimento de pendência, desfecho de excedente e decisão de cobrança podem ser revertidos; o registro original permanece.
+
+### Código entre aparelhos
+
+Com a proteção em `online` ou `completa`, quem gerou a cobrança pode mostrar na tela da mesa um código para continuar o mesmo pagamento em outro celular. Ele vale por 10 minutos, só 1 por vez, e é invalidado no 5º erro. O banco guarda só o hash da parte secreta. O vínculo não permite cancelar nem estornar, e não existe no delivery.
+
+### Métricas e alertas
+
+Dono e gerente veem em Pagamentos os números do próprio estabelecimento e os alertas abertos: cobrança para resolver, suspeita de pagamento em dobro, excedente, pendência, crédito depois de "não cobrado" ou de baixa, estorno, contestação, chave do Mercado Pago recusada e cobrança sem consulta no prazo. Cada condição gera 1 alerta até terminar; o de crédito depois de uma decisão e o de estorno aparecem por 7 dias. Sem tela aberta, o aviso no celular depende do agendador.
+
+### Limitações do nível `online`
+
+No nível `completa`, o banco fecha a primeira delas.
+
+- A equipe ainda pode receber valor reservado (D2): em Comandas, na venda do PDV para a mesa e na entrega concluída. A tela avisa, mas não impede, e o cliente pode pagar 2 vezes.
+- Em Entregas, concluir ainda exige registrar o que falta como recebido. A saída é cancelar o Pix, conciliar agora ou resolver a cobrança.
+- O banco não sabe qual versão do app está publicada: vale a confirmação de quem ativa.
+
+### Ativar
+
+Ativar é passo de um responsável autorizado, um estabelecimento por vez: conferir o inventário (`pnpm payments:inventory`), resolver os casos de conta desconhecida ou trocada, conferir a última execução do agendador, explicar à equipe que o aviso não bloqueia e só então subir o nível. Para `completa`, conferir antes com o dono a lista de comandas com pago + reservado acima do total, resolver cada uma e ter dono ou gerente disponível no turno. Um estabelecimento por vez.
+
+### Voltar atrás
+
+Antes de voltar o app, é preciso descer o nível ao que a versão de destino suporta, porque o nível fica no banco e a versão antiga não tem a tela para mudá-lo:
+
+| Versão de destino | Passo | O que volta a acontecer |
+| --- | --- | --- |
+| Tem as métricas (`20261227000020_payment_metrics.sql`) | Nenhum: o nível pode ficar | Nada |
+| Tem a ativação (`20261227000013_payment_activation.sql`), sem as métricas | Manter em `online` (se estiver em `completa`, descer o nível para `online`) | Saindo de `completa`, a equipe volta a poder receber valor reservado (D2); alertas novos aparecem com texto genérico, e a chave recusada deixa de ser anotada |
+| Anterior à ativação | Descer o nível para `desligada` e só então voltar o app | Cobrança online pode cobrar de novo o que já está reservado há mais de 10 min ou pela própria pessoa, e a divisão destrava depois de 10 min |
+
+As migrações ficam: nenhum dado é apagado.
+
+## Avisos do Mercado Pago (webhook)
+
+`POST /mercado-pago/avisos`, pública: o Mercado Pago não tem sessão. O aviso só dispara uma consulta; o que o corpo diz sobre situação ou valor nunca é usado. Se as notificações chegam para contas conectadas por OAuth **ainda não foi confirmado** (NC-08, no [portão de produção](#portão-de-produção)).
+
+- Só vale com assinatura `x-signature` conferida com `MP_WEBHOOK_SECRET` (HMAC-SHA256, comparação de tempo constante), como no SDK oficial. A idade do `ts` não é conferida, porque a unidade dele não está confirmada. Sem assinatura válida ou sem o segredo, responde 401 sem ler o corpo nem consultar nada.
+- Aviso autêntico é gravado em `private.payment_notices`, sem o corpo, antes do 200; a consulta roda depois da resposta. A cobrança é achada pela referência e só vale se for da conta que mandou. Cobrança desconhecida responde o mesmo 200, fica gravada sem valor e sem estabelecimento e não muda nada.
+- Se a consulta falhar, o aviso continua pendente, e o agendador e as telas tentam de novo. O aviso pendente reabre a consulta até de cobrança aprovada ou decidida como "não cobrado" há mais de 30 dias, respeitando os 6 s por cobrança e o `Retry-After`.
+- Recusados só viram contagem: somados em memória e gravados em lotes em `private.webhook_rejects`, 1 linha por hora para toda a plataforma e até 60 gravações por linha. No teto, a Plataforma mostra "ou mais". O log leva só o código e a contagem, no máximo 1 linha por minuto em cada instância. É uma contagem aproximada: o que ainda está em memória se perde se a instância encerrar.
+- Outras respostas: 413 para corpo acima de 16 KB; 500 quando não deu para gravar, para o Mercado Pago reenviar.
+
+**Ligar, só por responsável autorizado:** publicar o app com a migração aplicada, definir `MP_WEBHOOK_SECRET` em produção com a assinatura secreta do painel e cadastrar no painel da aplicação a URL `<APP_URL>/mercado-pago/avisos`, com o tópico de ordens (`order`).
+
+**Desligar:** remover a URL no painel do Mercado Pago, ou voltar o app. O agendador continua, o nível de proteção não precisa descer e a migração fica. Sem webhook, apenas a versão com a conferência complementar pode detectar estornos de pagamentos aprovados automaticamente.
+
+**Se NC-08 não se confirmar:** não cadastrar a URL (ou removê-la). A conciliação periódica passa a ser o mecanismo principal, a cobertura de estornos e contestações fica limitada, a integração não é declarada pronta para produção e a decisão volta ao desenvolvedor.
+
+## Portão de produção
+
+A integração com o Mercado Pago não é declarada pronta para produção enquanto faltar alguma das 3 conferências abaixo. **As 3 estão pendentes.** Ligar um nível de proteção antes disso é avaliação controlada.
+
+### 1. Webhook com conta conectada por OAuth (NC-08)
+
+Conferir, com confirmação oficial ou teste no Mercado Pago, que a notificação chega para uma conta conectada por OAuth, que a assinatura confere (inclusive as maiúsculas de `data.id` e a unidade de `ts`) e que o corpo traz `type`, `user_id` e `data.external_reference`.
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
+### 2. Estados de contestação e campos de valor e conta recebedora (NC-12)
+
+Conferir o que `settled` e `reimbursed` significam em `charged_back` e em que campos vêm o valor devolvido ou contestado, a conta que recebeu a ordem e a data de aprovação. O GET por ID já soma reembolsos parciais com status `processed` vinculados a um único pagamento, conforme o [exemplo oficial](https://www.mercadopago.com.br/developers/pt/docs/checkout-api-orders/payment-management/refunds-cancellations). Validar o fluxo na conta conectada. Conta recebedora e data de aprovação ainda contam como ausentes (`src/features/online-payment/mercado-pago.ts`).
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
+### 3. Saída dos planos gratuitos
+
+Operação comercial fora dos planos gratuitos, com a Vercel Pro (o Hobby é só para uso não comercial) e o Neon pago.
+
+- Situação: pendente
+- Data:
+- Responsável:
+- Evidência:
+
+## Agendador da conciliação
+
+1 agendamento global, `conciliar-pagamentos`, declarado só no `vercel.json`: `GET /mercado-pago/conciliar` a cada 15 min ([Vercel Schedules](https://vercel.com/docs/schedules)). Criar estabelecimento não cria agendamento.
+
+- A rota aceita `GET` e `POST` com `Authorization: Bearer <CRON_SECRET>`. Sem o segredo certo, ou sem `CRON_SECRET` definida, responde 401 antes de tocar no banco. A resposta só leva 3 contagens: `checked`, `changed` e `failed`.
+- 1 execução por vez, com trava que vence em 2 min. O mesmo `ce-id` não roda 2 vezes. Cada execução separa até 100 cobranças, em levas de 10 e em rodízio entre os estabelecimentos, e para de separar aos 30 s; o resto fica para a próxima.
+- Aplicar a migração `20261228000001_paid_recheck.sql` antes de atualizar o agendador. Se a seleção principal vier vazia e ainda houver tempo e vagas, uma última leva consulta até 10 cobranças pagas pela ordem mais antiga de conferência (ou mudança de estado, se nunca conferida). A seleção exige conta de origem conectada, ID da ordem, ausência de aviso pendente e respeito ao Retry-After. São elegíveis os estados aprovado, parcialmente devolvido e em contestação, de 30 minutos até 90 dias após a entrada no estado atual. A última consulta deve ter ocorrido há pelo menos 24 horas ou nunca ter ocorrido. A janela de 90 dias é uma escolha operacional do app.
+- A conferência complementar entra nas contagens da execução. `remaining` mede só a fila principal. A cada 15 minutos são no máximo 960 conferências extras por dia na plataforma inteira. Com fila contínua pode não sobrar capacidade. Não há garantia de detecção em 24 horas.
+- Cada execução fica registrada em `private.reconcile_runs`: início, fim, resultado, contagens, o que sobrou e a frequência. O agendador só concilia pagamentos: confirmação automática e limpeza de dados pessoais continuam dependendo de tela aberta.
+
+Limites da estratégia inicial, que serve só para desenvolvimento e avaliação:
+
+- Vercel Schedules está em beta. No Hobby, o intervalo mínimo é de 15 min, com variação de até 15 min: o intervalo real pode chegar perto de 30 min.
+- O Hobby dá 5.000 execuções por período para a equipe inteira, somando outros projetos e execuções manuais. `*/15` usa até 2.976 em 31 dias; um segundo agendamento igual passaria do limite, e a Vercel pula execuções.
+- Erro ou timeout não é repetido, e os logs de execução duram 1 hora. A próxima execução retoma o que ficou.
+- O Neon Free dá 100 CU-horas por projeto por mês e suspende o banco após 5 min ocioso. Pela conta aproximada, a cada 15 min só o agendador usaria cerca de 60 CU-horas; a cada 5 min, cerca de 180, acima da cota.
+
+**Publicar.** Defina `CRON_SECRET` (16 caracteres ou mais, `openssl rand -base64 32`) nas variáveis de produção da Vercel **antes** do merge: o merge já ativa o agendamento. Some os outros projetos da equipe no limite de 5.000. Depois do deploy, confira que existe 1 agendamento (`vercel schedules list`) e que a primeira execução terminou (`vercel schedules executions list conciliar-pagamentos`).
+
+**Desligar, sem deploy:** `vercel schedules disable conciliar-pagamentos`. O estado continua nos deploys seguintes; `vercel schedules enable` religa. As telas e o "conciliar agora" não dependem dele.
+
+**Voltar o app:** o rollback restaura os agendamentos do deploy anterior e apaga o que ele não declara. Confira a lista depois. A migração fica: o app anterior não usa as tabelas novas.
+
+**Evoluir:** a rota é a mesma em qualquer agendador. No Vercel Pro, basta mudar o `schedule` no `vercel.json` (o teste `tests/unit/schedule.test.ts` guarda os limites do plano e muda junto). Para usar outro (GitHub Actions, Upstash QStash, gatilhos do Neon), aponte-o para a rota com o segredo, informe o intervalo dele em `RECONCILE_EVERY_MINUTES` e desligue o da Vercel. A recomendação para a operação comercial é Vercel Pro e Neon pago, com 5 min.
 
 ## Delivery
 
@@ -142,7 +290,7 @@ O dono ou o gerente liga em Configurações, Delivery: taxa, ponto no mapa e dis
 
 Cada pessoa da mesa vê e paga a sua parte. Sem ninguém mexer, cada um paga o que pediu; a taxa de serviço segue o consumo.
 
-- Dono, gerente, caixa e garçom dividem em Comandas, Dividir por pessoa: tudo por igual ou item por item. A divisão trava depois do primeiro pagamento e enquanto houver cobrança online dos últimos 10 minutos em andamento.
+- Dono, gerente, caixa e garçom dividem em Comandas, Dividir por pessoa: tudo por igual ou item por item. A divisão trava depois do primeiro pagamento e enquanto houver cobrança online dos últimos 10 minutos em andamento (com a proteção ligada, de qualquer idade).
 - Em dinheiro, a equipe toca na nota recebida e o troco sai pronto. O cliente pode avisar antes com quanto vai pagar.
 - O cliente cancela na hora só o pedido ainda não confirmado e com a divisão destravada. Nos outros casos o garçom, o gerente ou o dono autoriza. Delivery que já saiu não cancela pelo cliente.
 - O banco roda com `jit` desligado (na migração): compilar consultas curtas custava mais de meio segundo na conta.
@@ -160,10 +308,13 @@ Só dono e gerente. O insumo passa a ser controlado na primeira contagem ou entr
 
 O código se comporta assim hoje:
 
-- **Cartão sem resposta não é conciliado.** Se o Mercado Pago não responder nem na segunda tentativa, a cobrança fica em `creating`, sem o número do pedido, e nenhuma consulta a alcança. Se o cartão tiver passado, o pagamento não entra na comanda. A tela pede para conferir no banco, mas a mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão depois de 10 minutos, e pagar de novo.
-- **Cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
-- **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
-- **Sem tela aberta, nada anda:** confirmação automática, conciliação e limpeza de dados pessoais dependem de alguém consultando.
+- **Cartão sem resposta só é conciliado quando a busca acha o pedido.** O app procura a cobrança no Mercado Pago pela referência externa. Enquanto não achar, ou se houver duas ordens sem as duas aprovadas, o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão depois de 10 minutos, e pagar de novo. O formato da resposta da busca ainda não foi conferido no ambiente de teste do Mercado Pago.
+- **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
+- **Mesmo no nível `online`, a equipe ainda pode receber valor reservado (D2).** Ver [Proteção contra cobrança duplicada](#proteção-contra-cobrança-duplicada).
+- **Com a proteção `desligada`, cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
+- **Devolução feita no Mercado Pago:** o [aviso](#avisos-do-mercado-pago-webhook) dispara a consulta. Sem ele há uma conferência complementar limitada pelo agendador. A entrega por OAuth continua pendente de validação (NC-08). Sem dados válidos de devolução, o valor parcial requer conferência (NC-12).
+- **O aviso consulta a ordem já ligada à cobrança,** mesmo que ele cite outra ordem da mesma referência.
+- **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
 - Sem sinal, só o cardápio da mesa já aberto antes reabre. Enviar pedido e usar as telas da equipe exige internet.
 - Quem fotografa o QR pode pedir de longe até o QR ser trocado; o limite é de 5 pedidos em 5 minutos por sessão e 10 por mesa.
@@ -174,10 +325,11 @@ O código se comporta assim hoje:
 
 Nada desta lista existe no código:
 
-1. Conciliar cartões sem resposta, procurando a cobrança no Mercado Pago pela referência externa.
-2. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
-3. Receber webhook do Mercado Pago e refletir devoluções.
-4. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
-5. Agendar confirmação automática, conciliação e limpeza, sem depender de tela aberta.
-6. Criar a redefinição de senha do dono.
-7. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.
+- Antes de tratar o nível `completa` como definitivo, cumprir as 3 conferências do [portão de produção](#portão-de-produção).
+
+1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
+2. Fazer o aviso de outra ordem da mesma referência disparar a busca pela referência.
+3. Adequar à política de logs as 8 chamadas que gravam o objeto inteiro.
+4. Agendar confirmação automática e limpeza, sem depender de tela aberta.
+5. Criar a redefinição de senha do dono.
+6. Testar automaticamente que toda função `SECURITY DEFINER` confere permissão.

@@ -9,7 +9,7 @@
 | Item | Value |
 | --- | --- |
 | Engine | PostgreSQL 17 local (`compose.yaml`); Neon PostgreSQL em produção (`README.md`) |
-| Schema source | `db/migrations/*.sql` (24 arquivos); sem schema de ORM |
+| Schema source | `db/migrations/*.sql` (39 arquivos); sem schema de ORM |
 | Migration tool | `scripts/migrate.ts`: ordem de nome, 1 transação por arquivo, registro em `ops.migrations` |
 | Access | `src/db/client.ts`, `src/db/with-user.ts` |
 
@@ -108,11 +108,24 @@ FKs simples, em que a coerência depende da função que grava:
 
 | Table | Main attributes | Invariants |
 | --- | --- | --- |
-| `tabs` | `spot_id` nulo permitido, `spot_name`, `status`, `service_waived`, `service_percent`, `bill_requested_at`, `closed_at/by` | 1 comanda aberta por local |
+| `tabs` | `spot_id` nulo permitido, `spot_name`, `status`, `service_waived`, `service_percent`, `bill_requested_at`, `closed_at/by`, `refund_due_cents` | 1 comanda aberta por local |
 | `payments` | `tab_id`, `method`, `card_kind`, `amount_cents`, `request_key`, `created_by`, `charge_id`, `payer_id`, `received_cents`, `cash_session_id`, `voided_at/by` | valor > 0; único (comanda, chave); exige `created_by` ou `charge_id`; `received_cents` só em dinheiro e >= valor; `cash_session_id` nulo sem caixa aberto |
 | `item_shares` | `item_id`, `session_id`, `amount_cents` | PK (item, sessão); nulo = parte igual |
-| `payment_accounts` | Est. PK, `mp_user_id`, `access_token`, `refresh_token`, `expires_at`, `public_key` | tokens cifrados pelo app |
-| `online_charges` | `tab_id`, `session_id`, `kind`, `amount_cents`, `status`, `mp_order_id`, `qr_code`, `checkout_url`, `expires_at`, `checked_at` | tipo pix ou card; status creating, pending, paid, ended; vence em 30 min; `mp_order_id` nulo em `creating` |
+| `payment_accounts` | Est. PK, `mp_user_id`, `access_token`, `refresh_token`, `expires_at`, `public_key`, `key_rejected_at` | tokens cifrados pelo app; `key_rejected_at` volta a nulo com chave nova |
+| `online_charges` | `tab_id`, `session_id`, `kind`, `amount_cents`, `status`, `state`, `confirmed_state`, `review_reason`, `mp_user_id`, `mp_order_id`, `intent_id`, `request_key`, `protection`, `qr_code`, `checkout_url`, `expires_at`, `checked_at`, `retry_at`, `flagged_at`, `adopted_at`, `check_failures` | tipo pix ou card; status creating, pending, paid, ended; `state` é a situação detalhada; `protection` é o nível na criação; vence em 30 min; no nível protegido, 1 não resolvida por parcela e por sessão na comanda |
+| `payment_protection` | Est. PK, `level`, `changed_at` | online ou completa; sem linha, `desligada`; só por `public.set_payment_level` |
+| `payment_intents` | `tab_id`, `session_id`, `amount_cents`, `ended_at` | a parcela que reúne as tentativas |
+| `payment_intent_sessions` | `intent_id`, `session_id` | PK (parcela, sessão) |
+| `charge_events` | `charge_id`, `from_state`, `to_state`, `origin`, `reason`, `actor_id` | histórico só de inclusão |
+| `charge_orders` | `charge_id`, `mp_order_id`, `state` | ordens achadas pela referência; único (cobrança, ordem) |
+| `charge_cancels` | `charge_id`, `actor_id`, `reason`, `result` | tentativas de cancelar Pix; 1 aberta por cobrança |
+| `money_actions` | `charge_id`, `action`, `actor_id`, `reason`, `evidence`, valores antes e depois | só de inclusão |
+| `tab_debts` | `tab_id` único, `open` | pendência de mesa liberada, entrega sem recebimento ou estorno; `open` é mantido por gatilho |
+| `tab_debt_moves` | `debt_id`, `kind`, `cents`, `classification`, `written_off_cents`, `payment_id`, `reverts_move` | só de inclusão; baixa é `prejuizo` ou `cortesia` |
+| `tab_excess` | `tab_id`, `origin`, `charge_id`, `mp_order_id`, `cents`, `status` | pago a mais; 1 aberto por comanda, mais 1 por segunda ordem |
+| `tab_excess_moves` | `excess_id`, `kind`, `cents`, `destination`, `consent`, `request_key` | só de inclusão |
+| `payment_returns` | `tab_id`, `excess_id`, `payment_id`, `charge_id`, `source`, `cents`, `method`, `reverses` | devolução manual ou informada pelo Mercado Pago; só de inclusão |
+| `charge_disputes` | `charge_id` único, `payment_id`, `cents`, `status` | in_process, settled ou reimbursed |
 | `cash_sessions` | `opening_cents`, `expected_cents`, `counted_cents`, dados de abertura e fechamento, `note` | 1 aberto por Est. |
 | `cash_movements` | `session_id`, `kind`, `amount_cents`, `note`, `request_key` | tipo withdrawal ou deposit; único (caixa, chave) |
 
@@ -128,6 +141,11 @@ FKs simples, em que a coerência depende da função que grava:
 | `private.login_attempts` | `username`, `attempted_at` | guarda também chaves `ip:<endereço>` |
 | `private.order_counters` | Est. PK, `last_number` | número do pedido por Est. |
 | `private.maintenance` | `job` PK, `ran_on` | marca a limpeza do dia |
+| `private.intent_codes` | `id` público, `intent_id`, `secret_hash`, `expires_at`, `errors`, `invalidated_at`, `used_at/by` | 1 em vigor por parcela |
+| `private.intent_code_tries` | `session_id`, `intent_id`, `tried_at` | contagem dos limites |
+| `private.reconcile_runs` | `external_id`, `started_at`, `finished_at`, `result`, contagens, `every_minutes` | execuções do agendador; índice das concluídas com sucesso |
+| `private.reconcile_lock` | `run_id`, `expires_at` | 1 linha |
+| `private.legacy_deployment` | `deployed_at` | 1 linha; separa as cobranças anteriores à correção |
 
 ### Relações principais
 
@@ -155,6 +173,10 @@ cash_sessions 1--n cash_movements
 | `assign_tab` | `orders` | Liga o pedido à comanda aberta |
 | `assign_cash` | `payments` | Liga o pagamento ao caixa aberto, se houver |
 | `tab_closed` | `tabs` | Marca o local como `paid` |
+| `sync_debt` | `tab_debt_moves`, `payment_returns`, `orders`, `tabs` | Mantém `tab_debts.open`; adiado para o commit |
+| `debt_payment` | `payments` | Lança o recebimento ou a recuperação na pendência |
+| `refund_due` | `payments`, `orders`, `tabs` | Reduz o saldo por estorno |
+| `key_renewed` | `payment_accounts` | Chave nova encerra o aviso de chave recusada |
 | `take_spot` | `orders`, `waiter_calls` | Define o garçom da mesa |
 | `release_waiter` | `spots` | Tira o garçom quando a mesa é liberada ou recebe gente nova após a conta paga |
 | `delivery_ended` | `orders` | Encerra a entrega, apaga posições e, no cancelamento, fecha a comanda sem saldo |

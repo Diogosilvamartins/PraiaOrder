@@ -12,7 +12,7 @@ export async function saveAccount(userId: string, establishmentId: string, t: To
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select public.save_payment_account(${establishmentId}, ${t.user_id}, ${seal(t.access_token, establishmentId)},
       ${seal(t.refresh_token, establishmentId)}, ${expiry(t)}::timestamptz, ${t.public_key ?? null}) as r`))
-  return row.r as 'ok' | 'forbidden'
+  return row.r as 'ok' | 'forbidden' | 'pix_open'
 }
 
 export async function removeAccount(userId: string, establishmentId: string) {
@@ -32,11 +32,14 @@ export async function canTypeCard(userId: string, establishmentId: string) {
   return row.r === true
 }
 
-/** Chave para cobrar em nome do dono. Perto de vencer, renova; se a renovação falhar, a atual ainda vale por dias. */
-export async function accessToken(establishmentId: string): Promise<string | null> {
+/**
+ * Chave para cobrar em nome do dono. Perto de vencer, renova; se a renovação falhar, a atual ainda vale por dias.
+ * Com `mpUserId`, só devolve a chave se a conta conectada ainda for essa.
+ */
+export async function accessToken(establishmentId: string, mpUserId?: string): Promise<string | null> {
   const [row] = await getDb().execute(sql`select private.payment_token(${establishmentId}) as r`)
-  const saved = row.r as { access: string; renew: boolean } | null
-  if (!saved) return null
+  const saved = row.r as { access: string; renew: boolean; account: string } | null
+  if (!saved || (mpUserId !== undefined && saved.account !== mpUserId)) return null
   if (saved.renew) {
     const [claim] = await getDb().execute(sql`select private.claim_token_renewal(${establishmentId}) as r`)
     const previous = claim.r as string | null

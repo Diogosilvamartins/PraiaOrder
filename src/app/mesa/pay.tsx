@@ -1,11 +1,12 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Icon } from '@/components/icons'
 import { Button, Notice } from '@/components/ui'
-import type { CustomerTab } from '@/features/customer/session'
+import type { CustomerTab, PaymentView } from '@/features/customer/session'
 import { formatPrice } from '@/features/money'
 import { CardForm, type TypedCard } from './card-form'
+import { EnterCode } from './link-device'
 
 const ERRORS: Record<string, string> = {
   invalid: 'Recarregue a página e tente de novo.',
@@ -15,6 +16,13 @@ const ERRORS: Record<string, string> = {
 }
 const NEEDS_HELP = ['waiting', 'too_many', 'off']
 class Refused extends Error {}
+
+/** O motivo geral de a última tentativa ter acabado sem cobrar (UI-06). */
+const ENDED = {
+  refused: 'O último pagamento foi recusado. Você pode tentar de novo, com Pix ou outro cartão.',
+  expired: 'O último pagamento venceu sem ser pago. Você pode tentar de novo.',
+  cancelled: 'O último pagamento foi cancelado. Você pode tentar de novo.',
+}
 
 /** Volta um passo. Fica no canto de cima, à esquerda, do cartão da conta. */
 export function BackArrow({ onClick }: { onClick: () => void }) {
@@ -29,8 +37,9 @@ export function BackArrow({ onClick }: { onClick: () => void }) {
  * Quanto pagar e como: Pix por QR Code ou copia e cola, cartão digitado aqui mesmo e, na mesa, maquininha e dinheiro.
  * A confirmação chega sozinha pela consulta periódica da página.
  */
-export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, help = 'chame o garçom' }: {
+export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
   due: number
+  /** Com a proteção ligada, o que já está em confirmação limita o que se paga. */ payment: PaymentView
   /** A parte desta pessoa, quando há mais gente na conta. */ mine?: number
   charge: CustomerTab['charge']
   /** A conta do Mercado Pago está conectada. */ pix: boolean
@@ -39,7 +48,9 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
   onCash?: (cents: number) => void
   url?: string
   /** Na mesa dá para pagar qualquer parte e dividir com outras pessoas. */ split?: boolean
+  /** Na mesa, quem começou o pagamento em outro aparelho continua neste com um código. */ linkable?: boolean
   /** Com quem falar quando não dá certo. */ help?: string
+  /** Quem pode cancelar um Pix. */ manager?: string
 }) {
   const router = useRouter()
   // O que a pessoa digitou vale enquanto o que falta for o mesmo; senão o campo volta ao total.
@@ -50,32 +61,56 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
   const [typing, setTyping] = useState(false)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
+  const { attempt, otherPayment, ended } = payment
+  // Uma tentativa apareceu ou acabou: o que a tela lembrava da anterior não vale mais.
+  const [last, setLast] = useState(attempt?.state)
+  if (last !== attempt?.state) {
+    setLast(attempt?.state)
+    if (!last || !attempt) {
+      setAgain(false)
+      setTyping(false)
+      // O envio que acabou na hora traz a própria mensagem, que fica.
+      if (last !== 'creating') setError('')
+    }
+  }
+  // A mesma chave enquanto o mesmo pedido estiver sem resposta: repetir não cobra de novo.
+  const sent = useRef({ what: '', key: '' })
 
-  const cents = split && typed?.due === due ? typed.cents : due
-  const valid = cents > 0 && cents <= due
-  const pick = (value: number) => setTyped({ due, cents: value })
-  const divide = (n: number) => { setPeople(n); pick(Math.ceil(due / n)) }
+  /** O que ainda dá para pagar: o que falta, menos o que já está em confirmação. */
+  const limit = Math.max(0, Math.min(due, payment.available))
+  const cents = split && typed?.due === limit ? typed.cents : limit
+  const valid = cents > 0 && cents <= limit
+  const pick = (value: number) => setTyped({ due: limit, cents: value })
+  const divide = (n: number) => { setPeople(n); pick(Math.ceil(limit / n)) }
+  const part = Math.min(mine, limit)
+  const place = split ? 'nesta mesa' : 'neste pedido'
+  /** A saída para quem está com o próprio pagamento em confirmação em outro aparelho (UI-07). */
+  const elsewhere = linkable ? `use o código de vínculo daquele aparelho ou ${help}` : help
 
   const start = async (body: { kind: 'pix' } | ({ kind: 'card' } & TypedCard)) => {
     setSending(true)
     setError('')
     navigator.vibrate?.(30)
+    const what = `${body.kind}:${cents}`
+    if (sent.current.what !== what) sent.current = { what, key: crypto.randomUUID() }
     try {
       const response = await fetch(endpoint, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, cents }), signal: AbortSignal.timeout(45_000),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, cents, key: sent.current.key }), signal: AbortSignal.timeout(45_000),
       })
       if (!response.ok) throw new Error(`http ${response.status}`)
       const { result } = (await response.json()) as { result: string }
+      // Houve resposta: a próxima tentativa é outra. 'waiting' pode ser o mesmo envio ainda em andamento.
+      if (result !== 'waiting') sent.current = { what: '', key: '' }
       if (result === 'ok') { setAgain(false); setTyping(false) }
       else if (result === 'refused') {
         setError(body.kind === 'pix' ? `O Mercado Pago recusou o Pix. Pague de outro jeito ou ${help}.` : `O cartão foi recusado. Confira os dados, tente outro cartão ou ${help}.`)
       } else if (result === 'review') setError(`O cartão está em análise. Não pague de novo: esta tela avisa, ou ${help}.`)
-      else if (result === 'unknown') setError(`Não sabemos se o cartão passou. Antes de pagar de novo, confira no aplicativo do seu banco ou ${help}.`)
+      else if (result === 'unknown') setError(`Não sabemos se o pagamento passou. Antes de pagar de novo, confira no aplicativo do seu banco ou ${help}.`)
       else if (result === 'changed') setError('Esse valor não está mais disponível: a conta mudou ou outra pessoa está pagando parte dela. Confira e toque de novo.')
       else if (result === 'failed') setError(`Não deu para gerar o pagamento. Toque de novo ou ${help}.`)
       else if (ERRORS[result]) setError(NEEDS_HELP.includes(result) ? `${ERRORS[result]} ${help}.` : ERRORS[result])
       else { setAgain(false); setTyped(null) }
-      // Cartão em análise ou sem resposta: o formulário some para não convidar a pagar de novo.
+      // Cartão em análise ou pagamento sem resposta: o formulário some para não convidar a pagar de novo.
       if (result === 'review' || result === 'unknown' || result === 'changed') setTyping(false)
       setCopied(false)
       router.refresh()
@@ -100,6 +135,35 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
     }
   }
 
+  const pixCode = charge?.kind === 'pix' && charge.code ? charge : null
+  // Cobrança da própria pessoa sem resultado: só a situação e com quem falar (UI-01 e UI-02).
+  if (attempt && !(attempt.state === 'waiting_pix' && !attempt.manual && pixCode)) {
+    const value = formatPrice(attempt.cents)
+    const [title, text] = attempt.manual
+      ? [`Pagamento sem confirmação, ${value}`, `Este pagamento precisa ser conferido por um responsável. Não pague de novo: ${help}.`]
+      : attempt.state === 'in_review'
+        ? [`${attempt.kind === 'card' ? 'Cartão' : 'Pix'} em análise, ${value}`, `Não pague de novo. Esta tela avisa quando o Mercado Pago confirmar. Em caso de dúvida, ${help}.`]
+        : attempt.state === 'uncertain'
+          ? [`Pagamento sem confirmação, ${value}`, `Não sabemos se o pagamento passou. Não pague de novo. Se o dinheiro saiu da sua conta, ${help}.`]
+          : attempt.state === 'creating'
+            ? [`Enviando o pagamento, ${value}`, 'Fique nesta tela e não pague de novo.']
+            : [`Pix de ${value}, aguardando confirmação`, `O código não está disponível aqui. Se você já pagou, esta tela avisa. Se não pagou, ${manager} para cancelar este Pix.`]
+    return (
+      <div className="space-y-3 rounded-control bg-brand-soft p-4">
+        <p className="font-bold">{title}</p>
+        <p role="status">{text}</p>
+      </div>
+    )
+  }
+  if (attempt && again) {
+    return (
+      <div className="space-y-3 rounded-control bg-brand-soft p-4">
+        <p className="font-bold">Pix de {formatPrice(attempt.cents)}</p>
+        <p role="status">Voltar não cancela o Pix. Para pagar de outro jeito, {manager} para cancelar este Pix. Até a confirmação, Pix e cartão ficam indisponíveis aqui. Se pedir o cancelamento, não pague o código antigo.</p>
+        <Button type="button" onClick={() => setAgain(false)}>Ver o Pix</Button>
+      </div>
+    )
+  }
   if (charge?.kind === 'card' && !again) {
     return (
       <div className="space-y-3 rounded-control bg-brand-soft p-4">
@@ -113,11 +177,18 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
     return (
       <div className="space-y-3 rounded-control bg-brand-soft p-4">
         <p className="font-bold">Pix de {formatPrice(charge.cents)}</p>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={charge.qr} alt="QR Code do Pix" className="mx-auto aspect-square w-full max-w-64 rounded-control bg-white" />
-        <Button type="button" onClick={() => void copy(charge.code)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
-        <p className="max-h-24 overflow-y-auto break-all select-all text-base" data-testid="pix-code">{charge.code}</p>
-        <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Vale por 30 minutos, e esta tela avisa quando o pagamento cair.</p>
+        {charge.code ? (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={charge.qr} alt="QR Code do Pix" className="mx-auto aspect-square w-full max-w-64 rounded-control bg-white" />
+            <Button type="button" onClick={() => void copy(charge.code!)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
+            <p className="max-h-24 overflow-y-auto break-all select-all text-base" data-testid="pix-code">{charge.code}</p>
+            <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Vale por 30 minutos, e esta tela avisa quando o pagamento cair.</p>
+          </>
+        ) : (
+          <p role="status">O Pix foi gerado, mas o código não chegou até aqui. Se você já pagou, esta tela avisa. Se não, {help}.</p>
+        )}
+        {attempt && <p className="text-base">Voltar não cancela o Pix. Para pagar de outro jeito, {manager} para cancelar.</p>}
         {error && <Notice message={error} />}
         <BackArrow onClick={() => { setAgain(true); setError('') }} />
       </div>
@@ -133,8 +204,19 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
       </div>
     )
   }
+  if (limit === 0 && otherPayment) {
+    return (
+      <div className="space-y-3">
+        <Notice message={`Há um pagamento em confirmação ${place}, e não sobra valor para pagar agora. Se for seu, não pague de novo. Para conferir, ${elsewhere}.`} />
+        {linkable && <EnterCode />}
+      </div>
+    )
+  }
   return (
     <div className="space-y-3">
+      {ended && !error && <Notice message={ENDED[ended.state]} />}
+      {otherPayment && <Notice message={`Há outro pagamento em confirmação ${place}. É seu, feito em outro celular ou navegador? Então não pague de novo: ${elsewhere}.`} />}
+      {otherPayment && linkable && <EnterCode />}
       {split ? (
         <>
           <label className="block space-y-1">
@@ -145,20 +227,20 @@ export function Pay({ due, mine = 0, charge, pix, publicKey, onMachine, onCash, 
               className="min-h-16 w-full rounded-control border border-field bg-white px-4 text-center text-3xl font-bold"
             />
           </label>
-          {cents > due && <Notice message={`O máximo é ${formatPrice(due)}.`} />}
+          {cents > limit && <Notice message={`O máximo é ${formatPrice(limit)}.`} />}
           {people === 1 ? (
             <Button type="button" variant="secondary" onClick={() => divide(2)}>Dividir a conta</Button>
           ) : (
             <div role="group" aria-label="Dividir a conta" className="space-y-2 rounded-control bg-brand-soft p-3">
               <div className="flex items-center justify-between gap-3">
                 <Button type="button" variant="secondary" className="w-16! text-2xl!" aria-label="Menos uma pessoa" onClick={() => divide(people - 1)}>−</Button>
-                <p role="status" className="text-center font-bold">{people} pessoas<span className="block font-normal">{formatPrice(Math.ceil(due / people))} cada</span></p>
+                <p role="status" className="text-center font-bold">{people} pessoas<span className="block font-normal">{formatPrice(Math.ceil(limit / people))} cada</span></p>
                 <Button type="button" variant="secondary" className="w-16! text-2xl!" aria-label="Mais uma pessoa" disabled={people >= 20} onClick={() => divide(people + 1)}>+</Button>
               </div>
               <p className="text-base text-muted">Cada pessoa abre a conta no próprio celular, pelo QR da mesa, e paga a parte dela.</p>
             </div>
           )}
-          {mine > 0 && mine < due && <Button type="button" variant="secondary" onClick={() => { setPeople(1); pick(mine) }}>Só a minha parte, {formatPrice(mine)}</Button>}
+          {part > 0 && part < limit && <Button type="button" variant="secondary" onClick={() => { setPeople(1); pick(part) }}>Só a minha parte, {formatPrice(part)}</Button>}
         </>
       ) : <p className="font-semibold">Pagar {formatPrice(cents)} com:</p>}
       <div role="group" aria-label="Como pagar" className="grid grid-cols-2 gap-2">

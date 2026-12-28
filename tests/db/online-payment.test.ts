@@ -4,8 +4,9 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getDb } from '@/db/client'
 import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
 import { reconcile, startPayment } from '@/features/online-payment/charges'
+import { moneyAct } from '@/features/online-payment/resolve'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { asUser, errorCode, identifyCustomer, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, identifyCustomer, member, newEstablishment, protectPayments, root } from './helpers'
 
 let mp: Awaited<ReturnType<typeof fakeMercadoPago>>
 beforeAll(async () => { mp = await fakeMercadoPago() })
@@ -84,14 +85,38 @@ describe('pagamento pelo celular', () => {
     expect(p.latest().total_amount).toBe('20.00')
     expect(await startPix(await p.join(), { parts: 1 })).toBe('waiting')
   })
-  it('Pix que cai depois de a comanda fechar continua registrado', async () => {
+  /** A equipe recebe a comanda inteira com o Pix dela em aberto, e o Pix cai depois. */
+  async function payBoth(level: 'online' | 'completa' | null) {
     const p = await place()
+    if (level) await protectPayments(p.id, level)
     await startPix(p.hash, { parts: 1 })
     const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
-    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
+    const [{ r: received }] = await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()}) as r`)
     mp.pay(p.latest())
     await p.check()
-    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
+    return { received, tab: await p.tab() }
+  }
+  it.each([null, 'online'] as const)('com a proteção %s, Pix que cai depois de a comanda fechar continua registrado', async (level) => {
+    expect(await payBoth(level)).toMatchObject({ received: 'closed', tab: { status: 'closed', paid: 8002 } })
+  })
+  it('em completa, a equipe não recebe o valor do Pix em aberto, e ele entra uma vez só', async () => {
+    expect(await payBoth('completa')).toMatchObject({ received: 'bad', tab: { status: 'closed', paid: 4001 } })
+  })
+  it('Pix que cai depois da baixa entra como recuperação pela consulta de sempre', async () => {
+    const p = await place()
+    await startPix(p.hash, { parts: 1 })
+    const [{ id: tabId }] = await root`select id from public.tabs where establishment_id = ${p.id}`
+    const [{ id: chargeId }] = await root`select id from public.online_charges where tab_id = ${tabId}`
+    const why = 'Cliente foi embora sem pagar a conta'
+    await asUser(p.owner, sql`select public.release_tab(${tabId}, ${why}) as r`)
+    await getDb().execute(sql`select private.move_charge(${chargeId}, 'not_charged', 'manual')`)
+    const [{ id: debtId }] = await root`select id from public.tab_debts where tab_id = ${tabId}`
+    expect(await moneyAct(p.owner, p.id, { kind: 'write-off', id: debtId, classification: 'cortesia', reason: why, evidence: why })).toEqual({ result: 'ok' })
+    mp.pay(p.latest())
+    await Promise.all([p.check(), p.check()])
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
+    expect(Array.from(await root`select kind, written_off_cents, classification from public.tab_debt_moves where tab_id = ${tabId} and kind = 'recovery'`))
+      .toEqual([{ kind: 'recovery', written_off_cents: -4001, classification: 'cortesia' }])
   })
   it('minha parte cobra só o que a pessoa pediu e fica no nome dela', async () => {
     const p = await place()
@@ -104,11 +129,13 @@ describe('pagamento pelo celular', () => {
     const [payment] = await root`select p.amount_cents, c.token_hash from public.payments p join public.customer_sessions c on c.id = p.payer_id where p.establishment_id = ${p.id}`
     expect(payment).toMatchObject({ amount_cents: 4001, token_hash: p.hash })
   })
-  it('falha ao gerar não deixa cobrança presa; sem conta ou com entrada ruim nada é cobrado', async () => {
+  it('Pix com erro 500 fica incerto e aceita nova tentativa; sem conta ou com entrada ruim nada é cobrado', async () => {
     const p = await place()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     mp.state.failOrders = true
-    expect(await startPix(p.hash, { parts: 1 })).toBe('failed')
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
     mp.state.failOrders = false
+    log.mockRestore()
     expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
     expect(await startPix(p.hash, { parts: 4 })).toBe('invalid')
     expect(await startPix(randomUUID(), { parts: 1 })).toBe('session')
@@ -201,12 +228,15 @@ describe('pagamento pelo celular', () => {
     await p.check()
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
   })
-  it('cartão sem resposta vai uma segunda vez como o mesmo pedido e trava outra tentativa', async () => {
+  it('cartão sem resposta vai uma vez só e trava outra tentativa', async () => {
     const p = await place()
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     mp.state.card = 'lost'
     const count = mp.orders.length
+    const sends = () => mp.requests.filter((r) => r.method === 'POST').length
+    const before = sends()
     expect(await startPayment(p.hash, typed(4001))).toEqual({ result: 'unknown' })
+    expect(sends()).toBe(before + 1)
     expect(mp.orders.length).toBe(count + 1)
     mp.state.card = 'paid'
     log.mockRestore()
@@ -245,5 +275,60 @@ describe('pagamento pelo celular', () => {
     expect((feed as { alerts: string[] }).alerts.some((a) => a.startsWith('maquininha:'))).toBe(true)
     await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'card', 1000, ${randomUUID()}, ${tab.people[0].id})`)
     expect((await person())[0].people[0].card).toBe(false)
+  })
+})
+
+// Os casos acima que a SPEC lista como conflitantes ("Impacto nos testes atuais"), com a proteção ligada.
+describe('pagamento pelo celular no nível online', () => {
+  const protectedPlace = async () => {
+    const p = await place()
+    await protectPayments(p.id, 'online')
+    return p
+  }
+
+  it('Pix com erro 500 que não criou a ordem segue reservado, mesmo depois da conciliação', async () => {
+    const p = await protectedPlace()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.failOrders = true
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
+    mp.state.failOrders = false
+    log.mockRestore()
+    const count = mp.orders.length
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    // Busca vazia não é prova.
+    await p.check()
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    expect(mp.orders.length).toBe(count)
+  })
+
+  it('Pix com erro 500 que criou a ordem volta a aparecer depois da conciliação', async () => {
+    const p = await protectedPlace()
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    mp.state.send = [{ status: 500, applied: true }]
+    expect(await startPix(p.hash, { parts: 1 })).toBe('unknown')
+    log.mockRestore()
+    const count = mp.orders.length
+    expect(await startPix(p.hash, { parts: 1 })).toBe('waiting')
+    await p.check()
+    expect(await startPix(p.hash, { parts: 1 })).toBe('ok')
+    expect(mp.orders.length).toBe(count)
+  })
+
+  it('a terceira pessoa espera, sem limite de idade', async () => {
+    const p = await protectedPlace()
+    expect(await startPix(p.hash, { parts: 2 })).toBe('ok')
+    expect(await startPix(await p.join(), { parts: 1 })).toBe('ok')
+    await root`update public.online_charges set created_at = created_at - interval '11 minutes' where establishment_id = ${p.id}`
+    expect(await startPix(await p.join(), { parts: 1 })).toBe('waiting')
+  })
+
+  it('a equipe ainda recebe o valor com Pix aberto, e o Pix que cai depois continua registrado', async () => {
+    const p = await protectedPlace()
+    await startPix(p.hash, { parts: 1 })
+    const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
+    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
+    mp.pay(p.latest())
+    await p.check()
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
   })
 })

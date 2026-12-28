@@ -34,7 +34,7 @@ type Step = 'pending' | 'preparing' | 'ready' | 'delivered'
 const step = (user: string, id: string, station: string, from: Step, forward = true) =>
   staff(user, sql`select public.step_order(${id}, ${station}, ${from}, ${forward}) as r`)
 const confirm = (user: string, id: string) => step(user, id, 'kitchen', 'pending')
-const reject = (user: string, id: string) => staff(user, sql`select public.reject_order(${id}) as r`)
+const reject = (user: string, id: string) => staff(user, sql`select public.reject_order(${id}, 'Lançado por engano') as r`)
 const board = async (user: string, id: string) => (await staff(user, sql`select public.order_board(${id}) as r`)) as BoardOrder[]
 const feed = (user: string, id: string) => staff(user, sql`select public.staff_feed(${id}) as r`) as Promise<{ rev: string; alerts: string[] } | null>
 
@@ -43,14 +43,14 @@ let b: Awaited<ReturnType<typeof makePlace>>
 beforeAll(async () => { a = await makePlace(); b = await makePlace() })
 
 describe('confirmação', () => {
-  it('salão, cozinha e bar do próprio lugar confirmam, e só uma vez; recusar é só do salão', async () => {
+  it('salão, cozinha e bar do próprio lugar confirmam, e só uma vez; recusar é só de dono ou gerente', async () => {
     const id = await a.order()
     for (const user of [a.cashier, b.waiter, b.owner, b.kitchen]) expect(await confirm(user, id)).toBe('forbidden')
-    for (const user of [a.kitchen, a.bar, a.cashier, b.owner]) expect(await reject(user, id)).toBe('forbidden')
+    for (const user of [a.kitchen, a.bar, a.cashier, a.waiter, b.owner]) expect(await reject(user, id)).toBe('forbidden')
     expect(await step(a.kitchen, id, 'kitchen', 'preparing')).toBe('stale')
     expect(await confirm(a.kitchen, id)).toBe('ok')
     expect(await confirm(a.waiter, id)).toBe('stale')
-    expect(await reject(a.waiter, id)).toBe('stale')
+    expect(await reject(a.manager, id)).toBe('stale')
     expect(await status(id)).toBe('preparing')
   })
   it('a cozinha não confirma pedido que só tem bar', async () => {
@@ -64,7 +64,7 @@ describe('confirmação', () => {
   it('passado o prazo aprova sozinho e a recusa atrasada não vale; desligado, continua pendente', async () => {
     const id = await a.order()
     await root`update public.orders set waiting_since = now() - interval '6 minutes' where id = ${id}`
-    expect(await reject(a.waiter, id)).toBe('stale')
+    expect(await reject(a.manager, id)).toBe('stale')
     expect(await status(id)).toBe('preparing')
     expect(await step(a.kitchen, id, 'kitchen', 'preparing')).toBe('ok')
     await root`update public.establishments set auto_approve_enabled = false where id = ${b.id}`
@@ -72,7 +72,7 @@ describe('confirmação', () => {
     await root`update public.orders set waiting_since = now() - interval '2 hours' where id = ${other}`
     await feed(b.waiter, b.id)
     expect(await status(other)).toBe('pending')
-    expect(await reject(b.waiter, other)).toBe('ok')
+    expect(await reject(b.manager, other)).toBe('ok')
     expect(await status(other)).toBe('cancelled')
   })
 })
@@ -132,8 +132,8 @@ describe('preparo e entrega', () => {
   it('cancelar pedido aprovado é de dono ou gerente e fica na auditoria', async () => {
     const id = await a.order()
     await confirm(a.waiter, id)
-    expect(await staff(a.waiter, sql`select public.cancel_order(${id}) as r`)).toBe('forbidden')
-    expect(await staff(a.manager, sql`select public.cancel_order(${id}) as r`)).toBe('ok')
+    expect(await staff(a.waiter, sql`select public.cancel_order(${id}, 'Lançado por engano') as r`)).toBe('forbidden')
+    expect(await staff(a.manager, sql`select public.cancel_order(${id}, 'Lançado por engano') as r`)).toBe('ok')
     const [log] = await root`select count(*)::int as n from public.audit_log where action = 'order.cancelled' and details->>'order_id' = ${id}`
     expect(log.n).toBe(1)
   })

@@ -101,17 +101,21 @@ describe('divisão da conta', () => {
 
 describe('cancelamento pedido pelo cliente', () => {
   const ask = (hash: string, orderId: string) => askCancel(hash, { orderId, reason: 'mistake' })
-  it('antes de confirmar cancela na hora; o pedido de outra pessoa não', async () => {
+  it('antes de confirmar também só solicita, e a gestão aprova; o pedido de outra pessoa não', async () => {
     const p = await place()
     const [ana, bia] = [await p.join('Ana'), await p.join('Bia')]
     const order = await p.order(ana.hash)
+    const status = async () => (await root`select status from public.orders where id = ${order}`)[0].status
     expect(await ask(bia.hash, order)).toBe('session')
     expect(await askCancel(ana.hash, { orderId: order, reason: 'x' })).toBe('bad')
-    expect(await ask(ana.hash, order)).toBe('cancelled')
+    expect(await ask(ana.hash, order)).toBe('ok')
+    expect(await ask(ana.hash, order)).toBe('ok')
+    expect(await status()).toBe('pending')
+    expect(await act(p.owner, { kind: 'decide-cancel', id: order, approve: true, reason: 'Cliente desistiu' })).toBe('ok')
+    expect(await status()).toBe('cancelled')
     expect(await ask(ana.hash, order)).toBe('stale')
-    expect((await root`select status from public.orders where id = ${order}`)[0].status).toBe('cancelled')
   })
-  it('depois de confirmado espera a equipe: garçom decide, cozinha não', async () => {
+  it('depois de confirmado espera a equipe: garçom só mantém, a gestão aprova, cozinha nada', async () => {
     const p = await place()
     const ana = await p.join('Ana')
     const [first, second] = [await p.order(ana.hash), await p.order(ana.hash)]
@@ -119,12 +123,13 @@ describe('cancelamento pedido pelo cliente', () => {
     expect(await ask(ana.hash, first)).toBe('ok')
     expect(await ask(ana.hash, second)).toBe('ok')
     expect((await orderBoard(p.waiter, p.id)).map((o) => o.cancel)).toEqual(['mistake', 'mistake'])
-    const decide = (user: string, id: string, approve: boolean) => act(user, { kind: 'decide-cancel', id, approve })
+    const decide = (user: string, id: string, approve: boolean) => act(user, { kind: 'decide-cancel', id, approve, reason: 'Cliente desistiu' })
     expect(await decide(p.kitchen, first, true)).toBe('forbidden')
     expect(await decide((await place()).owner, first, true)).toBe('forbidden')
-    expect(await decide(p.waiter, first, true)).toBe('ok')
+    expect(await decide(p.waiter, first, true)).toBe('forbidden')
+    expect(await decide(p.owner, first, true)).toBe('ok')
     expect(await decide(p.waiter, second, false)).toBe('ok')
-    expect(await decide(p.waiter, second, true)).toBe('stale')
+    expect(await decide(p.owner, second, true)).toBe('stale')
     const rows = await root`select id, status from public.orders where establishment_id = ${p.id}`
     expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ [first]: 'cancelled', [second]: 'preparing' })
   })

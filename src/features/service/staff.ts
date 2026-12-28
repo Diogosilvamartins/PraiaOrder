@@ -20,13 +20,17 @@ export async function openCalls(userId: string, establishmentId: string): Promis
   return one<WaiterCall[]>(userId, sql`select public.open_calls(${establishmentId}) as r`)
 }
 
+/** Justificativa de quem autoriza. Tamanho e conteúdo são conferidos pelo banco. */
+const reason = z.string().max(600).optional()
+
 const input = z.discriminatedUnion('kind', [
-  z.object({ kind: z.enum(['reject', 'cancel', 'resolve']), id: z.uuid() }),
-  z.object({ kind: z.literal('decide-cancel'), id: z.uuid(), approve: z.boolean() }),
+  z.object({ kind: z.literal('resolve'), id: z.uuid() }),
+  z.object({ kind: z.enum(['reject', 'cancel', 'void']), id: z.uuid(), reason }),
+  z.object({ kind: z.literal('decide-cancel'), id: z.uuid(), approve: z.boolean(), reason }),
   z.object({ kind: z.literal('split'), id: z.uuid(), people: z.array(z.uuid()).max(50) }),
   z.object({ kind: z.literal('split-item'), id: z.uuid(), shares: z.array(z.object({ id: z.uuid(), cents: z.number().int().min(0).max(100_000_000).nullable() })).min(1).max(50) }),
   z.object({ kind: z.literal('step'), id: z.uuid(), station: z.enum(['kitchen', 'bar']), from: z.enum(['pending', 'preparing', 'ready', 'delivered']), forward: z.boolean() }),
-  z.object({ kind: z.enum(['close', 'void', 'reopen']), id: z.uuid() }),
+  z.object({ kind: z.enum(['close', 'reopen']), id: z.uuid() }),
   z.object({ kind: z.literal('hold'), id: z.uuid(), seen: z.enum(['free', 'occupied', 'reserved', 'paid']), next: z.enum(['free', 'occupied', 'reserved']) }),
   z.object({ kind: z.literal('table-waiter'), id: z.uuid(), waiter: z.uuid().nullable() }),
   z.object({ kind: z.literal('queue'), id: z.uuid(), step: z.enum(['call', 'seat', 'cancel']), spotId: z.uuid().optional() }),
@@ -38,7 +42,7 @@ const input = z.discriminatedUnion('kind', [
     payer: z.uuid().optional(), received: z.number().int().min(1).max(100_000_000).optional() }),
 ])
 
-export type ActResult = 'ok' | 'closed' | 'locked' | 'busy' | 'delivery' | 'unpaid' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
+export type ActResult = 'ok' | 'closed' | 'locked' | 'busy' | 'delivery' | 'unpaid' | 'pending_online' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
 
 /** Uma mudança de estado. Quem confere perfil e estado atual é a função no banco. */
 export async function act(userId: string, body: unknown): Promise<ActResult> {
@@ -50,9 +54,9 @@ export async function act(userId: string, body: unknown): Promise<ActResult> {
 function call(a: z.infer<typeof input>): SQL {
   switch (a.kind) {
     case 'step': return sql`select public.step_order(${a.id}, ${a.station}, ${a.from}, ${a.forward}) as r`
-    case 'reject': return sql`select public.reject_order(${a.id}) as r`
-    case 'cancel': return sql`select public.cancel_order(${a.id}) as r`
-    case 'decide-cancel': return sql`select public.decide_cancel(${a.id}, ${a.approve}) as r`
+    case 'reject': return sql`select public.reject_order(${a.id}, ${a.reason ?? null}) as r`
+    case 'cancel': return sql`select public.cancel_order(${a.id}, ${a.reason ?? null}) as r`
+    case 'decide-cancel': return sql`select public.decide_cancel(${a.id}, ${a.approve}, ${a.reason ?? null}) as r`
     case 'split': return sql`select public.split_tab(${a.id}, ${`{${a.people.join(',')}}`}::uuid[]) as r`
     case 'split-item': return sql`select public.split_item(${a.id}, ${JSON.stringify(a.shares)}::jsonb) as r`
     case 'resolve': return sql`select public.resolve_call(${a.id}) as r`
@@ -62,19 +66,31 @@ function call(a: z.infer<typeof input>): SQL {
     case 'deliver': return sql`select public.delivery_step(${a.id}, ${a.step}, ${a.courier ?? null}, ${a.method ?? null}) as r`
     case 'pay': return sql`select public.add_payment(${a.id}, ${a.method}, ${a.cents}, ${a.key}, ${a.payer ?? null}, ${a.received ?? null}) as r`
     case 'close': return sql`select public.close_tab(${a.id}) as r`
-    case 'void': return sql`select public.void_payment(${a.id}) as r`
+    case 'void': return sql`select public.void_payment(${a.id}, ${a.reason ?? null}) as r`
     case 'reopen': return sql`select public.reopen_tab(${a.id}) as r`
     case 'service': return sql`select public.set_tab_service(${a.id}, ${a.waived}) as r`
   }
 }
 
+/**
+ * O que está em confirmação numa comanda. `pix`: os Pix que dá para cancelar, sem o código; nulo para quem não é
+ * dono nem gerente.
+ */
+export type OnlineNotice = { reserved: number; available: number; pixOpen: boolean; pix: { id: string; cents: number }[] | null }
+
 /** `cents` é o consumo da pessoa, `due` o que falta ela pagar com a taxa. `cashFor` 0 é dinheiro sem troco. */
 export type TabPerson = { id: string; name: string; cents: number; service: number; paid: number; due: number; cashFor: number | null; /** Quer pagar na maquininha. */ card: boolean; /** Quanto disse que vai pagar. */ wants: number | null }
-export type Tab = {
+export type Tab = OnlineNotice & {
   id: string; spot: string; status: 'open' | 'closed'; waived: boolean; billRequested: boolean; opened: string
   subtotal: number; service: number; total: number; paid: number
   /** Com pagamento feito, a divisão não muda mais. */
   locked: boolean; people: TabPerson[]
+  /** Valor em aberto de uma pendência financeira (a comanda está encerrada, mas não paga); 0 se já quitada; null sem pendência. */
+  debt: number | null
+  /** Só para dono e gerente: o banco aceita liberar a mesa com pendência. */
+  releasable: boolean
+  /** Parte do que falta que voltou a ser devida por estorno, só na comanda aberta. */
+  refundDue: number
   /** A taxa de entrega vem sem `id` e sem `shares`. */
   items: { id?: string; name: string; quantity: number; cents: number; shares?: { id: string; cents: number; fixed: boolean }[] }[]
   payments: { id: string; method: 'cash' | 'card' | 'pix'; cents: number; by: string | null; online: boolean; payer: string | null; received: number | null }[]

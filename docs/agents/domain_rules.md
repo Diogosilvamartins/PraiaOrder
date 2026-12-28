@@ -104,15 +104,60 @@ Fonte: `public.step_order` em `20261226000019_no_prep_drinks.sql`; espelhada por
 
 | Who asks | When | Outcome |
 | --- | --- | --- |
-| Cliente | `pending` e divisão destravada | cancela na hora |
-| Cliente | depois disso, ou com a divisão travada | `cancel_requests` espera owner, manager ou waiter |
+| Cliente | pedido ainda não entregue nem cancelado | só solicita: `cancel_requests` espera owner ou manager |
 | Cliente | entrega já saiu ou terminou | recusado (`out` ou `stale`) |
-| Owner, manager, waiter | `pending` | `public.reject_order` |
+| Owner, manager, waiter | pedido com solicitação | pode **manter** o pedido (`public.decide_cancel` com `approve` falso) |
+| Owner, manager | pedido com solicitação | aprova: `public.decide_cancel` |
+| Owner, manager | `pending` | `public.reject_order` |
 | Owner, manager | qualquer etapa antes de `delivered` | `public.cancel_order` |
 
 - `delivered` e `cancelled` não podem ser cancelados.
-- Motivos fixos: `mistake`, `late`, `gave_up` (`src/features/orders/cancel.ts`).
-- Regra do cliente: `private.ask_cancel` em `20261226000014_split_cancel_categories.sql`.
+- Motivos do cliente: `mistake`, `late`, `gave_up` (`src/features/orders/cancel.ts`).
+- Cancelar não devolve dinheiro.
+
+### Autorização de cancelamento e estorno
+
+Em `db/migrations/20261227000005_pix_cancel.sql`; vale em todos os níveis de proteção.
+
+| Operação | Manager | Owner |
+| --- | --- | --- |
+| Cancelar ou recusar pedido, aprovar solicitação | só na data da venda | sempre |
+| Anular recebimento (`public.void_payment`) | só na data do pagamento e com o caixa original aberto | sempre |
+| Cancelar Pix pendente (`public.begin_pix_cancel`) | sempre | sempre |
+
+- Data civil em `America/Sao_Paulo`, pelo relógio do banco, depois das travas. Não há fuso por estabelecimento.
+- Toda autorização exige justificativa de 10 a 500 caracteres, sem sequência com formato de cartão, CPF ou CNPJ (`private.safe_text`).
+- Concessões e recusas vão para `audit_log` com `details.result`; essas linhas não se alteram nem se apagam. As tentativas de cancelar Pix ficam também em `charge_cancels`.
+- As assinaturas antigas, sem justificativa, respondem `forbidden`, `stale` ou `bad` e não anulam nada: voltar o app não devolve a permissão.
+
+#### Cancelar Pix
+
+- Só a ação `cancel-pix` de `POST /e/{establishmentId}/pagamentos/acao`; não há rota de cliente. Dono e gerente têm o botão no aviso de pagamento em verificação (Comandas, PDV e Entregas).
+- O banco autoriza, o app chama `POST /v1/orders/{id}/cancel` fora de transação, com a chave de idempotência da tentativa, e o banco grava o que foi provado (`private.finish_pix_cancel`).
+- Libera só com cancelamento, expiração ou falha confirmados. `order_already_canceled` e `cannot_cancel_order` levam a uma consulta; crédito encontrado vira pagamento (`paid`). Qualquer outra resposta mantém a reserva (`waiting`).
+- Cartão, Pix sem número da ordem e cobrança marcada para resolução manual respondem `stale`.
+- O app não cancela Pix por decurso de tempo.
+- O cancelamento de Pix em aberto pela API não é citado de forma expressa na documentação do Mercado Pago: validar no ambiente de teste antes de publicar (passo P3 do PLAN).
+
+#### Decidir cobrança sem prova
+
+Em `db/migrations/20261227000006_charge_resolution.sql`; só dono ou gerente, pela ação `resolve`, na tela Pagamentos (`/e/{establishmentId}/pagamentos`).
+
+- Exige a marca de resolução manual, o estado que a pessoa viu, justificativa e referência da evidência (`private.safe_text`).
+- Antes de gravar, o app consulta o Mercado Pago; prova nova vale e a decisão responde `stale`. Falha na consulta não impede a decisão.
+- "Não cobrado" é recusado (`in_review`) se a última situação confirmada for em análise. Em Pix aberto, o app tenta antes cancelar a ordem, e o banco exige a tentativa com resultado gravado.
+- "Cobrado" registra 1 pagamento ligado à cobrança. "Não cobrado" libera o valor, e a cobrança segue consultada por 30 dias: crédito achado é registrado. Nenhuma das duas reabre comanda.
+- Cada decisão vai para `money_actions`, que não se altera nem se apaga, com os valores da comanda antes e depois.
+
+#### Tela Pagamentos e aviso
+
+- Só dono e gerente (`payments.resolve`); para os demais a tela responde 404 e o banco devolve listas vazias. Não é uma área que o dono esconda.
+- Lista as cobranças marcadas, com histórico, "Conciliar agora" e a decisão, mostrando total, pago, reservado e disponível antes e depois (`public.payment_case_values`, em `db/migrations/20261227000007_payment_alert.sql`).
+- Enquanto houver cobrança marcada, `staff_feed` devolve 1 chave `resolver:<cobrança>` a dono e gerente: som, push sem nome, mesa ou valor e uma faixa nas telas da equipe, com link para Pagamentos. A marca por prazo depende de uma leitura; sem tela aberta nem outro disparo, não há push.
+
+#### Acessos fora do app
+
+O app não emite estorno. Estorno voluntário é feito no painel do Mercado Pago, que não aplica estes limites. Antes de operar, o dono deve revisar quem entra na conta e tirar o acesso de quem não pode estornar; se o painel não permitir os mesmos limites, só o dono estorna. Estorno ou contestação já confirmados continuam conciliáveis e não dependem de aprovação.
 
 ### Comandas e taxa de serviço
 
@@ -121,13 +166,13 @@ Fonte: `public.step_order` em `20261226000019_no_prep_drinks.sql`; espelhada por
 - `private.close_if_paid` fecha com pago >= total, congela `service_percent` e encerra as sessões do local.
 - `public.reopen_tab`: owner ou manager, só se o local não tiver outra comanda aberta.
 - `public.add_payment`: valor até o que falta; não exige caixa aberto.
-- `public.void_payment`: owner ou manager, comanda aberta, nunca de cobrança online.
+- `public.void_payment`: owner ou manager nos limites acima, com justificativa, comanda aberta, nunca de cobrança online.
 
 ### Divisão da conta
 
 - Padrão: cada pessoa paga o que pediu; taxa proporcional (`private.tab_people`).
 - `public.split_tab` divide tudo por igual entre as pessoas escolhidas; `public.split_item` define partes por item.
-- `private.split_locked` trava (`locked`) com qualquer pagamento válido, ou com cobrança dos últimos 10 min em `creating` ou `pending`.
+- `private.split_locked` trava (`locked`) com qualquer pagamento válido, ou com cobrança em `creating` ou `pending`: dos últimos 10 min com a proteção `desligada`, de qualquer idade com ela ligada.
 
 ### Pagamento online
 
@@ -139,26 +184,100 @@ Condições para cobrar:
 | Conta do Mercado Pago conectada pelo dono | exige | exige |
 | `customer_pays` ligado | exige | não se aplica |
 
-- O banco decide o valor, limitado a total - pago - o que outras pessoas estão pagando (`private.start_charge` em `20261226000021_customer_pays.sql`).
+- O banco decide o valor (`private.start_charge` em `20261227000010_payment_intents.sql`), conforme o nível lido depois da trava da comanda:
+  - `desligada`: total - pago - o que outras pessoas estão pagando há menos de 10 min.
+  - `online`: total - pago - tudo o que está reservado por cobrança sem resultado. Quem tem cobrança sem resultado não abre outra (`waiting`); o mesmo Pix ou cartão em análise é mostrado de novo.
+- Cada cobrança pertence a uma parcela (`payment_intents`); a `key` do pedido, repetida, devolve a mesma cobrança.
 - O valor digitado precisa ser igual ao calculado; senão nada é cobrado (`changed`).
-- Pix pendente de mesmo valor devolve o mesmo QR; cartão pendente de mesmo valor devolve `review`.
+- Pix pendente de mesmo valor devolve o mesmo QR; cartão pendente em análise de mesmo valor devolve `review`.
 - Pix recusado ou com erro antes de aparecer encerra a cobrança (`refused` ou `failed`).
-- Cartão sem resposta é reenviado 1 vez com a mesma chave de idempotência. Sem resposta de novo, devolve `unknown`.
-- A conta não pode ser desconectada enquanto houver cobrança aberta no prazo (`pix_open`, `public.remove_payment_account`).
+- Envio único: sem resposta, Pix ou cartão fica incerto (`unknown`) e vai para a conciliação. Não há reenvio.
+- A conta não pode ser desconectada nem trocada por outra enquanto houver cobrança não resolvida, mesmo vencida, ou "não cobrado" há até 30 dias (`pix_open`, `public.remove_payment_account` e `public.save_payment_account`). Reconectar a mesma conta é aceito.
+
+### Nível de proteção
+
+Em `db/migrations/20261227000003_tab_money.sql`, `20261227000013_payment_activation.sql`, `20261227000019_counter_payments.sql` e `20261227000020_payment_metrics.sql`. **Avaliação controlada, não pronta para produção.**
+
+| Level | Effect |
+| --- | --- |
+| `desligada` | Sem linha em `payment_protection`; é o padrão |
+| `online` | Bloqueia cobrança online nova sobre valor reservado |
+| `completa` | As regras de `online`, mais o recebimento presencial limitado ao disponível e a entrega à espera da cobrança |
+
+- Só o admin da plataforma lê e muda (`public.payment_level_status`, `public.set_payment_level`), um estabelecimento por vez.
+- Sobe um nível por vez e desce sempre; repetir o nível atual não grava nada.
+- Para `online`: execução do agendador com resultado `ok` dentro de `private.late_after()` (`scheduler`), nenhuma cobrança não resolvida sem parcela (`legacy`) e as confirmações `published` e `inventory`. A recusa devolve os códigos que faltam.
+- Para `completa`: só a partir de `online` (`one_step`), com as confirmações `published` e `over_reserved`. A lista conferida vem de `public.over_reserved_tabs` (comandas abertas com pago + reservado acima do total); a auditoria guarda a quantidade em `overReserved`. A lista não bloqueia a subida.
+- Cada mudança grava `payment.level_changed` em `audit_log`, com `from`, `to` e `confirmations`.
+- Cobrança iniciada antes da mudança segue na conciliação e conta na reserva do nível novo.
+- No nível `online`, a equipe ainda pode receber valor reservado (D2): Comandas, PDV e Entregas só avisam.
+- No nível `completa`, lido depois da trava da comanda: `public.add_payment` responde `bad` acima do disponível; `public.pdv_sale` recusa a venda inteira com `reserved`; `public.delivery_step('done')` responde `pending_online`. A saída é `public.deliver_with_debt` (dono ou gerente), que conclui a entrega com pendência.
+- Rollback: antes de voltar o app, descer o nível ao que a versão de destino suporta: o atual se ela incluir as métricas, `online` se incluir só a ativação, `desligada` se for anterior. Passo a passo no `README.md`.
+
+### Pendência, baixa e recuperação
+
+Em `db/migrations/20261227000008_tab_debts.sql`, `20261227000014_debt_outcomes.sql` e `20261227000017_action_revert.sql`; vale em todos os níveis.
+
+- `public.release_tab` e `public.deliver_with_debt` encerram a comanda com o valor em aberto (`tab_debts`); o pendente é calculado na leitura (`private.tab_money`).
+- `public.write_off_debt` baixa como `prejuizo` ou `cortesia`; exige nada reservado. `public.receive_debt` recebe na mão o pendente ou o prejuízo, nunca a cortesia; crédito do Mercado Pago recupera os dois.
+- `public.revert_action` desfaz baixa, recebimento, desfecho de excedente ou decisão de cobrança com um lançamento novo; a reversão não se reverte e não reabre comanda.
+
+### Excedente e estorno
+
+Em `db/migrations/20261227000015_tab_excess.sql` e `20261227000016_payment_returns.sql`; vale em todos os níveis.
+
+- `tab_excess`: pago acima do total (`overpaid`, `legacy`) ou segunda ordem aprovada (`duplicate_order`). `public.resolve_excess` registra devolução (`returned`) ou destinação autorizada (`destined`, com destino, autorização e data). O devolvido e o destinado não quitam consumo novo.
+- Devolução manual segue o limite de anulação: o gerente só no dia do recebimento e com o caixa original aberto; sem um recebimento único de origem, só o dono.
+- Estorno informado pelo Mercado Pago (`private.charge_returned`) entra em `payment_returns`; o valor volta a ser devido em separado (`tabs.refund_due_cents`, ou pendência na comanda encerrada). Parcial sem valor confirmado não muda o saldo e marca a cobrança para conferir.
+- Mesmo com pagamento registrado, a contestação exige ordem vinculada, referência e valor original iguais. Conta informada divergente também exige conferência (`dispute_unmatched`). Sem pagamento, a conta recebedora é obrigatória.
+- Contestação (`charge_disputes`): `settled` e `reimbursed` ficam como resultado a conferir, sem contar perda.
+
+### Código entre aparelhos
+
+Em `db/migrations/20261227000018_intent_links.sql` e `src/features/online-payment/link.ts`; vale em `online` e `completa`, só na mesa.
+
+- A sessão que criou a parcela com cobrança sem resultado gera o código; a outra sessão da mesma comanda o apresenta (`POST /mesa/pagar/vinculo`).
+- Identificador público de 8 letras e parte secreta de 128 bits; o banco guarda só o hash. Validade de 10 min e 1 código em vigor por parcela.
+- Limites: 5 erros por código; 10 tentativas por sessão e 15 erros por parcela em 10 min (`private.link_limits`).
+- A sessão vinculada vê o Pix ou cartão daquela parcela. O vínculo não permite cancelar nem estornar.
+
+### Métricas e alertas
+
+Em `db/migrations/20261227000020_payment_metrics.sql`.
+
+- `public.payment_metrics` (dono e gerente) e `public.platform_payment_health` (admin da plataforma, só contagens, idades, agendador e avisos: recusados por janela nas últimas 24 h e autênticos sem cobrança correspondente).
+- `private.late_after()`: 2 vezes a frequência informada na última execução (15 min se nenhuma) mais 15 min. Serve ao agendador e à cobrança sem consulta bem-sucedida (`private.charge_late`), contada do vencimento do intervalo de consulta.
+- `staff_feed` dá a dono e gerente 1 chave por condição: `duplicidade`, `pendencia`, `credito` (7 dias), `chave`, `atraso`, além de `resolver`, `legado`, `excedente`, `estorno`, `contestacao` e `conferir`.
+- Chave recusada: resposta 401 ou 403 num envio ou consulta grava `payment_accounts.key_rejected_at` (`private.key_checked`); consulta aceita ou chave nova limpa.
+
+### Avisos do webhook
+
+Em `db/migrations/20261227000022_payment_notices.sql` e `src/features/online-payment/webhook.ts`.
+
+- O aviso só dispara consulta: situação e valor do corpo nunca são prova.
+- `private.save_notice` acha a cobrança pela referência externa e exige `user_id` igual à conta que a gerou. Sem isso, o aviso fica sem cobrança e sem estabelecimento e nada muda.
+- 1 aviso pendente por cobrança. Ele se encerra com uma consulta respondida, separada depois da chegada; falha o mantém pendente.
+- Aviso novo espera só os 6 s; depois de uma falha, vale de novo o intervalo pela idade.
+- A consulta é da ordem já ligada à cobrança, mesmo que o aviso cite outra. Cobrança de conta que não está conectada continua sem consulta.
+- Sem assinatura válida, só o contador agregado: 1 linha por hora, até 60 gravações, contagem mínima no teto.
 
 ### Conciliação
 
-`reconcile()` (`src/features/online-payment/charges.ts`) consulta o Mercado Pago; não há webhook.
+`reconcile()` (`src/features/online-payment/charges.ts`) consulta o Mercado Pago.
 
 | Charge status | Meaning | Reconciled |
 | --- | --- | --- |
-| `creating` | Criada no banco, sem `mp_order_id`. Passageiro, exceto no cartão `unknown` | **não** |
+| `creating` | Sem `mp_order_id`: envio em andamento ou sem resposta | sim, pela referência; envio com menos de 60 s fica de fora |
 | `pending` | Pedido existe no Mercado Pago, aguardando | sim |
-| `paid` | Pagamento registrado na comanda | não consulta mais |
-| `ended` | Recusada, cancelada, expirada ou abandonada | não consulta mais |
+| `paid` | Pagamento registrado na comanda | só com aviso pendente |
+| `ended` | Recusada, cancelada, expirada, abandonada ou decidida como não cobrada | só "não cobrado" há até 30 dias e legada em verificação, pelo agendador |
 
-- Disparo: consulta da equipe (`/novidades`), da mesa (`/mesa/estado`) e do delivery (`/estado`, só com cobrança em aberto na tela).
-- `private.claim_charges`: só `pending`, até 5 por chamada, com intervalo mínimo de 6 s que cresce com a idade da cobrança.
+- Marca de resolução manual, calculada na leitura (`private.needs_decision`): Pix 5 min depois de vencer; cartão 5 min depois de criado, ou 30 min se em análise; ou `review_reason` preenchido.
+
+- Disparo: consulta da equipe (`/novidades`), da mesa (`/mesa/estado`) e do delivery (`/estado`, com ou sem cobrança na tela), o agendador (`/mercado-pago/conciliar`, lotes de todos os estabelecimentos) e "Conciliar agora" (`public.claim_now`). Não há prazo garantido.
+- `private.claim_unresolved`: `creating` e `pending`, até 5 por chamada, só da conta conectada que gerou a cobrança. Intervalo: o maior entre 6 s, 1/50 da idade e o `Retry-After`. `private.claim_charges` fica para o app anterior.
+- Sem `mp_order_id`, `searchOrders` busca pela referência externa e aceita só referência e valor iguais. Busca vazia, falha ou formato inesperado não mudam o estado.
+- Duas ordens para a mesma cobrança (`private.charge_found`, tabela `charge_orders`): as duas aprovadas valem 1 pagamento; senão a cobrança fica com `review_reason` = `duplicate_order`.
 - `paid` exige `processed` + `accredited`, com id, referência e valor iguais (`orderState` em `src/features/online-payment/mercado-pago.ts`).
 - `private.charge_paid` registra 1 vez só e aceita comanda já fechada: um Pix atrasado pode deixar o pago acima do total.
 - Pedido `failed` no Mercado Pago só encerra a cobrança 15 min depois do prazo de 30 min (`private.charge_failed`).
@@ -235,10 +354,11 @@ Comportamento do código atual:
 
 | Limitation | Effect | Evidence |
 | --- | --- | --- |
-| Cartão `unknown` fica em `creating` e não é conciliado | Se o Mercado Pago cobrou, o pagamento não entra na comanda. A mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão após 10 min, e pagar 2 vezes. A tela só orienta a conferir no banco | `src/features/online-payment/charges.ts`, `private.claim_charges`, `private.start_charge`, `src/app/mesa/pay.tsx` |
-| Cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
-| Cobrança paga não é consultada de novo | Devolução feita no Mercado Pago não aparece no app | `private.claim_charges` |
-| Trabalho depende de tela consultando | Sem consulta, confirmação automática, conciliação e limpeza param | `src/app/e/[establishmentId]/novidades/route.ts` |
+| Cartão `unknown` só é conciliado quando a busca pela referência acha o pedido | Até lá o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão após 10 min, e pagar 2 vezes | `src/features/online-payment/charges.ts`, `private.claim_unresolved`, `private.start_charge` |
+| Com a proteção `desligada`, cartão em `review` só bloqueia outro cartão de valor igual | A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente | `private.start_charge` |
+| No nível `online`, a equipe ainda pode receber valor reservado (D2) | O cliente pode pagar 2 vezes; há só o aviso. O nível `completa` impede | `public.add_payment`, `src/app/e/[establishmentId]/comandas/pay.tsx` |
+| Entrega do webhook OAuth ainda sem confirmação (NC-08) | Sem aviso, o agendador consulta até 10 pagas quando sobrar capacidade, de 30 min a 90 dias no estado atual e com intervalo mínimo de 24 h desde a última consulta. Não garante detectar todos os estornos | `private.claim_paid_recheck`, `private.save_notice` |
+| Confirmação automática e limpeza dependem de tela consultando | Sem consulta, as duas param; a conciliação segue pelo agendador | `src/app/e/[establishmentId]/novidades/route.ts` |
 | Sem redefinição da senha do dono | Dono que esquece a senha não a recupera pelo app | `private.manages` |
 
 ## Related documents

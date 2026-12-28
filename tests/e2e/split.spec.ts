@@ -77,14 +77,15 @@ test('cada um vê a sua parte, a equipe divide um item e recebe em dinheiro com 
   expect(errors).toEqual([])
 })
 
-test('o cliente cancela na hora antes de confirmar; depois, o garçom autoriza', async ({ browser }) => {
+test('o cliente só pede o cancelamento; o garçom chama a gestão, que autoriza com justificativa', async ({ browser }) => {
   test.setTimeout(120_000)
   const { place, phone, customer, errors } = await table(browser)
   const ana = await customer('Ana', ['Isca'])
   await ana.getByRole('button', { name: 'Cancelar o pedido 1' }).click()
   await shot(ana, 'cliente-cancela')
   await ana.getByRole('button', { name: 'Pedi errado' }).click()
-  await expect(ana.getByText('Cancelado', { exact: true })).toBeVisible()
+  await expect(ana.getByText('Cancelamento pedido. Espere o dono ou gerente autorizar.')).toBeVisible()
+  await expect(ana.getByText('Cancelado', { exact: true })).toHaveCount(0)
   await customerTab(ana, 'Cardápio')
   await ana.getByRole('button', { name: 'Adicionar Coco' }).click()
   await sendOrder(ana)
@@ -93,15 +94,28 @@ test('o cliente cancela na hora antes de confirmar; depois, o garçom autoriza',
   await root`update public.order_items set progress = 'preparing' where establishment_id = ${place.id}`
   await ana.getByRole('button', { name: 'Cancelar o pedido 2' }).click()
   await ana.getByRole('button', { name: 'Está demorando' }).click()
-  await expect(ana.getByText('Cancelamento pedido. Espere a equipe autorizar.')).toBeVisible()
+  await expect(ana.getByText('Cancelamento pedido. Espere o dono ou gerente autorizar.')).toHaveCount(2)
 
   const waiter = await phone()
   await signIn(waiter, (await addStaff(place.id, 'waiter')).username)
   await waiter.goto(`/e/${place.id}/pedidos`)
-  const asked = waiter.getByRole('region', { name: 'Cancelamentos pedidos' })
-  await expect(asked).toContainText('está demorando')
-  await shot(waiter, 'equipe-cancela')
-  await asked.getByRole('button', { name: 'Autorizar o cancelamento do pedido 2' }).click()
+  const waiting = waiter.getByRole('region', { name: 'Cancelamentos pedidos' })
+  await expect(waiting).toContainText('está demorando')
+  await expect(waiting).toContainText('Para autorizar, chame o dono ou gerente.')
+  await expect(waiting.getByRole('button', { name: /Autorizar/ })).toHaveCount(0)
+
+  const manager = await phone()
+  await signIn(manager, (await addStaff(place.id, 'manager')).username)
+  await manager.goto(`/e/${place.id}/pedidos`)
+  const asked = manager.getByRole('region', { name: 'Cancelamentos pedidos' })
+  await shot(manager, 'equipe-cancela')
+  for (const number of [1, 2]) {
+    await asked.getByRole('button', { name: `Autorizar o cancelamento do pedido ${number}` }).click()
+    const dialog = manager.getByRole('dialog', { name: `Autorizar o cancelamento do pedido ${number}?` })
+    await dialog.getByLabel('Justificativa').fill('Cliente desistiu do pedido')
+    await dialog.getByRole('button', { name: 'Confirmar' }).click()
+    await expect(dialog).toBeHidden()
+  }
   await expect(asked).toBeHidden()
   await expect(ana.getByText('Cancelado', { exact: true })).toHaveCount(2, { timeout: 20_000 })
   expect(errors).toEqual([])

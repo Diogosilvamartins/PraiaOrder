@@ -50,7 +50,7 @@ export default async function Table({ searchParams }: { searchParams: Promise<{ 
       <OfflineWorker />
       <Screens
         title={view.about.name} spot={view.spot} view={{ spotId: view.spotId, sessionId: view.sessionId, menu: view.menu, orders: view.orders }}
-        closed={!view.open} due={due} start={tab?.charge ? 'bill' : 'menu'}
+        closed={!view.open} due={due} start={tab?.charge || tab?.attempt ? 'bill' : 'menu'}
         top={(
           <>
             {!view.open && <Notice message={`Fechado para pedidos agora.${view.opens ? ` Abre ${openingLabel(view.opens)}.` : ''}`} />}

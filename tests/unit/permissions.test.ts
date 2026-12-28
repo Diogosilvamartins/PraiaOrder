@@ -22,6 +22,11 @@ describe('permissões', () => {
     expect(ROLES.filter((r) => can(r, 'kitchen.work'))).toEqual(['owner', 'manager', 'kitchen'])
     expect(ROLES.filter((r) => can(r, 'bar.work'))).toEqual(['owner', 'manager', 'bar'])
   })
+  it('só dono e gerente abrem Pagamentos e decidem cobrança, sem área que o dono esconda', () => {
+    expect(ROLES.filter((r) => can(r, 'payments.resolve'))).toEqual(['owner', 'manager'])
+    expect(can(null, 'payments.resolve')).toBe(false)
+    expect(sees({ role: 'manager', hidden_areas: { manager: ['comandas', 'pdv'] } }, 'payments.resolve')).toBe(true)
+  })
   it('quem recebe dinheiro e quem pode desfazer', () => {
     expect(ROLES.filter((r) => can(r, 'tabs.handle'))).toEqual(['owner', 'manager', 'cashier', 'waiter'])
     expect(ROLES.filter((r) => can(r, 'tabs.undo'))).toEqual(['owner', 'manager'])

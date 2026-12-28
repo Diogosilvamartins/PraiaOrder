@@ -115,7 +115,7 @@ describe('comanda', () => {
     const [tab] = await p.tabs()
     await pay(p.cashier, tab.id, 1000)
     const [payment] = (await p.tabs())[0].payments
-    const voidIt = (user: string) => staff(user, sql`select public.void_payment(${payment.id}) as r`)
+    const voidIt = (user: string) => staff(user, sql`select public.void_payment(${payment.id}, 'Lançado por engano') as r`)
     for (const user of [p.cashier, p.waiter, other.owner]) expect(await voidIt(user)).toBe('forbidden')
     expect(await voidIt(p.owner)).toBe('ok')
     expect((await p.tabs())[0].paid).toBe(0)

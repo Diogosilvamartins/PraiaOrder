@@ -8,6 +8,7 @@ import type { CancelStatus } from '@/features/orders/cancel'
 import type { Station } from '@/features/orders/board'
 import { DONENESS } from '@/features/orders/doneness'
 import { qrImage } from '@/features/qr-image'
+import type { ChargeKind } from '@/features/online-payment/order-state'
 import type { NextOpening } from '@/features/settings/hours'
 import type { About } from '@/features/profile/about'
 import { identityInput } from './identity-input'
@@ -39,7 +40,19 @@ export async function openSession(qr: string, token: string): Promise<'new' | 'k
   return row.result as 'new' | 'kept' | 'busy' | null
 }
 
-export type CustomerFeed = { calling: boolean; rev: string }
+/**
+ * A tentativa da própria sessão ainda sem resultado, o que ainda se pode pagar e se há outro pagamento em
+ * confirmação, sem dizer de quem. Com a proteção desligada, `attempt` é nulo e `otherPayment`, falso.
+ * `ended`: como terminou a última tentativa, enquanto não houver outra depois dela.
+ */
+export type PaymentView = {
+  attempt: { kind: ChargeKind; cents: number; state: 'creating' | 'waiting_pix' | 'in_review' | 'uncertain'; manual: boolean } | null
+  available: number; otherPayment: boolean
+  ended: { id: string; kind: ChargeKind; cents: number; state: 'refused' | 'cancelled' | 'expired' } | null
+}
+
+/** Sem sessão válida, a rota responde sem os campos de pagamento. */
+export type CustomerFeed = { calling: boolean; rev: string } & Partial<PaymentView>
 
 /** Também aplica a aprovação por prazo. */
 export async function customerFeed(): Promise<CustomerFeed | null> {
@@ -70,20 +83,22 @@ export async function customerView(): Promise<CustomerView | null> {
   return row.view as CustomerView | null
 }
 
-export type CustomerTab = { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
+export type CustomerTab = PaymentView & { billRequested: boolean; subtotal: number; service: number; total: number; paid: number
   /** Quantas pessoas têm item na conta, e a parte desta. `cashFor` 0 é dinheiro sem troco. */
   people: number; cashFor: number | null; mine: { subtotal: number; service: number; paid: number; due: number } | null
   items: { name: string; quantity: number; cents: number; whole: number }[]
-  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string; qr: string } | { kind: 'card' })) | null
+  pix: boolean; charge: ({ cents: number } & ({ kind: 'pix'; code: string | null; qr?: string } | { kind: 'card' })) | null
   /** Desligado pelo dono, o cliente só pede a conta. Sem `publicKey` não há como digitar o cartão. */
-  selfPay: boolean; publicKey: string | null; wantsCard: boolean }
+  selfPay: boolean; publicKey: string | null; wantsCard: boolean
+  /** Só para a sessão que criou a parcela sem resultado: o último código de vínculo dela. */
+  link: { id: string | null; state: 'none' | 'active' | 'used' | 'errors' | 'expired' | 'limit' } | null }
 
 export async function customerTab(): Promise<CustomerTab | null> {
   const hash = await currentHash()
   if (!hash) return null
   const [row] = await getDb().execute(sql`select private.customer_tab(${hash}) as tab`)
   const tab = row.tab as CustomerTab | null
-  if (tab?.charge?.kind === 'pix') tab.charge.qr = await qrImage(tab.charge.code)
+  if (tab?.charge?.kind === 'pix' && tab.charge.code) tab.charge.qr = await qrImage(tab.charge.code)
   return tab
 }
 
@@ -134,13 +149,13 @@ export async function requestBill(input: unknown): Promise<'ok' | 'session' | 'b
 
 const cancelInput = z.object({ orderId: z.uuid(), reason: z.enum(['mistake', 'late', 'gave_up']) })
 
-/** 'cancelled' já saiu da conta; 'ok' espera a equipe. Serve para a mesa e para o delivery. */
-export async function askCancel(hash: string | null, input: unknown): Promise<'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'> {
+/** 'ok': pedido registrado, e a gestão decide. Serve para a mesa e para o delivery. */
+export async function askCancel(hash: string | null, input: unknown): Promise<'ok' | 'out' | 'stale' | 'session' | 'bad'> {
   if (!hash) return 'session'
   const parsed = cancelInput.safeParse(input)
   if (!parsed.success) return 'bad'
   const [row] = await getDb().execute(sql`select private.ask_cancel(${hash}, ${parsed.data.orderId}, ${parsed.data.reason}) as result`)
-  return row.result as 'ok' | 'cancelled' | 'out' | 'stale' | 'session' | 'bad'
+  return row.result as 'ok' | 'out' | 'stale' | 'session' | 'bad'
 }
 
 export const itemsInput = z.array(z.object({

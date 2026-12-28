@@ -19,6 +19,12 @@ const TEXTS: Record<string, string> = {
   novo: 'Novo pedido', chamada: 'Chamando o garçom', conta: 'Uma mesa pediu a conta', dinheiro: 'Pagamento em dinheiro na mesa',
   maquininha: 'Levar a maquininha', cancelar: 'Pedido de cancelamento', espera: 'Alguém entrou na fila', pronto: 'Pedido pronto',
   preparar: 'Pedido para preparar', levar: 'Entrega esperando', entrega: 'Sua entrega mudou',
+  estorno: 'Estorno no Mercado Pago', contestacao: 'Pagamento contestado', conferir: 'Pagamento online para conferir',
+  resolver: 'Cobrança para resolver', legado: 'Cobranças antigas para conferir',
+  excedente: 'Valor pago a mais para conferir',
+  duplicidade: 'Suspeita de pagamento em dobro', pendencia: 'Conta em aberto para resolver',
+  credito: 'Chegou um pagamento depois da decisão', chave: 'O Mercado Pago recusou a chave da barraca',
+  atraso: 'Pagamento online sem consulta há muito tempo',
 }
 
 /** O texto do aviso não leva nome, mesa nem valor: aparece na tela bloqueada. */

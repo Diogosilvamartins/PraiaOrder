@@ -10,7 +10,7 @@ const ERRORS: Record<string, string> = {
   session: 'Sua sessão acabou. Leia o QR de novo.',
 }
 
-/** Ainda não confirmado e sem pagamento, cancela na hora. Depois, a equipe precisa autorizar. */
+/** O cliente só pede: quem tira o pedido da conta é o dono ou o gerente. */
 export function CancelOrder({ orderId, number, status, request, url }: { orderId: string; number: number; status: string; request: CancelStatus | null; url: string }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -18,7 +18,7 @@ export function CancelOrder({ orderId, number, status, request, url }: { orderId
   const [error, setError] = useState('')
   if (status === 'delivered' || status === 'cancelled') return null
   if (request) {
-    return <p role="status" className="font-semibold text-warn">{request === 'refused' ? 'O cancelamento não foi autorizado. O pedido continua na conta.' : 'Cancelamento pedido. Espere a equipe autorizar.'}</p>
+    return <p role="status" className="font-semibold text-warn">{request === 'refused' ? 'O cancelamento não foi autorizado. O pedido continua na conta.' : 'Cancelamento pedido. Espere o dono ou gerente autorizar.'}</p>
   }
 
   const ask = async (reason: string) => {
@@ -31,7 +31,7 @@ export function CancelOrder({ orderId, number, status, request, url }: { orderId
       })
       if (!response.ok) throw new Error(`http ${response.status}`)
       const { result } = (await response.json()) as { result: string }
-      if (result === 'ok' || result === 'cancelled') setOpen(false)
+      if (result === 'ok') setOpen(false)
       else setError(ERRORS[result] ?? 'Não deu para cancelar. Toque de novo.')
       router.refresh()
     } catch {

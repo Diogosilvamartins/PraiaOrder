@@ -31,6 +31,12 @@ export async function newEstablishment(name = 'Barraca') {
   return row.id as string
 }
 
+/** Grava o nível direto na tabela, sem as condições de `set_payment_level`: só para montar cenários. */
+export async function protectPayments(establishmentId: string, level: 'online' | 'completa') {
+  await root`insert into public.payment_protection (establishment_id, level) values (${establishmentId}, ${level})
+    on conflict (establishment_id) do update set level = excluded.level, changed_at = now()`
+}
+
 export async function addMember(establishmentId: string, userId: string, role: MemberRole) {
   await root`insert into public.memberships (establishment_id, user_id, role) values (${establishmentId}, ${userId}, ${role})`
 }

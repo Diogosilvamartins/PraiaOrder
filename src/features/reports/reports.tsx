@@ -7,7 +7,7 @@ import { Bars, Legend, RevenueChart } from './chart'
 import { columnsOf, periodOf, PERIODS, totals } from './period'
 import { ProfitList } from './profit'
 import { salesReport } from './report'
-import type { Report } from './types'
+import type { MoneyReport, Report } from './types'
 
 export type ReportQuery = { relatorio?: string; periodo?: string; de?: string; ate?: string }
 const VIEWS = { vendas: 'Vendas', lucro: 'Lucratividade', garcons: 'Garçons' }
@@ -63,6 +63,45 @@ function Sales({ report, period }: { report: Report; period: { from: string; to:
         </section>
       </div>
     </>
+  )
+}
+
+/** Valor conhecido e, à parte, o que o Mercado Pago avisou sem confirmar quanto: não entra em conta nenhuma. */
+const unconfirmed = (cents: number, unknown: number) =>
+  !unknown ? formatPrice(cents) : cents ? `${formatPrice(cents)} + ${unknown} a conferir` : 'a conferir'
+
+/** Cada coisa na sua linha, separada do recebido; prejuízo e cortesia nunca se somam. */
+function Money({ money }: { money: MoneyReport }) {
+  const check = money.disputedToCheck
+  if ([...Object.values(money).filter((v) => typeof v === 'number'), check.cents, check.unknown].every((v) => v === 0)) return null
+  const rows: [keyof MoneyReport, string, string, string?][] = [
+    ['gross', 'Recebido bruto', formatPrice(money.gross), 'Pela data do pagamento, inclusive o recuperado.'],
+    ['returned', 'Devolvido', unconfirmed(money.returned, money.returnedToCheck), 'Na data do estorno ou da devolução.'],
+    ['net', 'Recebido líquido', formatPrice(money.net), 'Bruto menos devolvido.'],
+    ['disputed', 'Em contestação', formatPrice(money.disputed), 'Sem resultado: ainda não é perda.'],
+    ['disputedToCheck', 'Contestação a conferir', unconfirmed(check.cents, check.unknown), 'Confira no Mercado Pago. Não conta como perda.'],
+    ['excess', 'Excedente em aberto', formatPrice(money.excess), 'Pago a mais, sem desfecho. Não é venda.'],
+    ['destined', 'Destinado com autorização', formatPrice(money.destined), 'Não é venda nem entra na comissão.'],
+    ['pending', 'Pendente', formatPrice(money.pending), 'Ainda a receber das pendências abertas no período.'],
+    ['loss', 'Prejuízo', formatPrice(money.loss), 'Baixado no período.'],
+    ['recoveredLoss', 'Prejuízo recuperado', formatPrice(money.recoveredLoss), 'Recebido no período de baixas como prejuízo.'],
+    ['lossNet', 'Prejuízo líquido', formatPrice(money.lossNet), 'Baixado no período e não recuperado até o fim dele.'],
+    ['courtesy', 'Cortesia', formatPrice(money.courtesy), 'Baixada no período.'],
+    ['recoveredCourtesy', 'Cortesia recuperada', formatPrice(money.recoveredCourtesy), 'Recebido no período de baixas como cortesia.'],
+    ['courtesyNet', 'Cortesia líquida', formatPrice(money.courtesyNet), 'Baixada no período e não recuperada até o fim dele.'],
+  ]
+  return (
+    <section aria-labelledby="money-title" className="card space-y-2">
+      <h3 id="money-title" className="text-xl font-bold">Dinheiro do período</h3>
+      <dl className="divide-y divide-line">
+        {rows.map(([key, label, value, hint]) => (
+          <div key={key} data-testid={`money-${key}`} className="flex items-start justify-between gap-3 py-3">
+            <dt className="min-w-0 font-semibold">{label}<span className="block text-base font-normal text-muted">{hint}</span></dt>
+            <dd className="text-right font-bold whitespace-nowrap tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   )
 }
 
@@ -149,6 +188,8 @@ export async function Reports({ userId, establishmentId, query }: { userId: stri
       {report.orders === 0 && report.payments.length === 0
         ? <p className="card py-10 text-center text-muted">Nenhuma venda neste período.</p>
         : view === 'vendas' ? <Sales report={report} period={period} /> : view === 'lucro' ? <Profit report={report} /> : <Waiters report={report} />}
+      {/* Fora da condição acima: um período sem venda ainda pode ter estorno, baixa ou contestação. */}
+      {view === 'vendas' && <Money money={report.money} />}
     </section>
   )
 }
