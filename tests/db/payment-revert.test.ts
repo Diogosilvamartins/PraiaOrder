@@ -281,7 +281,7 @@ describe('ação `revert`', () => {
     expect(await run(p.owner, p, { id, evidence: '' })).toEqual({ result: 'bad' })
     expect(await run(p.owner, p, { id, evidence: undefined })).toEqual({ result: 'bad' })
     expect(await run(p.owner, p, { id, decision: 'charged' })).toEqual({ result: 'bad' })
-    expect(await run(p.owner, p, { id })).toEqual({ result: 'ok' })
+    expect(await run(p.owner, p, { id })).toMatchObject({ result: 'ok' })
     expect(await run(p.owner, p, { id })).toEqual({ result: 'stale' })
   })
 
@@ -304,5 +304,281 @@ describe('ação `revert`', () => {
     const answers = await Promise.all([run(p.owner, p, { id }), run(p.manager, p, { id })])
     expect(answers.map((a) => a.result).sort()).toEqual(['ok', 'stale'])
     expect((await root`select count(*)::int as n from public.money_actions where reverts = ${id}`)[0].n).toBe(1)
+  })
+})
+
+/* Baixa, recuperação presencial e desfecho de excedente (T46 e T47, RF-33, RF-43, RF-44 e RF-45). */
+
+/** Mesa de R$ 40,00 liberada com pendência; o cartão que a reservava acabou `refused`. */
+async function owing() {
+  const p = await lost()
+  expect((await asUser(p.owner, sql`select public.release_tab(${p.tabId}, ${REASON}) as r`))[0].r).toBe('ok')
+  await getDb().execute(sql`select private.move_charge(${p.chargeId}, 'refused', 'screen')`)
+  const [{ id: debtId }] = await root`select id from public.tab_debts where tab_id = ${p.tabId}`
+  return { ...p, debtId: debtId as string }
+}
+type Owing = Awaited<ReturnType<typeof owing>>
+
+/** O registro mais recente de `name` na comanda: é o que se reverte. */
+const recorded = async (tab: string, name: string) =>
+  (await root`select id from public.money_actions where tab_id = ${tab} and action = ${name} order by created_at desc limit 1`)[0].id as string
+const writeOff = async (p: Owing, category = 'prejuizo') => {
+  expect((await asUser(p.owner, sql`select public.write_off_debt(${p.debtId}, ${category}, ${REASON}, ${EVIDENCE}) as r`))[0].r).toBe('ok')
+  return recorded(p.tabId, 'debt.write_off')
+}
+const receive = async (p: Owing, cents: number, user = p.owner) => {
+  expect((await asUser(user, sql`select public.receive_debt(${p.debtId}, 'cash', ${cents}::integer, ${randomUUID()}, ${REASON}, ${EVIDENCE}) as r`))[0].r).toBe('ok')
+  return recorded(p.tabId, 'debt.receive')
+}
+const open = async (tab: string) => ({ ...(await root`select paid, pending, loss, courtesy, excess from private.tab_money(${tab})`)[0] })
+const owes = (pending: number, loss = 0, courtesy = 0, paid = 0, excess = 0) => ({ paid, pending, loss, courtesy, excess })
+const actionNames = async (tab: string) => Array.from(await root`select action from public.money_actions
+  where tab_id = ${tab} and action like 'debt.%' order by created_at`).map((a) => a.action)
+const debtMoves = async (tab: string) => Array.from(await root`select kind, cents, written_off_cents, classification
+  from public.tab_debt_moves where tab_id = ${tab} order by id`).map((m) => [m.kind, m.cents, m.written_off_cents, m.classification])
+
+describe('reversão de baixa', () => {
+  it.each([['prejuizo'], ['cortesia']])('de %s reabre a pendência e mantém o registro original', async (category) => {
+    const p = await owing()
+    const action = await writeOff(p, category)
+    const [original] = await root`select * from public.money_actions where id = ${action}`
+    expect(await revert(p.manager, action)).toBe('ok')
+    expect(await open(p.tabId)).toEqual(owes(4000))
+    expect((await debtMoves(p.tabId)).at(-1)).toEqual(['write_off_reverted', 4000, -4000, category])
+    expect((await root`select * from public.money_actions where id = ${action}`)[0]).toEqual(original)
+    const [undone] = await root`select * from public.money_actions where reverts = ${action}`
+    expect(undone).toMatchObject({ action: 'debt.reverted', actor_id: p.manager, actor_role: 'manager', reason: REASON,
+      evidence: EVIDENCE, cents: 4000 })
+    expect(undone.values_before).toMatchObject({ pending: 0 })
+    expect(undone.values_after).toMatchObject({ pending: 4000, loss: 0, courtesy: 0 })
+  })
+
+  it('correção de classificação deixa as 3 ações no histórico', async () => {
+    const p = await owing()
+    expect(await revert(p.owner, await writeOff(p, 'prejuizo'))).toBe('ok')
+    await writeOff(p, 'cortesia')
+    expect(await open(p.tabId)).toEqual(owes(0, 0, 4000))
+    expect(await actionNames(p.tabId)).toEqual(['debt.write_off', 'debt.reverted', 'debt.write_off'])
+  })
+
+  it('reversão dupla é recusada, a reversão não se reverte e a baixa nova se reverte', async () => {
+    const p = await owing()
+    const first = await writeOff(p)
+    expect(await revert(p.owner, first)).toBe('ok')
+    expect(await revert(p.owner, first)).toBe('stale')
+    expect(await revert(p.owner, await recorded(p.tabId, 'debt.reverted'))).toBe('bad')
+    const second = await writeOff(p)
+    expect(await revert(p.owner, first)).toBe('stale')
+    expect(await revert(p.owner, second)).toBe('ok')
+    expect(await open(p.tabId)).toEqual(owes(4000))
+  })
+
+  it('só reabre o que não foi recuperado; anular a recuperação depois não volta a baixar', async () => {
+    const p = await owing()
+    const action = await writeOff(p)
+    const received = await receive(p, 1500)
+    expect(await revert(p.owner, action)).toBe('ok')
+    expect(await open(p.tabId)).toEqual(owes(2500, 0, 0, 1500))
+    expect((await debtMoves(p.tabId)).at(-1)).toEqual(['write_off_reverted', 2500, -2500, 'prejuizo'])
+    expect(await revert(p.owner, received)).toBe('ok')
+    expect(await open(p.tabId)).toEqual(owes(4000))
+  })
+
+  it('totalmente recuperada não tem o que reabrir, até a recuperação ser revertida', async () => {
+    const p = await owing()
+    const action = await writeOff(p)
+    const received = await receive(p, 4000)
+    expect(await revert(p.owner, action)).toBe('stale')
+    expect(await open(p.tabId)).toEqual(owes(0, 0, 0, 4000))
+    expect(await revert(p.owner, received)).toBe('ok')
+    expect(await revert(p.owner, action)).toBe('ok')
+    expect(await open(p.tabId)).toEqual(owes(4000))
+  })
+
+  it('o que não é desfazível continua `bad`, e quem não é da gestão, `forbidden`', async () => {
+    const p = await owing()
+    expect(await revert(p.owner, await recorded(p.tabId, 'tab.release'))).toBe('bad')
+    const action = await writeOff(p)
+    for (const role of STAFF) expect(await revert(await member(p.id, role), action)).toBe('forbidden')
+    expect(await revert((await lost()).owner, action)).toBe('forbidden')
+    expect(await revert(p.owner, action, '')).toBe('bad')
+    expect(await revert(p.owner, action, REASON, null)).toBe('bad')
+    expect(await open(p.tabId)).toEqual(owes(0, 4000))
+  })
+})
+
+describe('reversão de recuperação presencial', () => {
+  it.each([['pendência aberta', false], ['valor baixado', true]])('de %s anula o pagamento sem apagar', async (_, written) => {
+    const p = await owing()
+    if (written) await writeOff(p)
+    await openCash(p)
+    const action = await receive(p, 1500)
+    expect(await revert(p.manager, action)).toBe('ok')
+    expect(await rows(p.tabId)).toEqual([expect.objectContaining({ amount_cents: 1500, valid: false, voided_by: p.manager })])
+    expect(await open(p.tabId)).toEqual(written ? owes(0, 4000) : owes(4000))
+    expect((await root`select action, cents from public.money_actions where reverts = ${action}`)[0])
+      .toEqual({ action: 'debt.reverted', cents: 1500 })
+    expect(await revert(p.owner, action)).toBe('stale')
+  })
+
+  it('desfaz só aquele recebimento', async () => {
+    const p = await owing()
+    const first = await receive(p, 1000)
+    await receive(p, 500)
+    expect(await revert(p.owner, first)).toBe('ok')
+    expect((await valid(p.tabId)).map((r) => r.amount_cents)).toEqual([500])
+    expect(await open(p.tabId)).toEqual(owes(3500, 0, 0, 500))
+  })
+
+  it('o gerente sem o caixa do recebimento recebe `forbidden`', async () => {
+    const p = await owing()
+    const action = await receive(p, 1500)
+    expect(await revert(p.manager, action)).toBe('forbidden')
+    expect(await open(p.tabId)).toEqual(owes(2500, 0, 0, 1500))
+    expect(await revert(p.owner, action)).toBe('ok')
+  })
+})
+
+/** Comanda de R$ 40,00 paga 2 vezes: R$ 40,00 em dinheiro e o cartão que apareceu depois de "não cobrado". */
+async function over() {
+  const p = await lost()
+  await decide(p, 'not_charged')
+  expect(await cash(p, 4000)).toBe('closed')
+  await approve(p.chargeId)
+  const [{ id }] = await root`select id from public.tab_excess where tab_id = ${p.tabId}`
+  return { ...p, excessId: id as string }
+}
+type Over = Awaited<ReturnType<typeof over>>
+
+const settleExcess = async (p: { owner: string; tabId: string }, excess: string, outcome: 'returned' | 'destined', cents: number) => {
+  expect((await asUser(p.owner, sql`select public.resolve_excess(${excess}, ${outcome}, ${cents}::integer,
+    ${outcome === 'returned' ? 'cash' : null}, (now() at time zone 'America/Sao_Paulo')::date,
+    ${outcome === 'destined' ? 'Caixinha da equipe' : null}, ${outcome === 'destined' ? 'Cliente autorizou no balcão' : null},
+    ${REASON}, ${EVIDENCE}, ${randomUUID()}) as r`))[0].r).toBe('ok')
+  return recorded(p.tabId, `excess.${outcome}`)
+}
+const excesses = async (tab: string) => Array.from(await root`select id, status, cents from public.tab_excess
+  where tab_id = ${tab} order by created_at, id`)
+
+describe('reversão de desfecho de excedente', () => {
+  it.each(['returned', 'destined'] as const)('"%s" reabre o mesmo excedente e mantém o registro', async (outcome) => {
+    const p: Over = await over()
+    const action = await settleExcess(p, p.excessId, outcome, 4000)
+    expect(await open(p.tabId)).toMatchObject({ excess: 0 })
+    expect(await revert(p.manager, action)).toBe(outcome === 'returned' ? 'forbidden' : 'ok')
+    if (outcome === 'returned') expect(await revert(p.owner, action)).toBe('ok')
+    expect(await excesses(p.tabId)).toEqual([{ id: p.excessId, status: 'open', cents: 4000 }])
+    expect(await open(p.tabId)).toMatchObject({ paid: 8000, excess: 4000 })
+    expect((await root`select kind, cents from public.tab_excess_moves where excess_id = ${p.excessId} order by id`))
+      .toMatchObject([{ kind: 'opened', cents: 4000 }, { kind: outcome, cents: -4000 }, { kind: `${outcome}_reverted`, cents: 4000 }])
+    expect((await root`select action, cents from public.money_actions where reverts = ${action}`)[0])
+      .toEqual({ action: 'excess.reverted', cents: 4000 })
+    expect(await revert(p.owner, action)).toBe('stale')
+    // Reaberto, pode ter outro desfecho, que também se reverte.
+    expect(await revert(p.owner, await settleExcess(p, p.excessId, outcome, 4000))).toBe('ok')
+    expect(await open(p.tabId)).toMatchObject({ paid: 8000, excess: 4000 })
+  })
+
+  it('parcial: desfaz só aquele desfecho', async () => {
+    const p = await over()
+    const first = await settleExcess(p, p.excessId, 'returned', 1000)
+    await settleExcess(p, p.excessId, 'destined', 500)
+    expect(await revert(p.owner, first)).toBe('ok')
+    expect(await excesses(p.tabId)).toEqual([{ id: p.excessId, status: 'open', cents: 3500 }])
+    expect(await open(p.tabId)).toMatchObject({ paid: 8000, excess: 3500 })
+    expect((await root`select paid, refunded from private.tab_money(${p.tabId})`)[0]).toEqual({ paid: 8000, refunded: 0 })
+  })
+
+  it('a devolução desfeita deixa de impedir a reversão do recebimento', async () => {
+    const p = await over()
+    const action = await settleExcess(p, p.excessId, 'returned', 4000)
+    const settled = () => root`select private.payment_settled(id) as s from public.payments where tab_id = ${p.tabId}`
+      .then((r) => r.map((x) => x.s))
+    expect(await revert(p.owner, action)).toBe('ok')
+    expect(await settled()).toEqual([false, false])
+  })
+
+  it('excedente de segunda ordem reabre sem mudar o pago', async () => {
+    const p = await lost()
+    const orders = JSON.stringify([1, 2].map((n) => ({ id: `ORD-${n}-${p.chargeId}`, state: 'approved' })))
+    await getDb().execute(sql`select private.charge_found(${p.chargeId}, ${orders}::jsonb)`)
+    const [{ id }] = await excesses(p.tabId)
+    const action = await settleExcess(p, id as string, 'returned', 4000)
+    expect(await revert(p.owner, action)).toBe('ok')
+    expect(await excesses(p.tabId)).toEqual([{ id, status: 'open', cents: 4000 }])
+    expect(await open(p.tabId)).toMatchObject({ paid: 4000, excess: 0 })
+  })
+})
+
+describe('saldo por estorno na reversão de decisão de cobrança', () => {
+  it('volta ao que era antes da decisão', async () => {
+    const p = await lost(1000)
+    await approve(p.chargeId)
+    await getDb().execute(sql`select private.charge_returned(${p.chargeId}, null, true)`)
+    const due = async () => (await root`select refund_due from private.tab_money(${p.tabId})`)[0].refund_due as number
+    expect(await due()).toBe(1000)
+    mp.state.card = 'lost'
+    await startPayment(p.hash, { ...typed, cents: 1000 })
+    mp.state.card = 'paid'
+    const [{ id: chargeId }] = await root`select id from public.online_charges where tab_id = ${p.tabId} and status = 'creating'`
+    await root`update public.online_charges set created_at = created_at - interval '1 hour', expires_at = expires_at - interval '1 hour',
+      state_at = state_at - interval '1 hour' where id = ${chargeId}`
+    expect(await cash(p, 2500)).toBe('ok')
+    const action = await decide({ ...p, chargeId }, 'charged')
+    // Faltam R$ 5,00: o saldo por estorno não passa disso.
+    expect(await due()).toBe(500)
+    expect(await revert(p.owner, action)).toBe('ok')
+    expect(await due()).toBe(1000)
+  })
+})
+
+describe('ação `revert` de baixa, recebimento e excedente', () => {
+  const run = (user: string, p: { id: string }, id: string) =>
+    moneyAct(user, p.id, { kind: 'revert', id, reason: REASON, evidence: EVIDENCE })
+
+  it('devolve os valores de antes e depois, para a tela', async () => {
+    const p = await owing()
+    expect(await run(p.owner, p, await writeOff(p))).toMatchObject({ result: 'ok',
+      before: { pending: 0, loss: 4000 }, after: { pending: 4000, loss: 0 } })
+    expect(await run(p.owner, p, await receive(p, 1500))).toMatchObject({ result: 'ok',
+      before: { paid: 1500, pending: 2500 }, after: { paid: 0, pending: 4000 } })
+    const o = await over()
+    expect(await run(o.owner, o, await settleExcess(o, o.excessId, 'destined', 4000))).toMatchObject({ result: 'ok',
+      before: { excess: 0 }, after: { excess: 4000 } })
+  })
+
+  it('papéis recusados em cada tipo, sem revelar valores', async () => {
+    const written = await owing()
+    const received = await owing()
+    const o = await over()
+    const targets = [
+      { p: written, id: await writeOff(written) },
+      { p: received, id: await receive(received, 1500) },
+      { p: o, id: await settleExcess(o, o.excessId, 'destined', 4000) },
+    ]
+    const stranger = await lost()
+    for (const { p, id } of targets) {
+      const users = [stranger.owner, stranger.manager]
+      for (const role of STAFF) users.push(await member(p.id, role))
+      for (const user of users) expect(await run(user, p, id)).toEqual({ result: 'forbidden' })
+      expect((await root`select count(*)::int as n from public.money_actions where reverts = ${id}`)[0].n).toBe(0)
+      expect(await run(p.owner, p, id)).toMatchObject({ result: 'ok' })
+      for (const user of users) {
+        expect((await asUser(user, sql`select public.reversal_values(${id}) as r`))[0].r).toBeNull()
+      }
+    }
+    expect(await errorCode(getDb().execute(sql`select public.reversal_values(${targets[0].id})`))).toBe('42501')
+  })
+
+  it('reversão de baixa concorrente ao crédito tardio: exatamente 1 pagamento válido', async () => {
+    for (let i = 0; i < 5; i++) {
+      const p = await owing()
+      const id = await writeOff(p)
+      const [answer] = await Promise.all([run(p.owner, p, id), approve(p.chargeId)])
+      // Crédito primeiro: recuperou tudo, nada a reabrir. Reversão primeiro: o crédito paga a pendência reaberta.
+      expect(['ok', 'stale']).toContain(answer.result)
+      expect(await valid(p.tabId)).toHaveLength(1)
+      expect(await open(p.tabId)).toEqual(owes(0, 0, 0, 4000))
+    }
   })
 })

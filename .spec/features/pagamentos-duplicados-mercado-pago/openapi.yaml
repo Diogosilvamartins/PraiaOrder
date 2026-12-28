@@ -519,11 +519,29 @@ components:
         failed: { type: integer, minimum: 0 }
     MoneyResult:
       type: object
-      description: '`in_review` só em `resolve`; `paid` e `waiting` só em `cancel-pix`.'
+      description: '`in_review` só em `resolve`; `paid` e `waiting` só em `cancel-pix`; `before` e `after` só no `ok` de `revert`.'
       additionalProperties: false
       required: [result]
       properties:
         result: { type: string, enum: [ok, stale, forbidden, bad, in_review, paid, waiting] }
+        before: { $ref: '#/components/schemas/TabValues' }
+        after: { $ref: '#/components/schemas/TabValues' }
+    TabValues:
+      type: object
+      description: Valores da comanda, em centavos.
+      additionalProperties: false
+      required: [total, paid, refunded, reserved, available, refund_due, pending, loss, courtesy, excess]
+      properties:
+        total: { type: integer, minimum: 0 }
+        paid: { type: integer, minimum: 0 }
+        refunded: { type: integer, minimum: 0 }
+        reserved: { type: integer, minimum: 0 }
+        available: { type: integer, minimum: 0 }
+        refund_due: { type: integer, minimum: 0 }
+        pending: { type: integer, minimum: 0 }
+        loss: { type: integer, minimum: 0 }
+        courtesy: { type: integer, minimum: 0 }
+        excess: { type: integer, minimum: 0 }
     StaffPay:
       type: object
       additionalProperties: false

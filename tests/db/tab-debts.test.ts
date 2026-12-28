@@ -301,7 +301,7 @@ describe('listas só de leitura (`money_watch`)', () => {
     const [item] = (await listWatch(p.owner, p.id)).decided
     expect(item).toMatchObject({ tabId: p.tabId, cents: 4000, decision: 'not_charged', reason: REASON, evidence: EVIDENCE,
       closed: false, total: 4000, paid: 0, reserved: 0 })
-    expect(await moneyAct(p.owner, p.id, { kind: 'revert', id: item.id, reason: REASON, evidence: EVIDENCE })).toEqual({ result: 'ok' })
+    expect(await moneyAct(p.owner, p.id, { kind: 'revert', id: item.id, reason: REASON, evidence: EVIDENCE })).toMatchObject({ result: 'ok' })
     expect((await listWatch(p.owner, p.id)).decided).toEqual([])
   })
 })
