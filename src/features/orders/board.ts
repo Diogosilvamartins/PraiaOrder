@@ -12,12 +12,18 @@ export type BoardItem = {
 export type BoardOrder = {
   id: string; number: number; spot: string; status: string; note: string; totalCents: number; time: string
   /** O cliente pediu para cancelar, e a equipe ainda não respondeu. */ cancel: CancelReason | null
+  /** Só para dono e gerente: a comanda já recebeu ou tem cobrança não resolvida. */ moneyAtRisk: boolean
   autoAt: string | null; customer: string | null; whatsapp: string | null; waiter: string | null; items: BoardItem[]
   /** Só nos pedidos de delivery. `address` vem para quem fala com o cliente. */
   delivery: { status: DeliveryStatus; pay: DeliveryPay; paid: boolean; feeCents: number; courier: string | null; address: string | null } | null
 }
 /** Um cartão do quadro. Aguardando é o pedido inteiro; depois, cozinha e bar andam separados. */
 export type Ticket = { key: string; order: BoardOrder; station: Station | null; step: Step; items: BoardItem[] }
+
+/** O que a pessoa lê antes de confirmar um cancelamento. */
+export const cancelWarning = ({ moneyAtRisk }: BoardOrder) => moneyAtRisk
+  ? 'Esta comanda já recebeu pagamento ou tem cobrança sem resultado. Cancelar não devolve dinheiro: pode haver valor a devolver.'
+  : 'Cancelar não devolve dinheiro. Se já houve pagamento, pode sobrar valor a devolver.'
 
 export const STATION_LABELS: Record<Station, string> = { kitchen: 'Cozinha', bar: 'Bar' }
 export const stationsOf = (order: BoardOrder) =>

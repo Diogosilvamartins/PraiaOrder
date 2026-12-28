@@ -6,7 +6,7 @@ import { ReasonButton } from '@/components/reason-button'
 import { Badge, buttonClass } from '@/components/ui'
 import { formatWhatsapp } from '@/features/customer/identity'
 import { formatPrice } from '@/features/money'
-import { STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
+import { cancelWarning, STATION_LABELS, ticketsOf, type BoardOrder, type Ticket } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
 import { STATUS_LABELS, STATUS_TONES } from '@/features/orders/status'
 import { DeliveryBadge } from './delivery-badge'
@@ -67,7 +67,7 @@ export function OrderDetail({ order, role, deliveries, establishmentId, close }:
           {cancel && (
             <ReasonButton
               establishmentId={establishmentId} body={{ kind: 'cancel', id: order.id }} question={`Cancelar o pedido ${order.number}?`}
-              warning="Cancelar não devolve dinheiro. Se já houve pagamento, pode sobrar valor a devolver."
+              warning={cancelWarning(order)}
             >
               Cancelar pedido
             </ReasonButton>

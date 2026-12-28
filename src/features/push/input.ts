@@ -20,6 +20,7 @@ const TEXTS: Record<string, string> = {
   maquininha: 'Levar a maquininha', cancelar: 'Pedido de cancelamento', espera: 'Alguém entrou na fila', pronto: 'Pedido pronto',
   preparar: 'Pedido para preparar', levar: 'Entrega esperando', entrega: 'Sua entrega mudou',
   resolver: 'Cobrança para resolver', legado: 'Cobranças antigas para conferir',
+  excedente: 'Valor pago a mais para conferir',
 }
 
 /** O texto do aviso não leva nome, mesa nem valor: aparece na tela bloqueada. */

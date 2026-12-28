@@ -266,7 +266,7 @@ describe('listas só de leitura (`money_watch`)', () => {
     for (const role of STAFF) others.push(await member(p.id, role))
     for (const user of others) {
       expect(await watch(user, p.id)).toBeNull()
-      expect(await listWatch(user, p.id)).toEqual({ debts: [], over: [], decided: [] })
+      expect(await listWatch(user, p.id)).toEqual({ debts: [], excess: [], over: [], decided: [] })
     }
     expect(await errorCode(getDb().execute(sql`select public.money_watch(${p.id})`))).toBe('42501')
     expect((await watch(other.owner, other.id))!.debts).toEqual([])
@@ -285,11 +285,13 @@ describe('listas só de leitura (`money_watch`)', () => {
     expect((await listWatch(p.owner, p.id)).debts).toEqual([])
   })
 
-  it('comanda com pago acima do total aparece com o excesso', async () => {
+  it('comanda com pago acima do total aparece 1 vez, como excedente', async () => {
     const p = await reserved()
     expect(await act(p.owner, { kind: 'pay', id: p.tabId, method: 'cash', cents: 4000, key: randomUUID() })).toBe('closed')
     await approve(p.chargeId)
-    expect((await listWatch(p.owner, p.id)).over).toEqual([expect.objectContaining({ tabId: p.tabId, spot: 'Mesa 1 (Areia)', cents: 4000, minutes: 0 })])
+    const listed = await listWatch(p.owner, p.id)
+    expect(listed.excess).toEqual([expect.objectContaining({ tabId: p.tabId, spot: 'Mesa 1 (Areia)', cents: 4000, minutes: 0 })])
+    expect(listed.over).toEqual([])
   })
 
   it('lista as decisões que ainda podem ser revertidas', async () => {

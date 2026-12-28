@@ -4,6 +4,7 @@ import { PanelPage } from '@/components/panel'
 import { ReasonButton } from '@/components/reason-button'
 import { formatPrice } from '@/features/money'
 import { CANCEL_REASONS } from '@/features/orders/cancel'
+import { cancelWarning } from '@/features/orders/board'
 import { line } from '@/features/orders/line'
 import { orderBoard } from '@/features/orders/list'
 import { openCalls, staffFeed } from '@/features/service/staff'
@@ -43,7 +44,7 @@ export default async function Orders({ params }: { params: Promise<{ establishme
                   <ActionButton establishmentId={place.id} variant="secondary" label={`Manter o pedido ${order.number}`} body={{ kind: 'decide-cancel', id: order.id, approve: false }}>Manter</ActionButton>
                   {can(place.role, 'orders.cancel') && (
                     <ReasonButton establishmentId={place.id} label={`Autorizar o cancelamento do pedido ${order.number}`} question={`Autorizar o cancelamento do pedido ${order.number}?`}
-                      warning="Cancelar não devolve dinheiro. Se já houve pagamento, pode sobrar valor a devolver." body={{ kind: 'decide-cancel', id: order.id, approve: true }}>Autorizar</ReasonButton>
+                      warning={cancelWarning(order)} body={{ kind: 'decide-cancel', id: order.id, approve: true }}>Autorizar</ReasonButton>
                   )}
                 </div>
                 {!can(place.role, 'orders.cancel') && <p className="text-base text-muted">Para autorizar, chame o dono ou gerente.</p>}

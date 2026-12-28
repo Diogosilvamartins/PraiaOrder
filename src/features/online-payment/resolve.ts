@@ -30,12 +30,21 @@ const input = z.discriminatedUnion('kind', [
     kind: z.literal('receive-debt'), id: z.uuid(), method: z.enum(['cash', 'card', 'pix']), cents: z.number().int().min(1).max(100_000_000),
     key: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600),
   }),
+  // `id` é o excedente. Nada tem valor padrão. O meio vale para a devolução; destinação e autorização, para o
+  // destinado, e o banco exige cada um. `date` é a da devolução ou a da autorização.
+  z.strictObject({
+    kind: z.literal('resolve-excess'), id: z.uuid(), outcome: z.enum(['returned', 'destined']),
+    cents: z.number().int().min(1).max(100_000_000), date: z.iso.date(), key: z.uuid(),
+    method: z.enum(['cash', 'card', 'pix', 'mercado_pago']).optional(),
+    destination: z.string().max(600).optional(), consent: z.string().max(600).optional(),
+    reason: z.string().max(600), evidence: z.string().max(600),
+  }),
 ])
 
 export type ResolveResult = 'ok' | 'stale' | 'forbidden' | 'bad' | 'in_review'
 export type MoneyResult = ({ result: 'ok' } & Partial<Consulted>) | { result: CancelResult | ResolveResult }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
-type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' | 'write-off' | 'receive-debt' }>
+type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' | 'write-off' | 'receive-debt' | 'resolve-excess' }>
 
 export type Case = {
   id: string; spot: string; cents: number; kind: 'pix' | 'card'; state: Resolution['seen']; mark: string; attempts: number
@@ -64,12 +73,14 @@ export type Decided = Aged & {
   id: string; decision: 'charged' | 'not_charged'; by: string | null; reason: string; evidence: string
   closed: boolean; total: number; paid: number; reserved: number
 }
-export type Watch = { debts: Debt[]; over: Aged[]; decided: Decided[] }
+/** Valor pago a mais, sem desfecho. `ownerOnly`: só o dono pode registrar a devolução (K2). */
+export type Excess = Aged & { id: string; origin: 'overpaid' | 'legacy' | 'duplicate_order'; ownerOnly: boolean }
+export type Watch = { debts: Debt[]; excess: Excess[]; over: Aged[]; decided: Decided[] }
 
 /** Listas só de leitura da tela Pagamentos. Para quem não é dono nem gerente, vêm vazias. */
 export async function listWatch(userId: string, establishmentId: string): Promise<Watch> {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.money_watch(${establishmentId}::uuid) as r`))
-  return (row.r as Watch | null) ?? { debts: [], over: [], decided: [] }
+  return (row.r as Watch | null) ?? { debts: [], excess: [], over: [], decided: [] }
 }
 
 /** As cobranças anteriores à correção, por grupo. Para quem não é dono nem gerente, vem vazio. */
@@ -119,12 +130,23 @@ function settlement(a: Settlement) {
     case 'write-off': return sql`select public.write_off_debt(${a.id}::uuid, ${a.classification}, ${a.reason}, ${a.evidence}) as r`
     case 'receive-debt': return sql`select public.receive_debt(${a.id}::uuid, ${a.method}, ${a.cents}::integer, ${a.key}::uuid,
       ${a.reason}, ${a.evidence}) as r`
+    case 'resolve-excess': return sql`select public.resolve_excess(${a.id}::uuid, ${a.outcome}, ${a.cents}::integer,
+      ${a.method ?? null}, ${a.date}::date, ${a.destination ?? null}, ${a.consent ?? null}, ${a.reason}, ${a.evidence},
+      ${a.key}::uuid) as r`
   }
 }
 
-/** Liberar a mesa, reverter, baixar ou receber pendência. Não consulta o Mercado Pago: a conciliação segue. */
-async function settle(userId: string, a: Settlement): Promise<ResolveResult> {
-  return withUser(userId, async (tx) => (await tx.execute(settlement(a)))[0].r as ResolveResult)
+/** Liberar a mesa, reverter, baixar, receber pendência ou resolver excedente. Não consulta o Mercado Pago. */
+async function settle(userId: string, establishmentId: string, a: Settlement): Promise<ResolveResult> {
+  return withUser(userId, async (tx) => {
+    // Excedente é da gestão local. O servidor confere o papel na barraca da rota, e o banco, na do registro.
+    if (a.kind === 'resolve-excess') {
+      const [mine] = await tx.execute(sql`select 1 from public.memberships where establishment_id = ${establishmentId}::uuid
+        and user_id = ${userId}::uuid and role in ('owner', 'manager')`)
+      if (!mine) return 'forbidden'
+    }
+    return (await tx.execute(settlement(a)))[0].r as ResolveResult
+  })
 }
 
 /** Ações financeiras da equipe. Papel e estabelecimento são conferidos pelo banco. */
@@ -134,7 +156,7 @@ export async function moneyAct(userId: string, establishmentId: string, body: un
   const action = parsed.data
   if (action.kind === 'cancel-pix') return { result: await cancelPix(userId, establishmentId, action.id, action.reason) }
   if (action.kind === 'resolve') return { result: await resolveCharge(userId, establishmentId, action) }
-  if (action.kind !== 'reconcile') return { result: await settle(userId, action) }
+  if (action.kind !== 'reconcile') return { result: await settle(userId, establishmentId, action) }
   const consulted = await consultNow(userId, establishmentId, action.id)
   return consulted === 'forbidden' ? { result: 'forbidden' } : { result: 'ok', ...consulted }
 }

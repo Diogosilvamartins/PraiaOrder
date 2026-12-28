@@ -332,13 +332,33 @@ describe('inventário e aviso', () => {
     expect(await listInventory(other.owner, p.id)).toEqual([])
   })
 
-  it('comanda paga acima do total entra só no inventário', async () => {
+  it('comanda paga acima do total aparece no inventário e não conta como cobrança adotada', async () => {
     const p = await place()
     await cash(p, 4700)
     expect(await adopt(p.id)).toBe(0)
     expect(await inventory(p.owner, p.id)).toEqual({ over_total: [1, 700] })
     expect(await payments(p.tabId)).toHaveLength(1)
   })
+
+  /** Recebimento sem os gatilhos: a comanda como estava antes de o excedente existir. */
+  const paidBefore = (p: Place, cents: number, minutes: number) => root.begin(async (tx) => {
+    await tx`set local session_replication_role = replica`
+    await tx`insert into public.payments (establishment_id, tab_id, method, amount_cents, request_key, created_by, created_at)
+      select ${p.id}, ${p.tabId}, 'cash', ${cents}, ${randomUUID()}, ${p.owner}, deployed_at - make_interval(mins => ${minutes})
+      from private.legacy_deployment`
+  })
+  const excesses = async (tab: string) => Array.from(await root`select origin, status, cents from public.tab_excess where tab_id = ${tab}`)
+
+  it.each([['anterior', 60, 'legacy'], ['posterior', -1, 'overpaid']] as const)(
+    'conversão de recebimento %s à implantação, executada 2 vezes, gera 1 excedente', async (_, minutes, origin) => {
+      const p = await place()
+      await paidBefore(p, 4700, minutes)
+      expect(await excesses(p.tabId)).toEqual([])
+      await adopt(p.id)
+      await adopt(p.id)
+      expect(await excesses(p.tabId)).toEqual([{ origin, status: 'open', cents: 700 }])
+      expect(await payments(p.tabId)).toHaveLength(1)
+    })
 
   it('cobrança nova não entra no legado', async () => {
     const p = await place()

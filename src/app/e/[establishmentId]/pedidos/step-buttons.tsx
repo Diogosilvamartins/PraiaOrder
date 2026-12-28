@@ -5,7 +5,7 @@ import { Icon } from '@/components/icons'
 import { ReasonButton } from '@/components/reason-button'
 import { Button, buttonClass } from '@/components/ui'
 import { useAct } from '@/components/use-act'
-import { canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
+import { cancelWarning, canStep, STATION_LABELS, type Step, type Ticket } from '@/features/orders/board'
 
 const FORWARD: Partial<Record<Step, string>> = { pending: 'Preparar', preparing: 'Pronto', ready: 'Entregue' }
 const BACK: Partial<Record<Step, string>> = { preparing: 'Aguardando confirmação', ready: 'Preparando', delivered: 'Pronto' }
@@ -35,7 +35,7 @@ export function StepButtons({ ticket, establishmentId, role, deliveries }: { tic
         )}
         {reject && (
           <ReasonButton
-            establishmentId={establishmentId} body={{ kind: 'reject', id: order.id }} question={`Recusar o pedido ${order.number}?`}
+            establishmentId={establishmentId} body={{ kind: 'reject', id: order.id }} question={`Recusar o pedido ${order.number}?`} warning={order.moneyAtRisk ? cancelWarning(order) : undefined}
             className="w-16! shrink-0" label={`Recusar o ${name}`}
           >
             <Icon name="close" />

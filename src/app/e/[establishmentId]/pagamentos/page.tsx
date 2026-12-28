@@ -25,12 +25,12 @@ export default async function Payments({ params }: { params: Promise<{ establish
   const { user, place } = await pageContext(params, 'payments.resolve')
   // Em sequência: ler os casos grava a marca de prazo vencido.
   const cases = await listCases(user.id, place.id)
-  const { debts, over, decided } = await listWatch(user.id, place.id)
+  const { debts, excess, over, decided } = await listWatch(user.id, place.id)
   const inventory = await listInventory(user.id, place.id)
   return (
     <PanelPage title="Pagamentos" subtitle="Cobranças online sem resultado. O valor fica reservado até resolver." narrow>
       <Cases establishmentId={place.id} cases={cases.map(({ createdAt, history, ...item }) => ({ ...item, created: when.format(createdAt), history: history.map(step) }))} decided={decided} />
-      <WatchLists debts={debts} over={over} />
+      <WatchLists debts={debts} excess={excess} over={over} />
       <LegacyInventory lines={inventory} />
     </PanelPage>
   )

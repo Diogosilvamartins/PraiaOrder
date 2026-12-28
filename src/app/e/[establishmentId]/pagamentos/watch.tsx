@@ -10,8 +10,10 @@ export const age = (minutes: number) => {
   return days === 1 ? 'há 1 dia' : `há ${days} dias`
 }
 
+const EXCESS_ORIGINS = { overpaid: '', legacy: ', de antes da atualização', duplicate_order: ', segunda cobrança aprovada' }
+
 /** Só leitura: baixa, recebimento e devolução ainda não são registrados aqui. */
-export function WatchLists({ debts, over }: Pick<Watch, 'debts' | 'over'>) {
+export function WatchLists({ debts, excess, over }: Pick<Watch, 'debts' | 'excess' | 'over'>) {
   return (
     <div className="mt-8 space-y-8">
       <section aria-labelledby="debts" className="space-y-3">
@@ -30,8 +32,14 @@ export function WatchLists({ debts, over }: Pick<Watch, 'debts' | 'over'>) {
       </section>
       <section aria-labelledby="over" className="space-y-3">
         <h2 id="over" className="text-2xl font-bold">Pagas acima do total</h2>
-        {over.length === 0 ? <p className="text-muted">Nenhuma comanda paga acima do total.</p> : (
+        {excess.length + over.length === 0 ? <p className="text-muted">Nenhuma comanda paga acima do total.</p> : (
           <ul className="space-y-4">
+            {excess.map((item) => (
+              <li key={item.id} className="card space-y-2">
+                <p className="flex flex-wrap justify-between gap-2"><span className="font-bold">{item.spot}, {age(item.minutes)}{EXCESS_ORIGINS[item.origin]}</span><strong>{formatPrice(item.cents)} a mais</strong></p>
+                {item.ownerOnly && <p className="text-base text-muted">Só o dono pode registrar a devolução.</p>}
+              </li>
+            ))}
             {over.map((item) => (
               <li key={item.tabId} className="card flex flex-wrap justify-between gap-2">
                 <span className="font-bold">{item.spot}, {age(item.minutes)}</span><strong>{formatPrice(item.cents)} a mais</strong>
