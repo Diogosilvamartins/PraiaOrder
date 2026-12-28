@@ -77,6 +77,7 @@ O estabelecimento é o tenant. O vínculo fica em `memberships`; `private.role_i
 - Funções `private.*` que recebem o id do estabelecimento confiam em quem chama: o servidor confere o vínculo antes.
 - `tests/db/catalog.test.ts` confere RLS ativa e forçada em `public` e `private`, falta de privilégio de PUBLIC e papéis sem `BYPASSRLS`. Nenhum teste confere automaticamente a checagem de permissão de cada função.
 - Admin da plataforma lê `establishments`, `profiles` e `billing`; não lê pedidos nem comandas sem vínculo.
+- O nível de proteção contra cobrança duplicada fica em `payment_protection`, sem grant para os papéis do app: a Plataforma usa `public.payment_level_status` e `public.set_payment_level`, e cada cobrança lê o nível dentro da própria transação, depois de travar a comanda. A chave fica no banco porque a migração vale antes de o app novo ser publicado.
 
 ### Autenticação e sessões
 
@@ -164,22 +165,22 @@ agendador --*/15--> GET|POST /mercado-pago/conciliar   público no middleware
 
 ```
 cliente             app                         Postgres                 Mercado Pago
-   |-- POST pagar -->|-- private.start_charge --->| status = creating         |
+   |-- POST pagar -->|-- private.start_charge --->| trava a comanda, lê o nível
+   |                 |                            | status = creating         |
    |                 |<-- {id, cents, ready} -----|                           |
-   |                 |-- POST /v1/orders (X-Idempotency-Key = id) ----------->|
-   |                 |-- private.charge_created ->| status = pending          |
+   |                 |-- POST /v1/orders (X-Idempotency-Key = id), 1 envio -->|
+   |                 |-- private.move_charge ---->| estado, histórico; aprovado vira pagamento
    |<-- {result} ----|                            |                           |
    |-- GET estado -->|== after(): reconcile() ==  |                           |
-   |                 |-- private.claim_charges -->| só pending, até 5         |
-   |                 |-- GET /v1/orders/<id> -------------------------------->|
-   |                 |-- private.charge_paid ---->| pagamento; fecha comanda  |
+   |                 |-- private.claim_unresolved>| creating e pending, até 5 |
+   |                 |-- GET /v1/orders/<id> ou busca pela referência ------->|
+   |                 |-- private.move_charge ---->|                           |
 
-cartão sem resposta nas 2 tentativas:
-   |<-- unknown -----|   fica em creating, sem mp_order_id: reconcile() NÃO a alcança
+envio sem resposta:
+   |<-- unknown -----|   estado incerto; a conciliação procura pela referência externa
 ```
 
-- Cartão aprovado na primeira resposta chama `private.charge_paid` direto (`src/features/online-payment/charges.ts`).
-- Estados e efeitos em `domain_rules.md`, seção Conciliação.
+- Estados e efeitos em `domain_rules.md`, seções Nível de proteção e Conciliação.
 
 ### Macro flow: aviso no celular
 

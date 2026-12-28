@@ -66,7 +66,7 @@ export async function signIn(page: Page, username: string, password = PASSWORD, 
   await expect(page).not.toHaveURL(/\/entrar$/)
 }
 
-/** Liga a proteção contra cobrança duplicada. A aplicação não tem função que faça isso. */
+/** Liga a proteção direto na tabela, sem as condições de `set_payment_level`: só para montar cenários. */
 export async function protectPayments(establishmentId: string, level: 'online' | 'completa') {
   await root`insert into public.payment_protection (establishment_id, level) values (${establishmentId}, ${level})
     on conflict (establishment_id) do update set level = excluded.level, changed_at = now()`

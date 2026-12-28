@@ -11,3 +11,17 @@ export const MESSAGES: Record<string, string> = {
   forbidden: 'Você não tem permissão para isso.',
   failed: 'Não foi possível concluir. Tente de novo.',
 }
+
+export const PROTECTION_LEVELS = { desligada: 'desligada', online: 'online', completa: 'completa' } as const
+export type ProtectionLevel = keyof typeof PROTECTION_LEVELS
+
+/** O que falta para subir o nível de proteção, pelo código que o banco devolve. */
+export const LEVEL_CONDITIONS: Record<string, string> = {
+  scheduler: 'O agendador não concluiu uma execução nos últimos 45 minutos.',
+  legacy: 'Há cobrança antiga ainda sem parcela: espere o agendador adotá-la.',
+  confirm_published: 'Falta confirmar que a versão publicada já tem a proteção.',
+  confirm_inventory: 'Falta confirmar que o inventário de cobranças antigas foi conferido.',
+  one_step: 'O nível sobe um de cada vez.',
+  full_unavailable: 'O nível completa ainda não está disponível.',
+  bad: 'O pedido de mudança não é válido.',
+}

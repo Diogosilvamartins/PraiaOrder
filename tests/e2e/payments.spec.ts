@@ -2,11 +2,12 @@
  * Ações que mexem em dinheiro são de dono ou gerente (T16 e T20 da SPEC pagamentos-duplicados-mercado-pago):
  * a rota CT-07, as telas e a tela Pagamentos. As respostas do Mercado Pago são cobertas em `tests/db/pix-cancel.test.ts`
  * e `tests/db/payment-resolve.test.ts`. Só os testes do aviso de pagamento em verificação (T34) conectam a conta.
+ * No fim, o nível de proteção na tela da Plataforma (T38).
  */
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { addStaff, connectMercadoPago, newPlace, openTable, protectPayments, root, signIn } from './helpers'
+import { addStaff, connectMercadoPago, newPlace, newUser, openTable, protectPayments, root, signIn } from './helpers'
 
 const ORIGIN = { Origin: 'http://localhost:3000' }
 const REASON = 'Cliente desistiu do pedido'
@@ -114,10 +115,15 @@ async function lostCharge(browser: Browser) {
   await root`update public.establishments set service_percent = 0 where id = ${est}`
   await root`update public.orders set status = 'preparing' where id = ${base.order}`
   const [{ tab_id: tab }] = await root`select tab_id from public.orders where id = ${base.order}`
-  const [{ id }] = await root`insert into public.online_charges
-    (establishment_id, tab_id, session_id, amount_cents, kind, status, state, state_at, created_at, qr_code)
-    select ${est}, ${tab}, s.id, 3000, 'card', 'creating', 'uncertain', now() - interval '10 minutes', now() - interval '10 minutes', 'CODIGO-PIX-SECRETO'
-    from public.customer_sessions s where s.establishment_id = ${est} returning id`
+  // Com parcela, como o app grava hoje: sem ela a cobrança conta como antiga, e o aviso é outro.
+  const [{ id }] = await root`with intent as (
+      insert into public.payment_intents (establishment_id, tab_id, session_id, amount_cents)
+      select ${est}, ${tab}, s.id, 3000 from public.customer_sessions s where s.establishment_id = ${est}
+      returning id, session_id)
+    insert into public.online_charges
+      (establishment_id, tab_id, session_id, amount_cents, kind, status, state, state_at, created_at, qr_code, intent_id)
+    select ${est}, ${tab}, intent.session_id, 3000, 'card', 'creating', 'uncertain', now() - interval '10 minutes',
+      now() - interval '10 minutes', 'CODIGO-PIX-SECRETO', intent.id from intent returning id`
   const charge = async () => (await root`select status, state from public.online_charges where id = ${id}`)[0]
   return { ...base, id: id as string, tab: tab as string, charge }
 }
@@ -344,4 +350,53 @@ test('o dono cancela o Pix com justificativa, e sem confirmação o aviso contin
   } finally {
     await mp.close()
   }
+})
+
+test('o admin da plataforma vê o que falta, sobe o nível para online e desce', async ({ page }) => {
+  const place = await newPlace()
+  const boss = await newUser()
+  await root`insert into public.platform_admins (user_id) values (${boss.id})`
+  // O agendador é global: aqui ele não conclui há 2 dias.
+  await root`update private.reconcile_runs set finished_at = now() - interval '2 days' where finished_at > now() - interval '2 days'`
+  const level = async () => (await root`select level from public.payment_protection where establishment_id = ${place.id}`)[0]?.level ?? 'desligada'
+
+  await signIn(page, boss.username)
+  await page.goto(`/plataforma?q=${encodeURIComponent(place.name)}`)
+  const panel = page.getByRole('region', { name: 'Proteção contra cobrança duplicada' })
+  await expect(panel).toContainText('Avaliação controlada, ainda não pronta para produção')
+  await expect(panel).toContainText('Falha do agendador')
+  const row = page.getByTestId(`place-${place.name}`)
+  await expect(row).toContainText('Proteção: desligada')
+  await expect(row).toContainText('O agendador não concluiu uma execução nos últimos 45 minutos.')
+  await expect(row).not.toContainText('a equipe ainda pode receber valor reservado')
+
+  const raise = async () => {
+    await row.getByText('Ligar o nível online').click()
+    await row.getByLabel('A versão publicada já tem a proteção').check()
+    await row.getByLabel('O inventário de cobranças antigas foi conferido').check()
+    await row.getByRole('button', { name: 'Subir para online' }).click()
+  }
+  await raise()
+  await expect(page.getByRole('status')).toContainText('Nível não alterado. O agendador não concluiu uma execução nos últimos 45 minutos.')
+  expect(await level()).toBe('desligada')
+
+  await root`insert into private.reconcile_runs (finished_at, result) values (now(), 'ok')`
+  await page.reload()
+  await expect(panel).toContainText(/Última execução do agendador: \d{2}\/\d{2}\/\d{4}.*concluída/)
+  await expect(panel).not.toContainText('Falha do agendador')
+  await raise()
+  await expect(page.getByRole('status')).toHaveText('Salvo.')
+  await expect(row).toContainText('Proteção: online')
+  await expect(row).toContainText('No nível online, a equipe ainda pode receber valor reservado')
+  await expect(row).toContainText('O nível completa ainda não está disponível.')
+  expect(await level()).toBe('online')
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/protecao.png`, fullPage: true })
+
+  page.once('dialog', (dialog) => void dialog.dismiss())
+  await row.getByRole('button', { name: 'Desligar a proteção' }).click()
+  expect(await level()).toBe('online')
+  page.once('dialog', (dialog) => void dialog.accept())
+  await row.getByRole('button', { name: 'Desligar a proteção' }).click()
+  await expect(row).toContainText('Proteção: desligada')
+  expect(await level()).toBe('desligada')
 })

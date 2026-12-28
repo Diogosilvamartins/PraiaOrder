@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireUser } from '@/auth/session'
 import { withUser } from '@/db/with-user'
+import { PROTECTION_LEVELS, type ProtectionLevel } from '@/features/messages'
 import { createEstablishmentWithOwner } from '@/features/team/accounts'
 
 export async function createPlace(form: FormData) {
@@ -37,4 +38,21 @@ export async function setStatus(form: FormData) {
   await withUser(user.id, (tx) =>
     tx.execute(sql`select public.set_establishment_status(${input.data.id}, ${input.data.status})`))
   redirect('/plataforma?m=ok')
+}
+
+export async function setPaymentLevel(form: FormData) {
+  const user = await requireUser()
+  const input = z.object({
+    id: z.uuid(),
+    level: z.enum(Object.keys(PROTECTION_LEVELS) as [ProtectionLevel, ...ProtectionLevel[]]),
+    confirmations: z.array(z.enum(['published', 'inventory'])),
+  }).safeParse({ id: form.get('id'), level: form.get('level'), confirmations: form.getAll('confirm') })
+  if (!input.success) redirect('/plataforma?m=invalid')
+  // A função do banco recusa quem não é admin da plataforma e confere as condições.
+  const { id, level, confirmations } = input.data
+  const [row] = await withUser(user.id, (tx) => tx.execute(
+    sql`select public.set_payment_level(${id}, ${level}, ${JSON.stringify(confirmations)}::jsonb) as missing`))
+  const missing = row.missing as string[]
+  const q = String(form.get('q') ?? '')
+  redirect(`/plataforma?${new URLSearchParams({ ...(missing.length ? { m: 'level', missing: missing.join(',') } : { m: 'ok' }), ...(q && { q }) })}`)
 }

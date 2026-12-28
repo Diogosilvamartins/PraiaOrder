@@ -31,7 +31,7 @@ export async function newEstablishment(name = 'Barraca') {
   return row.id as string
 }
 
-/** Liga a proteção contra cobrança duplicada no nível pedido. A aplicação não tem função que faça isso. */
+/** Grava o nível direto na tabela, sem as condições de `set_payment_level`: só para montar cenários. */
 export async function protectPayments(establishmentId: string, level: 'online' | 'completa') {
   await root`insert into public.payment_protection (establishment_id, level) values (${establishmentId}, ${level})
     on conflict (establishment_id) do update set level = excluded.level, changed_at = now()`

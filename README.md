@@ -68,10 +68,10 @@ ADMIN_USERNAME=seu.usuario MIGRATION_DATABASE_URL=postgresql://praia_owner:owner
 | Contas e equipe | Login por usuário e senha, 7 funções, gestão de usuários, áreas do menu escondidas por função |
 | Mesa | QR, cardápio, pedido, chamada do garçom, conta por pessoa, cancelamento, cupom |
 | Operação | Quadro de pedidos, mapa de mesas, lista de espera, comandas, PDV com caixa |
-| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional) |
+| Pagamento | Registro manual; Pix e cartão pelo Mercado Pago (opcional); conciliação, resolução manual, pendências e proteção parcial contra cobrança duplicada |
 | Delivery | Pedido por link, tela do entregador com GPS, acompanhamento pelo cliente |
 | Gestão | Cardápio com custos, eventos, estoque, relatórios, comissão, página pública |
-| Plataforma | Cadastro e suspensão de estabelecimentos, mensalidade marcada à mão |
+| Plataforma | Cadastro e suspensão de estabelecimentos, mensalidade marcada à mão, nível de proteção contra cobrança duplicada |
 | Celular | App instalável, cardápio da mesa guardado sem sinal, aviso com a tela bloqueada |
 
 Detalhes por assunto em [`docs/agents/`](docs/agents/project_overview.md).
@@ -125,7 +125,8 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 
 - O pagamento pelo celular exige `MP_CLIENT_ID` e `MP_CLIENT_SECRET`, a conta do Mercado Pago conectada pelo dono e, na mesa, a opção "cliente paga pela própria tela" ligada. No delivery essa opção não se aplica.
 - O banco decide o valor. Se não der para cobrar exatamente o que a pessoa viu, nada é cobrado.
-- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, e também pelo [agendador](#agendador-da-conciliação), sem tela aberta. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela.
+- Não há webhook. O app pergunta ao Mercado Pago pelas cobranças não resolvidas enquanto alguma tela da equipe ou do cliente estiver consultando novidades, e também pelo [agendador](#agendador-da-conciliação), sem tela aberta. A que ficou sem resposta, e por isso sem o número do pedido, é procurada pela referência externa, com intervalos que crescem com a idade dela. Não há prazo garantido para o resultado.
+- Cobrança sem resultado além do prazo (5 min depois de o Pix vencer, 5 min para o cartão sem resposta, 30 min para o cartão em análise) vai para a tela Pagamentos, onde dono ou gerente pede uma nova consulta ou decide com justificativa e evidência.
 - Só vira pagamento o que o Mercado Pago confirma como creditado, com a mesma referência e o mesmo valor. Se a comanda já tiver fechado, o Pix atrasado é registrado nela assim mesmo, e o recebido pode passar do total.
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
 - Recebimentos entram no caixa que estiver aberto. Sem caixa aberto, o recebimento em Comandas é aceito e fica fora de qualquer caixa; no PDV, a venda com pagamento é recusada.
@@ -143,6 +144,44 @@ Ao aplicar a migração `20261227000012_legacy_charges.sql`, o banco grava a dat
 | Comanda paga acima do total | Só aparece no inventário e na lista de Pagamentos |
 
 Dono e gerente recebem 1 aviso por estabelecimento e veem o próprio inventário em Pagamentos. O inventário de todos os estabelecimentos sai por `MIGRATION_DATABASE_URL=... pnpm payments:inventory`: quantidade e valor por grupo e id do estabelecimento, sem nome, mesa ou WhatsApp, numa transação somente leitura. Em um banco remoto, a URL termina em `?sslmode=verify-full`. **Em produção, só responsável autorizado o executa**; agentes não.
+
+## Proteção contra cobrança duplicada
+
+**Avaliação controlada: a integração ainda não está pronta para produção.** Cada estabelecimento tem um nível, guardado no banco (`payment_protection`), que só o admin da plataforma muda, na tela Plataforma.
+
+| Nível | O que o banco faz |
+| --- | --- |
+| `desligada` (padrão) | Regras anteriores: só a cobrança de outra pessoa feita há menos de 10 min desconta do que falta |
+| `online` | Nenhuma cobrança online nova passa do que falta descontado o que está reservado. Reserva toda cobrança sem resultado, de qualquer pessoa e idade |
+| `completa` | Ainda não está disponível: a função do banco recusa |
+
+### Implementado
+
+- O nível sobe um de cada vez e desce sempre, inclusive com cobranças abertas. Nada é apagado, e cada mudança vai para `audit_log` com o nível anterior, o novo e as confirmações.
+- Para subir a `online`, o banco confere que o agendador concluiu uma execução nos últimos 45 min e que não há cobrança sem resultado sem parcela. Quem ativa confirma o que o banco não sabe: a versão publicada tem a proteção e o inventário de cobranças antigas foi conferido.
+- No nível `online`, a sessão com cobrança sem resultado não abre outra, a divisão da conta fica travada enquanto houver cobrança sem resultado, e as telas mostram o valor reservado.
+- A Plataforma mostra o nível, o que falta para subir, a última execução do agendador e a falha quando não há execução concluída há 45 min.
+
+### Limitações do nível `online`
+
+- A equipe ainda pode receber valor reservado (D2): em Comandas, na venda do PDV para a mesa e na entrega concluída. A tela avisa, mas não impede, e o cliente pode pagar 2 vezes.
+- Em Entregas, concluir ainda exige registrar o que falta como recebido. A saída é cancelar o Pix, conciliar agora ou resolver a cobrança.
+- O banco não sabe qual versão do app está publicada: vale a confirmação de quem ativa.
+
+### Ativar e voltar atrás
+
+Ativar é passo de um responsável autorizado, um estabelecimento por vez: conferir o inventário (`pnpm payments:inventory`), resolver os casos de conta desconhecida ou trocada, conferir a última execução do agendador, explicar à equipe que o aviso não bloqueia e só então subir o nível.
+
+### Voltar atrás
+
+Antes de voltar o app, é preciso descer o nível ao que a versão de destino suporta, porque o nível fica no banco e a versão antiga não tem a tela para mudá-lo:
+
+| Versão de destino | Passo | O que volta a acontecer |
+| --- | --- | --- |
+| Tem a ativação (`20261227000013_payment_activation.sql`) | Manter em `online` (se estiver em `completa`, descer o nível para `online`) | Saindo de `completa`, a equipe volta a poder receber valor reservado (D2) |
+| Anterior à ativação | Descer o nível para `desligada` e só então voltar o app | Cobrança online pode cobrar de novo o que já está reservado há mais de 10 min ou pela própria pessoa, e a divisão destrava depois de 10 min |
+
+As migrações ficam: nenhum dado é apagado.
 
 ## Agendador da conciliação
 
@@ -179,7 +218,7 @@ O dono ou o gerente liga em Configurações, Delivery: taxa, ponto no mapa e dis
 
 Cada pessoa da mesa vê e paga a sua parte. Sem ninguém mexer, cada um paga o que pediu; a taxa de serviço segue o consumo.
 
-- Dono, gerente, caixa e garçom dividem em Comandas, Dividir por pessoa: tudo por igual ou item por item. A divisão trava depois do primeiro pagamento e enquanto houver cobrança online dos últimos 10 minutos em andamento.
+- Dono, gerente, caixa e garçom dividem em Comandas, Dividir por pessoa: tudo por igual ou item por item. A divisão trava depois do primeiro pagamento e enquanto houver cobrança online dos últimos 10 minutos em andamento (com a proteção ligada, de qualquer idade).
 - Em dinheiro, a equipe toca na nota recebida e o troco sai pronto. O cliente pode avisar antes com quanto vai pagar.
 - O cliente cancela na hora só o pedido ainda não confirmado e com a divisão destravada. Nos outros casos o garçom, o gerente ou o dono autoriza. Delivery que já saiu não cancela pelo cliente.
 - O banco roda com `jit` desligado (na migração): compilar consultas curtas custava mais de meio segundo na conta.
@@ -197,9 +236,10 @@ Só dono e gerente. O insumo passa a ser controlado na primeira contagem ou entr
 
 O código se comporta assim hoje:
 
-- **Cartão sem resposta só é conciliado quando a busca acha o pedido.** O app procura a cobrança no Mercado Pago pela referência externa. Enquanto não achar, ou se houver duas ordens sem as duas aprovadas, o pagamento não entra na comanda, e a mesma pessoa pode gerar um Pix na hora, ou tentar outro cartão depois de 10 minutos, e pagar de novo. O formato da resposta da busca ainda não foi conferido no ambiente de teste do Mercado Pago.
+- **Cartão sem resposta só é conciliado quando a busca acha o pedido.** O app procura a cobrança no Mercado Pago pela referência externa. Enquanto não achar, ou se houver duas ordens sem as duas aprovadas, o pagamento não entra na comanda. Com a proteção `desligada`, a mesma pessoa pode gerar um Pix, ou tentar outro cartão depois de 10 minutos, e pagar de novo. O formato da resposta da busca ainda não foi conferido no ambiente de teste do Mercado Pago.
 - **Cobrança de uma conta do Mercado Pago que não está mais conectada não é consultada.**
-- **Cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
+- **Mesmo no nível `online`, a equipe ainda pode receber valor reservado (D2).** Ver [Proteção contra cobrança duplicada](#proteção-contra-cobrança-duplicada).
+- **Com a proteção `desligada`, cartão em análise só bloqueia outro cartão de mesmo valor.** A mesma pessoa consegue abrir um Pix, ou um cartão de valor diferente.
 - **Devolução feita no Mercado Pago não volta para o app:** cobrança paga não é consultada de novo.
 - **Sem tela aberta:** confirmação automática e limpeza de dados pessoais dependem de alguém consultando. A conciliação também roda pelo agendador, com o intervalo e as falhas possíveis descritos em [Agendador da conciliação](#agendador-da-conciliação).
 - **Parte dos logs de conta e login ainda descumpre a política de logs**, porque grava o objeto de erro inteiro: `src/auth/admin.ts`, `src/auth/sign-in.ts`, `src/app/senha/actions.ts` e `src/features/team/accounts.ts`.
@@ -211,6 +251,8 @@ O código se comporta assim hoje:
 ## Recomendações futuras (não implementadas)
 
 Nada desta lista existe no código:
+
+- Liberar o nível `completa`, em que o banco recusa o recebimento presencial acima do disponível.
 
 1. Bloquear nova cobrança da mesma pessoa, por Pix ou cartão e de qualquer valor, enquanto houver cartão em análise ou sem resposta.
 2. Receber webhook do Mercado Pago e refletir devoluções.

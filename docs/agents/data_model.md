@@ -9,7 +9,7 @@
 | Item | Value |
 | --- | --- |
 | Engine | PostgreSQL 17 local (`compose.yaml`); Neon PostgreSQL em produção (`README.md`) |
-| Schema source | `db/migrations/*.sql` (24 arquivos); sem schema de ORM |
+| Schema source | `db/migrations/*.sql` (39 arquivos); sem schema de ORM |
 | Migration tool | `scripts/migrate.ts`: ordem de nome, 1 transação por arquivo, registro em `ops.migrations` |
 | Access | `src/db/client.ts`, `src/db/with-user.ts` |
 
@@ -112,7 +112,16 @@ FKs simples, em que a coerência depende da função que grava:
 | `payments` | `tab_id`, `method`, `card_kind`, `amount_cents`, `request_key`, `created_by`, `charge_id`, `payer_id`, `received_cents`, `cash_session_id`, `voided_at/by` | valor > 0; único (comanda, chave); exige `created_by` ou `charge_id`; `received_cents` só em dinheiro e >= valor; `cash_session_id` nulo sem caixa aberto |
 | `item_shares` | `item_id`, `session_id`, `amount_cents` | PK (item, sessão); nulo = parte igual |
 | `payment_accounts` | Est. PK, `mp_user_id`, `access_token`, `refresh_token`, `expires_at`, `public_key` | tokens cifrados pelo app |
-| `online_charges` | `tab_id`, `session_id`, `kind`, `amount_cents`, `status`, `mp_order_id`, `qr_code`, `checkout_url`, `expires_at`, `checked_at` | tipo pix ou card; status creating, pending, paid, ended; vence em 30 min; `mp_order_id` nulo em `creating` |
+| `online_charges` | `tab_id`, `session_id`, `kind`, `amount_cents`, `status`, `state`, `confirmed_state`, `review_reason`, `mp_user_id`, `mp_order_id`, `intent_id`, `request_key`, `protection`, `qr_code`, `checkout_url`, `expires_at`, `checked_at`, `retry_at`, `flagged_at`, `adopted_at` | tipo pix ou card; status creating, pending, paid, ended; `state` é a situação detalhada; `protection` é o nível na criação; vence em 30 min; no nível protegido, 1 não resolvida por parcela e por sessão na comanda |
+| `payment_protection` | Est. PK, `level`, `changed_at` | online ou completa; sem linha, `desligada`; só por `public.set_payment_level` |
+| `payment_intents` | `tab_id`, `session_id`, `amount_cents`, `ended_at` | a parcela que reúne as tentativas |
+| `payment_intent_sessions` | `intent_id`, `session_id` | PK (parcela, sessão) |
+| `charge_events` | `charge_id`, `from_state`, `to_state`, `origin`, `reason`, `actor_id` | histórico só de inclusão |
+| `charge_orders` | `charge_id`, `mp_order_id`, `state` | ordens achadas pela referência; único (cobrança, ordem) |
+| `charge_cancels` | `charge_id`, `actor_id`, `reason`, `result` | tentativas de cancelar Pix; 1 aberta por cobrança |
+| `money_actions` | `charge_id`, `action`, `actor_id`, `reason`, `evidence`, valores antes e depois | só de inclusão |
+| `tab_debts` | `tab_id` único | pendência de mesa liberada |
+| `tab_debt_moves` | `debt_id`, `kind`, `cents`, `payment_id` | só de inclusão |
 | `cash_sessions` | `opening_cents`, `expected_cents`, `counted_cents`, dados de abertura e fechamento, `note` | 1 aberto por Est. |
 | `cash_movements` | `session_id`, `kind`, `amount_cents`, `note`, `request_key` | tipo withdrawal ou deposit; único (caixa, chave) |
 
@@ -128,6 +137,9 @@ FKs simples, em que a coerência depende da função que grava:
 | `private.login_attempts` | `username`, `attempted_at` | guarda também chaves `ip:<endereço>` |
 | `private.order_counters` | Est. PK, `last_number` | número do pedido por Est. |
 | `private.maintenance` | `job` PK, `ran_on` | marca a limpeza do dia |
+| `private.reconcile_runs` | `external_id`, `started_at`, `finished_at`, `result`, contagens, `every_minutes` | execuções do agendador; índice das concluídas com sucesso |
+| `private.reconcile_lock` | `run_id`, `expires_at` | 1 linha |
+| `private.legacy_deployment` | `deployed_at` | 1 linha; separa as cobranças anteriores à correção |
 
 ### Relações principais
 
