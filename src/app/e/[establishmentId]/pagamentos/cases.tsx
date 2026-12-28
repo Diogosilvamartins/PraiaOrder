@@ -20,6 +20,7 @@ const MARK: Record<string, string> = {
   partially_refunded: 'Há estorno parcial sem pagamento registrado.',
   charged_back: 'Há contestação sem pagamento registrado.',
   duplicate_order: 'O Mercado Pago tem mais de uma ordem para esta cobrança.',
+  account_unavailable: 'A conta do Mercado Pago que gerou esta cobrança não está conectada. Confira no extrato dela.',
 }
 const NAMES: Record<Decision, string> = { charged: 'cobrado', not_charged: 'não cobrado' }
 const NO_ANSWER = 'Sem resposta. Confira a lista antes de tentar de novo.'

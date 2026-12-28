@@ -96,7 +96,7 @@ const runRow = async (run: number) => (await root`select * from private.reconcil
 /** O agendador é global: o que outros testes deixaram no banco local sai do caminho, e a trava começa solta. */
 beforeEach(async () => {
   await root`update public.online_charges set checked_at = now() + interval '100 years'
-    where status in ('creating', 'pending') or state = 'not_charged'`
+    where status in ('creating', 'pending') or state = 'not_charged' or (status = 'ended' and state is null)`
   await root`update private.reconcile_lock set expires_at = '-infinity'`
   next.later.length = next.notified.length = 0
 })

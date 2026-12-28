@@ -16,5 +16,6 @@ describe('aviso no celular', () => {
     expect(alertText(['dinheiro:abc:5000', 'conta:x'])).toBe('Pagamento em dinheiro na mesa e mais 1')
     expect(alertText(['xyz:1'])).toBe('Há uma novidade')
     expect(alertText(['resolver:123'])).toBe('Cobrança para resolver')
+    expect(alertText(['legado:123'])).toBe('Cobranças antigas para conferir')
   })
 })

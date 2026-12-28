@@ -16,10 +16,13 @@ export function Live({ establishmentId }: { establishmentId: string }) {
   const { ready: sound, play } = useSound()
   // Só dono e gerente recebem estas chaves do banco.
   const [toResolve, setToResolve] = useState(0)
+  // As cobranças anteriores à correção chegam num aviso só.
+  const [legacy, setLegacy] = useState(false)
 
   const offline = usePoll<Feed>(`/e/${establishmentId}/novidades`, ({ rev, alerts }) => {
     const before = last.current
     setToResolve(alerts.filter((key) => key.startsWith('resolver:')).length)
+    setLegacy(alerts.some((key) => key.startsWith('legado:')))
     last.current = { rev, alerts: new Set([...(before?.alerts ?? []), ...alerts]) }
     // A primeira resposta redesenha uma vez: algo pode ter chegado entre a página e a consulta.
     if (!before) return router.refresh()
@@ -33,6 +36,11 @@ export function Live({ establishmentId }: { establishmentId: string }) {
       {toResolve > 0 && (
         <Link href={`/e/${establishmentId}/pagamentos`} className="block rounded-control border border-warn bg-warn-soft p-4 font-semibold text-warn">
           {toResolve === 1 ? '1 cobrança para resolver' : `${toResolve} cobranças para resolver`}. Abrir Pagamentos.
+        </Link>
+      )}
+      {legacy && (
+        <Link href={`/e/${establishmentId}/pagamentos`} className="block rounded-control border border-warn bg-warn-soft p-4 font-semibold text-warn">
+          Há cobranças antigas para conferir. Abrir Pagamentos.
         </Link>
       )}
       <p className={`text-base font-semibold ${sound ? 'text-good' : 'text-warn'}`}>

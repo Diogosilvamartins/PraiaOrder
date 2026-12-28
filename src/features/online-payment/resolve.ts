@@ -4,6 +4,7 @@ import { z } from 'zod'
 import { withUser } from '@/db/with-user'
 import { cancelPix, type CancelResult } from './cancel'
 import { reconcileNow, type Consulted, type Unresolved } from './charges'
+import type { LegacyLine } from './legacy-groups'
 
 /** Estrito: o corpo não traz valor, autorizador nem data. A justificativa é conferida pelo banco. */
 const input = z.discriminatedUnion('kind', [
@@ -59,6 +60,13 @@ export type Watch = { debts: Debt[]; over: Aged[]; decided: Decided[] }
 export async function listWatch(userId: string, establishmentId: string): Promise<Watch> {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.money_watch(${establishmentId}::uuid) as r`))
   return (row.r as Watch | null) ?? { debts: [], over: [], decided: [] }
+}
+
+/** As cobranças anteriores à correção, por grupo. Para quem não é dono nem gerente, vem vazio. */
+export async function listInventory(userId: string, establishmentId: string): Promise<LegacyLine[]> {
+  return withUser(userId, async (tx) => Array.from(await tx.execute(sql`
+    select grp, quantity, cents from public.payment_inventory(${establishmentId}::uuid)`))
+    .map((row) => ({ ...row, cents: Number(row.cents) })) as LegacyLine[])
 }
 
 /** Separa e consulta já as pendências do estabelecimento, ou só `id`. O banco confere o papel. */

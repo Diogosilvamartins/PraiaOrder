@@ -1,4 +1,5 @@
 import { formatPrice } from '@/features/money'
+import { LEGACY_GROUPS, type LegacyLine } from '@/features/online-payment/legacy-groups'
 import type { Watch } from '@/features/online-payment/resolve'
 
 /** A idade de um registro, na maior unidade inteira. */
@@ -40,5 +41,23 @@ export function WatchLists({ debts, over }: Pick<Watch, 'debts' | 'over'>) {
         )}
       </section>
     </div>
+  )
+}
+
+/** Só leitura: o que ficou de antes da correção. Sem nada antigo, não aparece. */
+export function LegacyInventory({ lines }: { lines: LegacyLine[] }) {
+  if (lines.length === 0) return null
+  return (
+    <section aria-labelledby="legacy" className="mt-8 space-y-3">
+      <h2 id="legacy" className="text-2xl font-bold">Cobranças antigas</h2>
+      <p className="text-muted">De antes da atualização dos pagamentos. Nenhuma é apagada nem encerrada pela idade.</p>
+      <ul className="card space-y-2">
+        {Object.entries(LEGACY_GROUPS).flatMap(([grp, label]) => lines.filter((line) => line.grp === grp).map((line) => (
+          <li key={grp} className="flex flex-wrap justify-between gap-2">
+            <span>{label}: {line.quantity}</span><strong>{formatPrice(line.cents)}</strong>
+          </li>
+        )))}
+      </ul>
+    </section>
   )
 }

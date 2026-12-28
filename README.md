@@ -130,6 +130,20 @@ O dono ou o gerente monta o cardápio e cria setores e mesas. Cada mesa tem um Q
 - Recebimento online não pode ser desfeito no app; a devolução é feita no Mercado Pago.
 - Recebimentos entram no caixa que estiver aberto. Sem caixa aberto, o recebimento em Comandas é aceito e fica fora de qualquer caixa; no PDV, a venda com pagamento é recusada.
 
+### Cobranças anteriores à correção
+
+Ao aplicar a migração `20261227000012_legacy_charges.sql`, o banco grava a data de implantação. Nenhuma cobrança antiga é apagada nem encerrada pela idade.
+
+| Grupo | Tratamento |
+| --- | --- |
+| Não resolvida | O agendador dá uma parcela própria a ela, em lotes, e a consulta. Com a proteção ligada, o valor fica reservado |
+| Não resolvida, de conta trocada, desconectada ou desconhecida | Não é consultada; vai para resolução manual em Pagamentos |
+| Encerrada sem número da ordem, de até 30 dias antes da implantação | Procurada pela referência por 30 dias depois da implantação; só muda com prova de crédito. A conta não é desconectada nem trocada nesse período |
+| Encerrada sem número da ordem, mais antiga | Só aparece no inventário |
+| Comanda paga acima do total | Só aparece no inventário e na lista de Pagamentos |
+
+Dono e gerente recebem 1 aviso por estabelecimento e veem o próprio inventário em Pagamentos. O inventário de todos os estabelecimentos sai por `MIGRATION_DATABASE_URL=... pnpm payments:inventory`: quantidade e valor por grupo e id do estabelecimento, sem nome, mesa ou WhatsApp, numa transação somente leitura. Em um banco remoto, a URL termina em `?sslmode=verify-full`. **Em produção, só responsável autorizado o executa**; agentes não.
+
 ## Agendador da conciliação
 
 1 agendamento global, `conciliar-pagamentos`, declarado só no `vercel.json`: `GET /mercado-pago/conciliar` a cada 15 min ([Vercel Schedules](https://vercel.com/docs/schedules)). Criar estabelecimento não cria agendamento.

@@ -12,6 +12,24 @@ import { onlineEnabled } from './mercado-pago'
 const LIMITS = { charges: 100, chunk: 10, ms: 30_000 }
 /** Maior que o `maxDuration` da rota: a trava só vence sozinha se a execução tiver morrido. */
 const LEASE_SECONDS = 120
+/** Estabelecimentos com legado adotados por execução; cada um, até o lote do banco. O resto fica para a próxima. */
+const LEGACY_PLACES = 20
+
+/**
+ * Dá parcela às cobranças anteriores à correção, um estabelecimento por transação. A falha de um não impede
+ * os outros nem a consulta.
+ */
+async function adoptLegacy() {
+  const db = getDb()
+  const places = await db.execute(sql`select private.legacy_places(${LEGACY_PLACES}::integer) as id`)
+  for (const { id } of Array.from(places)) {
+    try {
+      await db.execute(sql`select private.adopt_legacy(${id as string}::uuid)`)
+    } catch (error) {
+      console.error('Legado sem adoção', id, safeMessage(error))
+    }
+  }
+}
 
 /** Minutos entre execuções, para as formas de cron que o agendamento usa; nas outras, nulo. */
 export function minutesBetween(cron: string): number | null {
@@ -47,6 +65,8 @@ export async function runSchedule(externalId: string | null, everyMinutes: numbe
   const end = (ok: boolean) => db.execute(sql`
     select private.end_run(${run}::bigint, ${ok}, ${total.checked}::integer, ${total.changed}::integer, ${total.failed}::integer)`)
   try {
+    // Antes da consulta, e fora do tempo dela: a de conta indisponível já sai marcada para resolução manual.
+    await adoptLegacy()
     const started = Date.now()
     while (onlineEnabled() && total.checked < limits.charges && Date.now() - started < limits.ms) {
       const claimed = Array.from(await db.execute(sql`
