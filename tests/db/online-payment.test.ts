@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { getDb } from '@/db/client'
 import { accessToken, hasAccount, removeAccount, saveAccount } from '@/features/online-payment/account'
 import { reconcile, startPayment } from '@/features/online-payment/charges'
+import { moneyAct } from '@/features/online-payment/resolve'
 import { fakeMercadoPago } from '../fake-mercado-pago'
 import { asUser, errorCode, identifyCustomer, member, newEstablishment, protectPayments, root } from './helpers'
 
@@ -92,6 +93,22 @@ describe('pagamento pelo celular', () => {
     mp.pay(p.latest())
     await p.check()
     expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
+  })
+  it('Pix que cai depois da baixa entra como recuperação pela consulta de sempre', async () => {
+    const p = await place()
+    await startPix(p.hash, { parts: 1 })
+    const [{ id: tabId }] = await root`select id from public.tabs where establishment_id = ${p.id}`
+    const [{ id: chargeId }] = await root`select id from public.online_charges where tab_id = ${tabId}`
+    const why = 'Cliente foi embora sem pagar a conta'
+    await asUser(p.owner, sql`select public.release_tab(${tabId}, ${why}) as r`)
+    await getDb().execute(sql`select private.move_charge(${chargeId}, 'not_charged', 'manual')`)
+    const [{ id: debtId }] = await root`select id from public.tab_debts where tab_id = ${tabId}`
+    expect(await moneyAct(p.owner, p.id, { kind: 'write-off', id: debtId, classification: 'cortesia', reason: why, evidence: why })).toEqual({ result: 'ok' })
+    mp.pay(p.latest())
+    await Promise.all([p.check(), p.check()])
+    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 4001 })
+    expect(Array.from(await root`select kind, written_off_cents, classification from public.tab_debt_moves where tab_id = ${tabId} and kind = 'recovery'`))
+      .toEqual([{ kind: 'recovery', written_off_cents: -4001, classification: 'cortesia' }])
   })
   it('minha parte cobra só o que a pessoa pediu e fica no nome dela', async () => {
     const p = await place()

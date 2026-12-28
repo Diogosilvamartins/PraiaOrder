@@ -20,12 +20,22 @@ const input = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('release-tab'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600).optional() }),
   // `id` é o registro da decisão que se desfaz.
   z.strictObject({ kind: z.literal('revert'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600) }),
+  // `id` é a pendência. A classificação não tem valor padrão: quem baixa escolhe.
+  z.strictObject({
+    kind: z.literal('write-off'), id: z.uuid(), classification: z.enum(['prejuizo', 'cortesia']),
+    reason: z.string().max(600), evidence: z.string().max(600),
+  }),
+  // `id` é a pendência. `key` identifica o envio: repetir não recebe 2 vezes.
+  z.strictObject({
+    kind: z.literal('receive-debt'), id: z.uuid(), method: z.enum(['cash', 'card', 'pix']), cents: z.number().int().min(1).max(100_000_000),
+    key: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600),
+  }),
 ])
 
 export type ResolveResult = 'ok' | 'stale' | 'forbidden' | 'bad' | 'in_review'
 export type MoneyResult = ({ result: 'ok' } & Partial<Consulted>) | { result: CancelResult | ResolveResult }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
-type Undo = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' }>
+type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' | 'write-off' | 'receive-debt' }>
 
 export type Case = {
   id: string; spot: string; cents: number; kind: 'pix' | 'card'; state: Resolution['seen']; mark: string; attempts: number
@@ -48,7 +58,7 @@ export async function listCases(userId: string, establishmentId: string): Promis
 
 /** `minutes` é a idade do registro. */
 type Aged = { tabId: string; spot: string; cents: number; minutes: number; since: string }
-export type Debt = Aged & { reason: string; evidence: string; by: string | null; charges: number }
+export type Debt = Aged & { /** A pendência: é o que se baixa ou recebe. */ id: string; reason: string; evidence: string; by: string | null; charges: number }
 export type Decided = Aged & {
   /** O registro da decisão, que é o que se reverte. */
   id: string; decision: 'charged' | 'not_charged'; by: string | null; reason: string; evidence: string
@@ -102,12 +112,19 @@ async function resolveCharge(userId: string, establishmentId: string, d: Resolut
   return row.r as ResolveResult
 }
 
-/** Liberar a mesa com pendência, ou reverter uma decisão. Não consulta o Mercado Pago: a conciliação segue. */
-async function settle(userId: string, a: Undo): Promise<ResolveResult> {
-  const query = a.kind === 'release-tab'
-    ? sql`select public.release_tab(${a.id}::uuid, ${a.reason}, ${a.evidence ?? null}) as r`
-    : sql`select public.revert_action(${a.id}::uuid, ${a.reason}, ${a.evidence}) as r`
-  return withUser(userId, async (tx) => (await tx.execute(query))[0].r as ResolveResult)
+function settlement(a: Settlement) {
+  switch (a.kind) {
+    case 'release-tab': return sql`select public.release_tab(${a.id}::uuid, ${a.reason}, ${a.evidence ?? null}) as r`
+    case 'revert': return sql`select public.revert_action(${a.id}::uuid, ${a.reason}, ${a.evidence}) as r`
+    case 'write-off': return sql`select public.write_off_debt(${a.id}::uuid, ${a.classification}, ${a.reason}, ${a.evidence}) as r`
+    case 'receive-debt': return sql`select public.receive_debt(${a.id}::uuid, ${a.method}, ${a.cents}::integer, ${a.key}::uuid,
+      ${a.reason}, ${a.evidence}) as r`
+  }
+}
+
+/** Liberar a mesa, reverter, baixar ou receber pendência. Não consulta o Mercado Pago: a conciliação segue. */
+async function settle(userId: string, a: Settlement): Promise<ResolveResult> {
+  return withUser(userId, async (tx) => (await tx.execute(settlement(a)))[0].r as ResolveResult)
 }
 
 /** Ações financeiras da equipe. Papel e estabelecimento são conferidos pelo banco. */
@@ -117,7 +134,7 @@ export async function moneyAct(userId: string, establishmentId: string, body: un
   const action = parsed.data
   if (action.kind === 'cancel-pix') return { result: await cancelPix(userId, establishmentId, action.id, action.reason) }
   if (action.kind === 'resolve') return { result: await resolveCharge(userId, establishmentId, action) }
-  if (action.kind === 'release-tab' || action.kind === 'revert') return { result: await settle(userId, action) }
+  if (action.kind !== 'reconcile') return { result: await settle(userId, action) }
   const consulted = await consultNow(userId, establishmentId, action.id)
   return consulted === 'forbidden' ? { result: 'forbidden' } : { result: 'ok', ...consulted }
 }
