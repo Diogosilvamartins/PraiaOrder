@@ -18,6 +18,8 @@ const input = z.discriminatedUnion('kind', [
   }),
   // `id` é a comanda. A evidência é opcional.
   z.strictObject({ kind: z.literal('release-tab'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600).optional() }),
+  // `id` é o pedido de delivery. Conclui a entrega sem receber na porta; a evidência é opcional.
+  z.strictObject({ kind: z.literal('deliver-with-debt'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600).optional() }),
   // `id` é o registro da decisão que se desfaz: de cobrança, baixa, recebimento de pendência ou excedente.
   z.strictObject({ kind: z.literal('revert'), id: z.uuid(), reason: z.string().max(600), evidence: z.string().max(600) }),
   // `id` é a pendência. A classificação não tem valor padrão: quem baixa escolhe.
@@ -49,7 +51,7 @@ export type TabValues = Record<'total' | 'paid' | 'refunded' | 'reserved' | 'ava
 export type Reverted = { before: TabValues; after: TabValues }
 export type MoneyResult = ({ result: 'ok' } & Partial<Consulted> & Partial<Reverted>) | { result: CancelResult | ResolveResult }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
-type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'revert' | 'write-off' | 'receive-debt' | 'resolve-excess' }>
+type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'deliver-with-debt' | 'revert' | 'write-off' | 'receive-debt' | 'resolve-excess' }>
 
 export type Case = {
   id: string; spot: string; cents: number; kind: 'pix' | 'card'; state: Resolution['seen']; mark: string; attempts: number
@@ -159,6 +161,7 @@ async function resolveCharge(userId: string, establishmentId: string, d: Resolut
 function settlement(a: Settlement) {
   switch (a.kind) {
     case 'release-tab': return sql`select public.release_tab(${a.id}::uuid, ${a.reason}, ${a.evidence ?? null}) as r`
+    case 'deliver-with-debt': return sql`select public.deliver_with_debt(${a.id}::uuid, ${a.reason}, ${a.evidence ?? null}) as r`
     case 'revert': return sql`select public.revert_action(${a.id}::uuid, ${a.reason}, ${a.evidence}) as r`
     case 'write-off': return sql`select public.write_off_debt(${a.id}::uuid, ${a.classification}, ${a.reason}, ${a.evidence}) as r`
     case 'receive-debt': return sql`select public.receive_debt(${a.id}::uuid, ${a.method}, ${a.cents}::integer, ${a.key}::uuid,
@@ -169,7 +172,7 @@ function settlement(a: Settlement) {
   }
 }
 
-/** Liberar a mesa, reverter, baixar, receber pendência ou resolver excedente. Não consulta o Mercado Pago. */
+/** Liberar a mesa, entregar com pendência, reverter, baixar, receber pendência ou resolver excedente. Não consulta o Mercado Pago. */
 async function settle(userId: string, establishmentId: string, a: Settlement): Promise<{ result: ResolveResult } & Partial<Reverted>> {
   return withUser(userId, async (tx) => {
     // Excedente é da gestão local. O servidor confere o papel na barraca da rota, e o banco, na do registro.

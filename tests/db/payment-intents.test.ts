@@ -511,9 +511,10 @@ describe.each([undefined, 'online', 'completa'] as const)('cobrança contra rece
       const [started, received] = i % 2
         ? await Promise.all([online(), counter()])
         : (await Promise.all([counter(), online()])).reverse() as [Started, string]
-      expect(received).toBe('ok')
       // Antes do recebimento, o total; depois dele, o que sobrou.
       expect([3000, 4000]).toContain(started.cents)
+      // Em `completa`, o Pix que chegou primeiro reservou o total, e o caixa não o recebe de novo (RF-06).
+      expect(received).toBe(level === 'completa' && started.cents === 4000 ? 'bad' : 'ok')
       expect(await unresolved(t.tabId)).toEqual([started.cents])
     }
   }, 180_000)

@@ -10,6 +10,7 @@ const ERRORS: Record<string, string> = {
   delivery: 'Pedido de delivery. Continue na tela Entregas.',
   locked: 'Já há pagamento nesta comanda. A divisão não muda mais.',
   unpaid: 'Falta dizer como a pessoa pagou.',
+  pending_online: 'Pagamento online em confirmação. Não cobre de novo. Peça ajuda ao dono ou gerente.',
   busy: 'A outra parte deste pedido já ficou pronta. Volte ela primeiro.',
   // Cancelamento de Pix.
   waiting: 'Cancelamento não confirmado. O valor continua reservado.',

@@ -1,8 +1,7 @@
 /**
  * Falhas esperadas dos defeitos de cobrança duplicada (SPEC pagamentos-duplicados-mercado-pago).
  * A preparação fica no `beforeAll`, que guarda o valor observado: se ela quebrar, a suíte fica vermelha.
- * Cada `it.fails` tem só a asserção do defeito, e a fase citada no nome o troca por `it`, sem mudar a asserção.
- * Os defeitos já corrigidos ficam como `it`.
+ * Os defeitos estão corrigidos: cada caso tem só a asserção do defeito. D2 vale no nível `completa`.
  */
 import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
@@ -345,7 +344,7 @@ describe('D2a: recebimento na comanda com Pix em aberto', () => {
   it('D2a, cenário: o Pix da comanda inteira está em aberto', () => {
     expect(charge).toMatchObject({ kind: 'pix', status: 'pending', amount_cents: 4001 })
   })
-  it.fails('D2a [converte na Fase 22]: add_payment recusa o valor reservado', () => {
+  it('D2a: add_payment recusa o valor reservado', () => {
     expect(received).toBe('bad')
   })
 })
@@ -378,7 +377,7 @@ describe('D2b: entrega com cobrança não resolvida', () => {
     expect(taken).toBe('ok')
     expect(charge).toMatchObject({ status: 'pending', amount_cents: 4500 })
   })
-  it.fails('D2b [converte na Fase 22]: a entrega não conclui com a cobrança não resolvida', () => {
+  it('D2b: a entrega não conclui com a cobrança não resolvida', () => {
     expect(done).toBe('pending_online')
   })
 })
@@ -406,7 +405,7 @@ describe('D2c: venda do PDV em mesa com valor reservado', () => {
     expect(cancelled).toBe('ok')
     expect(total).toBe(2500)
   })
-  it.fails('D2c [converte na Fase 22]: a venda do PDV em mesa recusa o valor reservado', () => {
+  it('D2c: a venda do PDV em mesa recusa o valor reservado', () => {
     expect(sale).toEqual({ error: 'reserved' })
   })
 })

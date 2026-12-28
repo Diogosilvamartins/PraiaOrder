@@ -42,7 +42,7 @@ const input = z.discriminatedUnion('kind', [
     payer: z.uuid().optional(), received: z.number().int().min(1).max(100_000_000).optional() }),
 ])
 
-export type ActResult = 'ok' | 'closed' | 'locked' | 'busy' | 'delivery' | 'unpaid' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
+export type ActResult = 'ok' | 'closed' | 'locked' | 'busy' | 'delivery' | 'unpaid' | 'pending_online' | 'tab_open' | 'called' | 'stale' | 'forbidden' | 'bad'
 
 /** Uma mudança de estado. Quem confere perfil e estado atual é a função no banco. */
 export async function act(userId: string, body: unknown): Promise<ActResult> {

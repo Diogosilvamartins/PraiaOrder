@@ -21,6 +21,7 @@ const ERRORS = {
   forbidden: 'Você não pode vender por aqui.',
   invalid: 'Confira a venda e tente de novo.',
   cash_closed: 'O caixa está fechado. Abra o caixa para receber.',
+  reserved: 'Há pagamento online em confirmação nesta conta, e o valor passa do disponível. Nada foi lançado.',
   gone: 'Esta mesa não existe mais. Escolha outra.',
   unavailable_item: 'Um item saiu do cardápio. Tire da venda e finalize de novo.',
   doneness: 'Escolha o ponto da carne.',

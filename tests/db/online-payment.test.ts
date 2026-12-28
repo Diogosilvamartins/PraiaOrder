@@ -85,14 +85,22 @@ describe('pagamento pelo celular', () => {
     expect(p.latest().total_amount).toBe('20.00')
     expect(await startPix(await p.join(), { parts: 1 })).toBe('waiting')
   })
-  it('Pix que cai depois de a comanda fechar continua registrado', async () => {
+  /** A equipe recebe a comanda inteira com o Pix dela em aberto, e o Pix cai depois. */
+  async function payBoth(level: 'online' | 'completa' | null) {
     const p = await place()
+    if (level) await protectPayments(p.id, level)
     await startPix(p.hash, { parts: 1 })
     const [tab] = await root`select id from public.tabs where establishment_id = ${p.id}`
-    await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()})`)
+    const [{ r: received }] = await asUser(p.owner, sql`select public.add_payment(${tab.id}, 'cash', 4001, ${randomUUID()}) as r`)
     mp.pay(p.latest())
     await p.check()
-    expect(await p.tab()).toMatchObject({ status: 'closed', paid: 8002 })
+    return { received, tab: await p.tab() }
+  }
+  it.each([null, 'online'] as const)('com a proteção %s, Pix que cai depois de a comanda fechar continua registrado', async (level) => {
+    expect(await payBoth(level)).toMatchObject({ received: 'closed', tab: { status: 'closed', paid: 8002 } })
+  })
+  it('em completa, a equipe não recebe o valor do Pix em aberto, e ele entra uma vez só', async () => {
+    expect(await payBoth('completa')).toMatchObject({ received: 'bad', tab: { status: 'closed', paid: 4001 } })
   })
   it('Pix que cai depois da baixa entra como recuperação pela consulta de sempre', async () => {
     const p = await place()

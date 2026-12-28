@@ -1,9 +1,12 @@
 import type { CustomerView } from '@/features/customer/session'
+import type { ProtectionLevel } from '@/features/messages'
 import type { OnlineNotice } from '@/features/service/staff'
 
 export type PayMethod = 'cash' | 'pix' | 'credit' | 'debit'
-export type PdvSpot = OnlineNotice & { id: string; name: string; sector: string; status: 'open' | 'free' | 'occupied' | 'reserved' | 'paid'; waived: boolean }
-export type PdvView = { servicePercent: number; menu: CustomerView['menu']; spots: PdvSpot[] }
+export type PdvSpot = OnlineNotice & { id: string; name: string; sector: string; status: 'open' | 'free' | 'occupied' | 'reserved' | 'paid'; waived: boolean
+  /** Parte do que falta na comanda que voltou a ser devida por estorno. */
+  refundDue: number }
+export type PdvView = { servicePercent: number; level: ProtectionLevel; menu: CustomerView['menu']; spots: PdvSpot[] }
 
 export type CashOpen = {
   id: string; opened: string; by: string | null; opening: number
@@ -15,5 +18,5 @@ export type CashClosed = { id: string; opened: string; closed: string; by: strin
 export type CashState = { open: CashOpen | null; closed: CashClosed[] }
 
 export type SaleResult = { number: number; cents: number; closed: boolean }
-  | { error: 'forbidden' | 'invalid' | 'cash_closed' | 'gone' | 'unavailable_item' | 'doneness' | 'price' }
+  | { error: 'forbidden' | 'invalid' | 'cash_closed' | 'gone' | 'unavailable_item' | 'doneness' | 'price' | 'reserved' }
 export type CashResult = { result: 'ok' | 'stale' | 'forbidden' | 'bad' }
