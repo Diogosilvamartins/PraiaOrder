@@ -17,7 +17,8 @@ export function middleware(request: NextRequest) {
   // A tela de sem internet é um arquivo parado: não há nonce, então o script dela entra por `'self'`.
   const csp = path === '/offline.html'
     ? "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"
-    : buildCsp(nonce, process.env.NODE_ENV === 'development', path === '/mesa' || path.startsWith('/delivery/'))
+    : buildCsp(nonce, process.env.NODE_ENV === 'development', path === '/mesa' || path.startsWith('/delivery/')
+      || /^\/e\/[^/]+\/pdv\/checkout\/[^/]+$/.test(path))
   const headers = new Headers(request.headers)
   headers.set('x-nonce', nonce)
   headers.set('Content-Security-Policy', csp)

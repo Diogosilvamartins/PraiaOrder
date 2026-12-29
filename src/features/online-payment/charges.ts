@@ -1,6 +1,7 @@
 import 'server-only'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { withUser } from '@/db/with-user'
 import { getDb } from '@/db/client'
 import { accessToken } from './account'
 import { createCardOrder, createPixOrder, MercadoPagoError, orderState, onlineEnabled, searchOrders, type OrderFacts } from './mercado-pago'
@@ -91,7 +92,23 @@ export async function startPayment(hash: string, body: unknown, order?: { id: st
   if (!parsed.success) return { result: 'invalid' }
   const data = parsed.data
   const [row] = await getDb().execute(sql`select private.start_charge(${hash}, ${data.parts}, ${data.kind}, ${order?.id ?? null}::uuid, ${data.cents ?? null}::integer, ${data.key ?? null}::uuid) as r`)
-  const started = row.r as Started
+  return sendPayment(data, row.r as Started)
+}
+
+/** O operador nunca fornece o estabelecimento do recebedor, o valor efetivo ou o identificador da cobrança. */
+export async function startPdvPayment(userId: string, est: string, sale: string, body: unknown): Promise<{ result: PayResult }> {
+  if (!onlineEnabled()) return { result: 'off' }
+  const parsed = input.safeParse(body)
+  if (!parsed.success || !parsed.data.key || !parsed.data.cents || !z.uuid().safeParse(sale).success || !z.uuid().safeParse(est).success)
+    return { result: 'invalid' }
+  const data = parsed.data
+  const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.pdv_checkout(
+    ${est}, ${sale}, ${data.kind}, ${data.cents}, ${data.key}) as r`))
+  return sendPayment(data, row.r as Started)
+}
+
+// A transação da reserva já terminou antes de chamar o Mercado Pago.
+async function sendPayment(data: z.infer<typeof input>, started: Started): Promise<{ result: PayResult }> {
   if (started.error !== undefined) return { result: started.error }
   if (started.repeat) return { result: repeated(data.kind, started) }
   // Cobrança que já existe: o Pix é o mesmo QR; o cartão está em análise, e cobrar outro seria pagar duas vezes.

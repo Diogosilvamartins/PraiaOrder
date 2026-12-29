@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fakeMercadoPago } from '../fake-mercado-pago'
-import { customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
+import { connectMercadoPago, customerTab, newPlace, openTable, root, sendOrder, signIn } from './helpers'
 
 const FAKE_SDK = `window.MercadoPago = class {
   bricks() { return { create: async (name, id, settings) => {
@@ -94,6 +94,48 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     await expect(owner.getByText('Pix R$ 20,00 de Ana Souza, pelo celular do cliente')).toBeVisible()
     await expect(owner.getByText('Cartão R$ 20,00 de Ana Souza, pelo celular do cliente')).toBeVisible()
     expect(errors).toEqual([])
+  } finally {
+    await mp.close()
+  }
+})
+
+test('checkout do PDV retoma o Pix e recebe cartão pelo formulário do Mercado Pago', async ({ page }) => {
+  test.setTimeout(120_000)
+  const mp = await fakeMercadoPago()
+  try {
+    const place = await newPlace()
+    const [category] = await root`insert into public.categories (establishment_id, name) values (${place.id}, 'Bebidas') returning id`
+    await root`insert into public.products (establishment_id, category_id, name, price_cents) values (${place.id}, ${category.id}, 'Coco', 1000)`
+    await connectMercadoPago(page, place)
+    await page.goto(`/e/${place.id}/pdv`)
+    await page.getByLabel('Troco inicial').fill('100')
+    await page.getByRole('button', { name: 'Abrir Caixa' }).click()
+    const sell = async () => {
+      await page.getByRole('button', { name: 'Vender Coco' }).click()
+      await page.getByRole('button', { name: /Checkout online/ }).click()
+      await page.getByRole('button', { name: /Abrir checkout/ }).click()
+      await expect(page.getByRole('heading', { name: 'Checkout', exact: true })).toBeVisible()
+    }
+    await sell()
+    await page.getByRole('button', { name: 'Pix', exact: true }).click()
+    await expect(page.getByRole('timer')).toBeVisible()
+    const code = await page.getByTestId('pix-code').textContent()
+    await expect(page.getByText('Imprimir recibo')).toHaveCount(0)
+    await page.getByRole('link', { name: 'Voltar ao PDV' }).click()
+    await page.getByText(/Meus checkouts em aberto/).click()
+    await page.getByRole('link', { name: /Pedido 1 · Balcão/ }).click()
+    await expect(page.getByTestId('pix-code')).toHaveText(code!)
+    expect(mp.orders).toHaveLength(1)
+    mp.pay(mp.orders[0])
+    await expect(page.getByText(/Pagamento confirmado · Pix/)).toBeVisible({ timeout: 40_000 })
+    await page.getByRole('link', { name: 'Voltar ao PDV' }).click()
+    await page.route('https://sdk.mercadopago.com/js/v2', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_SDK }))
+    await sell()
+    await page.getByRole('button', { name: 'Cartão', exact: true }).click()
+    await page.getByRole('button', { name: 'Pagar no formulário de teste' }).click()
+    await expect(page.getByText(/Pagamento confirmado · Cartão/)).toBeVisible()
+    await expect(page.getByText('Imprimir recibo')).toBeVisible()
+    expect(mp.orders).toHaveLength(2)
   } finally {
     await mp.close()
   }
