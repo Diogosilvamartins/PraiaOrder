@@ -258,3 +258,47 @@ export async function cancelOrder(accessToken: string, orderId: string, key: str
   })
   return chargeState(made.status, made.status_detail, 'pix')
 }
+
+export type RefundOrder = {
+  id: string; orderId: string; cents: number; previous: number; amount: number; kind: ChargeKind
+}
+
+/** Nunca envia se a conta, a referência, a transação ou o saldo mudaram desde a solicitação. */
+export function refundBody(raw: unknown, charge: RefundOrder) {
+  const parsed = status.extend({
+    transactions: z.object({
+      payments: z.array(z.object({
+        id: z.string().trim().min(1), status: z.literal('processed'), amount: z.coerce.string(),
+      })).length(1),
+      refunds: z.array(z.unknown()).nullish(),
+    }),
+  }).safeParse(raw)
+  if (!parsed.success) return null
+  const o = parsed.data
+  const payment = o.transactions.payments[0]
+  const prior = o.transactions.refunds?.length ? refundedCents(o.transactions, charge.cents) : 0
+  if (o.id !== charge.orderId || o.external_reference !== charge.id || Number(o.total_amount) !== charge.cents / 100
+    || Number(payment.amount) !== charge.cents / 100 || o.status !== 'processed'
+    || o.status_detail !== (charge.previous ? 'partially_refunded' : 'accredited')
+    || prior !== charge.previous || !Number.isSafeInteger(charge.amount) || charge.amount < 1
+    || charge.amount > charge.cents - charge.previous) return null
+  return charge.amount === charge.cents ? {} : { transactions: [{ id: payment.id, amount: amount(charge.amount) }] }
+}
+
+export async function sendRefund(token: string, charge: RefundOrder, key: string): Promise<'failed' | 'check'> {
+  const path = '/v1/orders/' + encodeURIComponent(charge.orderId)
+  const headers = { Authorization: 'Bearer ' + token }
+  const found = await call(path, z.unknown(), { headers }, 5_000)
+  const body = refundBody(found, charge)
+  if (!body) return 'failed'
+  try {
+    await call(path + '/refund', z.unknown(), {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json', 'X-Idempotency-Key': key },
+      body: JSON.stringify(body),
+    })
+  } catch (error) {
+    if (error instanceof MercadoPagoError && [400, 401, 403, 404, 422].includes(error.status)) return 'failed'
+    // Resposta perdida ou ambígua. Só o GET pode confirmar o dinheiro devolvido.
+  }
+  return 'check'
+}

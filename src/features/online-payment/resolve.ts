@@ -2,12 +2,16 @@ import 'server-only'
 import { sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { withUser } from '@/db/with-user'
+import { requestRefund, reviewRefund } from './refunds'
 import { cancelPix, type CancelResult } from './cancel'
 import { reconcileNow, type Consulted, type Unresolved } from './charges'
 import type { LegacyLine } from './legacy-groups'
 
 /** Estrito: o corpo não traz valor, autorizador nem data. A justificativa é conferida pelo banco. */
 const input = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('ask-refund'), id: z.uuid(), cents: z.number().int().positive().max(100_000_000),
+    previous: z.number().int().min(0).max(100_000_000), reason: z.string().trim().min(10).max(500) }),
+  z.strictObject({ kind: z.literal('review-refund'), id: z.uuid(), choice: z.enum(['approve', 'reject', 'check']), reason: z.string().max(500) }),
   z.strictObject({ kind: z.literal('reconcile'), id: z.uuid().optional() }),
   z.strictObject({ kind: z.literal('cancel-pix'), id: z.uuid(), reason: z.string().max(600) }),
   z.strictObject({
@@ -49,7 +53,7 @@ export type TabValues = Record<'total' | 'paid' | 'refunded' | 'reserved' | 'ava
   | 'loss' | 'courtesy' | 'excess', number>
 /** Como a comanda estava antes da reversão e como ficou. */
 export type Reverted = { before: TabValues; after: TabValues }
-export type MoneyResult = ({ result: 'ok' } & Partial<Consulted> & Partial<Reverted>) | { result: CancelResult | ResolveResult }
+export type MoneyResult = ({ result: 'ok' } & Partial<Consulted> & Partial<Reverted>) | { result: CancelResult | ResolveResult | 'refund_failed' }
 type Resolution = Extract<z.infer<typeof input>, { kind: 'resolve' }>
 type Settlement = Extract<z.infer<typeof input>, { kind: 'release-tab' | 'deliver-with-debt' | 'revert' | 'write-off' | 'receive-debt' | 'resolve-excess' }>
 
@@ -218,6 +222,8 @@ export async function moneyAct(userId: string, establishmentId: string, body: un
   const parsed = input.safeParse(body)
   if (!parsed.success || !z.uuid().safeParse(establishmentId).success) return { result: 'bad' }
   const action = parsed.data
+  if (action.kind === 'ask-refund') return { result: await requestRefund(userId, establishmentId, action.id, action.cents, action.previous, action.reason) }
+  if (action.kind === 'review-refund') return { result: await reviewRefund(userId, establishmentId, action.id, action.choice, action.reason) }
   if (action.kind === 'cancel-pix') return { result: await cancelPix(userId, establishmentId, action.id, action.reason) }
   if (action.kind === 'resolve') return { result: await resolveCharge(userId, establishmentId, action) }
   if (action.kind !== 'reconcile') return settle(userId, establishmentId, action)
