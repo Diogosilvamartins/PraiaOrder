@@ -15,19 +15,27 @@ const LOG_EVERY_MS = 60_000
  * CT-02: HMAC-SHA256 de `id:<data.id>;request-id:<x-request-id>;ts:<ts>;`, com o par ausente omitido,
  * como no SDK oficial. A idade de `ts` não é conferida: a unidade dele não está confirmada.
  */
-export function validSignature(
+export function signatureRejection(
   { signature, requestId, dataId }: { signature: string | null; requestId: string | null; dataId: string | null }, secret: string,
-): boolean {
-  if (!secret || !signature) return false
+) {
+  if (!secret) return 'missing_secret'
+  if (!signature?.trim()) return 'missing_signature'
   const parts = new Map(signature.split(',').map((part) => {
     const at = part.indexOf('=')
     return [part.slice(0, at).trim().toLowerCase(), part.slice(at + 1).trim()] as const
   }))
   const ts = parts.get('ts'), v1 = parts.get('v1')
-  if (!ts || !/^\d+$/.test(ts) || !v1 || !/^[0-9a-f]{64}$/i.test(v1)) return false
+  if (!ts || !/^\d+$/.test(ts)) return 'invalid_ts'
+  if (!v1 || !/^[0-9a-f]{64}$/i.test(v1)) return 'invalid_v1'
   const id = dataId?.trim(), request = requestId?.trim()
   const manifest = `${id ? `id:${id};` : ''}${request ? `request-id:${request};` : ''}ts:${ts};`
-  return timingSafeEqual(createHmac('sha256', secret).update(manifest).digest(), Buffer.from(v1, 'hex'))
+  const matches = timingSafeEqual(createHmac('sha256', secret).update(manifest).digest(), Buffer.from(v1, 'hex'))
+  if (matches) return null
+  // A ausência de um campo só contextualiza uma divergência. Pares omitidos são válidos.
+  if (!id && !request) return 'mismatch_no_ids'
+  if (!id) return 'mismatch_no_data_id'
+  if (!request) return 'mismatch_no_request_id'
+  return 'mismatch'
 }
 
 /** O corpo como texto, ou `null` acima do limite, sem ler o resto. */
@@ -80,13 +88,17 @@ let flushing = false
 let fullHour = ''
 let unlogged = 0
 let loggedAt = 0
+type Rejection = NonNullable<ReturnType<typeof signatureRejection>>
+let reasons: Partial<Record<Rejection, number>> = {}
 
 /**
  * Soma 1 recusado em memória. Quando não há gravação a caminho, devolve a tarefa que grava o lote,
- * para rodar depois da resposta; senão, `null`. No log vão só o código e a contagem.
+ * para rodar depois da resposta; senão, `null`. O log agrega por motivo sem repetir falhas de gravação.
  */
-export function countRejected(wait = FLUSH_MS): (() => Promise<void>) | null {
+export function countRejected(reason: Rejection, wait = FLUSH_MS): (() => Promise<void>) | null {
+  reasons[reason] = (reasons[reason] ?? 0) + 1
   pending++
+  unlogged++
   if (flushing) return null
   flushing = true
   return async () => {
@@ -94,9 +106,9 @@ export function countRejected(wait = FLUSH_MS): (() => Promise<void>) | null {
     const quantity = pending
     pending = 0
     flushing = false
-    unlogged += quantity
     if (Date.now() - loggedAt >= LOG_EVERY_MS) {
-      console.warn('Aviso do Mercado Pago recusado', 401, unlogged)
+      console.warn('Aviso do Mercado Pago recusado', 401, unlogged, reasons)
+      reasons = {}
       unlogged = 0
       loggedAt = Date.now()
     }

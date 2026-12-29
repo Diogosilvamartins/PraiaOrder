@@ -358,7 +358,10 @@ describe('rota do webhook', () => {
     await later()
     expect(fake.requests).toEqual([])
     expect(await notices()).toEqual([])
-    expect(log.mock.calls.every((c) => c.length === 3 && c[1] === 401 && typeof c[2] === 'number')).toBe(true)
+    expect(log.mock.calls).toEqual([
+      ['Aviso do Mercado Pago recusado', 401, 2, { missing_signature: 1, mismatch: 1 }],
+      ['Aviso do Mercado Pago recusado', 401, 1, { missing_secret: 1 }],
+    ])
     expect(JSON.stringify(log.mock.calls)).not.toContain(order.id)
     log.mockRestore()
   })
@@ -369,17 +372,17 @@ describe('rota do webhook', () => {
     expect(responses.every((r) => r.status === 401)).toBe(true)
     await later()
     expect(await rejects()).toEqual([{ rejected: 1000, writes: 1, at_least: false }])
-    expect(log.mock.calls).toEqual([['Aviso do Mercado Pago recusado', 401, 1000]])
+    expect(log.mock.calls).toEqual([['Aviso do Mercado Pago recusado', 401, 1000, { missing_signature: 1000 }]])
     log.mockRestore()
   }, 60_000)
 
   it('espalhados no tempo, param em 60 gravações, e o app deixa de ir ao banco', async () => {
     const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const { countRejected } = await import('@/features/online-payment/webhook')
-    for (let i = 0; i < 62; i++) await countRejected(0)!()
+    for (let i = 0; i < 62; i++) await countRejected('missing_signature', 0)!()
     expect(await rejects()).toEqual([{ rejected: 60, writes: 60, at_least: true }])
     await root`delete from private.webhook_rejects`
-    await countRejected(0)!()
+    await countRejected('missing_signature', 0)!()
     expect(await rejects()).toEqual([])
     expect(log).toHaveBeenCalledTimes(1)
     log.mockRestore()

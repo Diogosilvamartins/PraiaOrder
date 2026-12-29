@@ -1,7 +1,7 @@
 import { after, NextResponse, type NextRequest } from 'next/server'
 import { env } from '@/env'
 import { reconcileNotice, safeMessage } from '@/features/online-payment/charges'
-import { countRejected, readBody, registerNotice, validSignature, type Noticed } from '@/features/online-payment/webhook'
+import { countRejected, readBody, registerNotice, signatureRejection, type Noticed } from '@/features/online-payment/webhook'
 import { notify } from '@/features/push/push'
 
 export const maxDuration = 60
@@ -24,11 +24,11 @@ async function consult(noticed: Noticed) {
 export async function POST(request: NextRequest) {
   try {
     const dataId = request.nextUrl.searchParams.get('data.id')
-    const authentic = validSignature({
+    const rejection = signatureRejection({
       signature: request.headers.get('x-signature'), requestId: request.headers.get('x-request-id'), dataId,
     }, env().MP_WEBHOOK_SECRET ?? '')
-    if (!authentic) {
-      const flush = countRejected()
+    if (rejection !== null) {
+      const flush = countRejected(rejection)
       if (flush) after(flush)
       return reply(401)
     }
