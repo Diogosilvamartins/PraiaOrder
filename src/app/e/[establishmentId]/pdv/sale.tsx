@@ -11,7 +11,7 @@ import { Button, buttonClass, Empty, Field, Notice, Select } from '@/components/
 import { CASH_INPUT, formatPrice, inputPrice, parseCash } from '@/features/money'
 import { DEFAULT_DONENESS, DONENESS } from '@/features/orders/doneness'
 import { billsFor, serviceOn } from '@/features/pdv/math'
-import type { PayMethod, PdvSpot, PdvView, SaleResult } from '@/features/pdv/types'
+import type { PayMethod, PdvSpot, PdvView, SaleResult, SimilarCheckout } from '@/features/pdv/types'
 import { Paper, type Sold } from './print'
 import { send } from './send'
 import { RefundBalance, Verifying } from '../comandas/pay'
@@ -32,8 +32,9 @@ const ERRORS = {
 
 type Line = { id: string; productId: string; optionIds: string[]; doneness?: string; quantity: number }
 type Draft = {
+  onlineKind?: 'pix' | 'card'
   lines: Line[]; note: string; /** 'balcao', 'viagem', 'outro' ou o id da mesa. */ to: string; other: string; method: PayMethod | null; handed: boolean
-  /** Um envio sem resposta: até saber se chegou, a venda não muda, só se repete. */ sent: { key: string; method: PayMethod | null } | null
+  /** Um envio sem resposta: até saber se chegou, a venda não muda, só se repete. */ sent: { separateFrom?: string; key: string; method: PayMethod | null } | null
 }
 const EMPTY: Draft = { lines: [], note: '', to: 'balcao', other: '', method: null, handed: false, sent: null }
 const PLACES: Record<string, string> = { balcao: 'Balcão', viagem: 'Viagem' }
@@ -50,6 +51,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
   const [received, setReceived] = useState('')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<string | null>(null)
+  const [similar, setSimilar] = useState<SimilarCheckout | null>(null)
   const [sending, setSending] = useState(false)
   const paying = cashOpen && !table
   const [error, setError] = useState('')
@@ -76,6 +78,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
   const change = (next: Partial<Draft>) => {
     if (locked) return
     setError('')
+    setSimilar(null)
     setDraft({ ...draft, ...next })
   }
   const setLine = (id: string, next: Partial<Line>) => change({ lines: draft.lines.map((l) => (l.id === id ? { ...l, ...next } : l)).filter((l) => l.quantity > 0) })
@@ -91,28 +94,47 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
     change({ lines: [...draft.lines, { id: crypto.randomUUID(), productId, optionIds: [], doneness, quantity: 1 }] })
   }
 
-  const finish = async (method: PayMethod | null) => {
+  const finish = async (method: PayMethod | null, separateFrom?: string) => {
     if (busy.current) return
     if (!place) return setError('Escreva para quem é esta venda.')
     if (method === 'cash' && given !== null && given < total) return setError(`O valor recebido é menor que ${formatPrice(total)}.`)
     busy.current = true
-    const sent = draft.sent ?? { key: crypto.randomUUID(), method }
+    const sent = draft.sent ?? { key: crypto.randomUUID(), method, separateFrom }
+    setSimilar(null)
     if (method === 'online') setDraft({ ...draft, sent })
     setSending(true)
     setError('')
     try {
       const answer = await send<SaleResult>(establishmentId, {
-        kind: 'sale', key: sent.key, method: sent.method, note: draft.note, spotId: spot?.id ?? null, place, cents: total, handed: draft.handed,
+        kind: 'sale', separateFrom: sent.separateFrom, key: sent.key, method: sent.method, note: draft.note, spotId: spot?.id ?? null, place, cents: total, handed: draft.handed,
         items: draft.lines.map(({ productId, quantity, optionIds, doneness }) => ({ productId, quantity, optionIds, doneness })),
       })
+      if ('similar' in answer) {
+        setDraft({ ...draft, sent: null })
+        setSimilar(answer.similar)
+        return
+      }
       if ('error' in answer) {
         setDraft({ ...draft, sent: null })
         setError(ERRORS[answer.error])
       } else if (sent.method === 'online') {
+        const checkout = `/e/${establishmentId}/pdv/checkout/${sent.key}`
+        let suffix = '?meio=cartao'
+        if (draft.onlineKind === 'pix') {
+          // O GET nunca cobra. Repetir o POST usa a mesma chave do pedido.
+          suffix = '?meio=conferir'
+          try {
+            const response = await fetch(`${checkout}/pagar`, {
+              method: 'POST', headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ kind: 'pix', cents: answer.cents, key: sent.key }), signal: AbortSignal.timeout(45000),
+            })
+            if (response.ok && (await response.json()).result === 'ok') suffix = ''
+          } catch { /* O checkout consulta a tentativa já iniciada. */ }
+        }
         setDraft(empty)
         // A navegação completa aplica a CSP do formulário de cartão só no checkout.
         // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-        window.location.assign(`/e/${establishmentId}/pdv/checkout/${sent.key}`)
+        window.location.assign(checkout + suffix)
         return
       } else {
         setPaper(null)
@@ -266,7 +288,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
                 {draft.to === 'outro' && <Field label="Identificação" placeholder="Ex.: Ana, de chapéu" maxLength={40} value={draft.other} onChange={(e) => change({ other: e.target.value })} />}
                 <Field label="Observação (opcional)" maxLength={200} value={draft.note} onChange={(e) => change({ note: e.target.value })} />
                 {!table && draft.method !== 'online' && <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />}
-                <p className="text-base text-muted">{draft.handed ? 'Não vai para a cozinha nem para o bar.' : 'Vai direto para o preparo, sem esperar confirmação.'}</p>
+                {draft.method !== 'online' && <p className="text-base text-muted">{draft.handed ? 'Não vai para a cozinha nem para o bar.' : 'Vai direto para o preparo, sem esperar confirmação.'}</p>}
 
                 <div className="space-y-1 border-t border-line pt-3">
                   {service > 0 && <>
@@ -278,19 +300,27 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
 
                 {paying && (
                   <div role="group" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2">
-                    {view.online && (
-                      <Button type="button" className="col-span-2" variant={draft.method === 'online' ? 'primary' : 'secondary'}
-                        aria-pressed={draft.method === 'online'} onClick={() => change({ method: 'online', handed: false })}>
-                        Checkout online · Mercado Pago
-                      </Button>
-                    )}
-                    {METHODS.map(([method, name]) => (
-                      <Button key={method} type="button" className="px-2!" variant={draft.method === method ? 'primary' : 'secondary'} aria-pressed={draft.method === method} onClick={() => change({ method })}>{name}</Button>
+                    {view.online && <>
+                      <span className="col-span-2 font-semibold">Mercado Pago</span>
+                      {(['pix', 'card'] as const).map((kind) => {
+                        const on = draft.method === 'online' && draft.onlineKind === kind
+                        return <Button key={kind} type="button" variant={on ? 'primary' : 'secondary'} aria-pressed={on}
+                          onClick={() => change({ method: 'online', onlineKind: kind, handed: false })}>
+                          {kind === 'pix' ? 'Pix' : 'Cartão online'}
+                        </Button>
+                      })}
+                    </>}
+                    <span className="col-span-2 font-semibold">Recebimento manual</span>
+                    {METHODS.filter(([method]) => !view.online || method !== 'pix').map(([method, name]) => (
+                      <Button key={method} type="button" className={view.online && method === 'cash' ? 'col-span-2' : 'px-2!'}
+                        variant={draft.method === method ? 'primary' : 'secondary'} aria-pressed={draft.method === method}
+                        onClick={() => change({ method, onlineKind: undefined })}>{name}</Button>
                     ))}
+                    <span className="col-span-2 text-center text-sm text-muted">Crédito e débito na maquininha</span>
                   </div>
                 )}
                 {paying && draft.method === 'online' && (
-                  <p className="text-base text-muted">Ao abrir o checkout, o pedido segue para preparo. Aguarde a confirmação do Pix ou cartão antes de entregar.</p>
+                  <p className="text-base text-muted">O pedido vai para preparo. Aguarde a confirmação do Mercado Pago antes de entregar.</p>
                 )}
                 {paying && draft.method === 'cash' && (
                   <div className="space-y-2">
@@ -317,7 +347,14 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
               )}
               {error && <p role="alert" className="font-semibold text-price">{error}</p>}
               {missing && <p role="alert" className="font-semibold text-price">Um item saiu do cardápio. Tire da venda para continuar.</p>}
-              {draft.sent && !sending ? (
+              {similar ? (
+                <div className="space-y-3 rounded-control bg-warn-soft p-4">
+                  <p role="alert" className="font-semibold">Já existe um checkout em aberto de {formatPrice(similar.cents)} para {similar.place}. É a mesma venda?</p>
+                  <a href={`/e/${establishmentId}/pdv/checkout/${similar.key}`} className={buttonClass()}>Retomar pedido #{similar.number}</a>
+                  <Button type="button" variant="secondary" disabled={sending || missing || !paying}
+                    onClick={() => void finish(draft.method, similar.key)}>É outra venda, registrar separadamente</Button>
+                </div>
+              ) : draft.sent && !sending ? (
                 <div className="space-y-2">
                   <Notice message={`Sem resposta. Toque em Tentar de novo: ${table ? 'o pedido não é enviado' : 'a venda não é registrada'} duas vezes.`} />
                   <Button type="button" onClick={() => void finish(draft.sent!.method)}>Tentar de novo</Button>
@@ -329,8 +366,8 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
               ) : (
                 <div className="space-y-2 bg-white lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:border-t lg:border-line lg:px-5 lg:py-4">
                   {paying ? (
-                    <Button type="button" variant="good" disabled={sending || missing || !draft.method || (draft.method === 'online' && (!view.online || total <= 0))} onClick={() => void finish(draft.method)}>
-                      {sending ? 'Registrando…' : draft.method === 'online' ? `Abrir checkout ${formatPrice(total)}` : draft.method ? `Finalizar ${formatPrice(total)}` : 'Escolha a forma de pagamento'}
+                    <Button type="button" variant="good" disabled={sending || missing || !draft.method || (draft.method === 'pix' && !!view.online) || (draft.method === 'online' && (!view.online || total <= 0))} onClick={() => void finish(draft.method)}>
+                      {sending ? (draft.onlineKind === 'pix' && draft.method === 'online' ? 'Gerando Pix…' : 'Registrando…') : draft.method === 'online' ? `${draft.onlineKind === 'pix' ? 'Gerar Pix' : 'Abrir cartão'} ${formatPrice(total)}` : draft.method ? `Finalizar ${formatPrice(total)}` : 'Escolha a forma de pagamento'}
                     </Button>
                   ) : !table && <p className="font-semibold text-warn">Caixa fechado: abra o caixa para receber.</p>}
                   {spot && (

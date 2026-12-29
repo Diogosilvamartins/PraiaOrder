@@ -7,8 +7,8 @@ import { formatPrice } from '@/features/money'
 import type { Checkout } from '@/features/pdv/checkout'
 import { Paper } from '../../print'
 
-export function CounterCheckout({ view, enabled, establishment, url }: {
-  view: Checkout; enabled: boolean; establishment: string; url: string
+export function CounterCheckout({ method: initial, view, enabled, establishment, url }: {
+  method?: string; view: Checkout; enabled: boolean; establishment: string; url: string
 }) {
   const router = useRouter()
   const { paid, cents, subtotal, lines, attempt } = view
@@ -45,8 +45,12 @@ export function CounterCheckout({ view, enabled, establishment, url }: {
         ) : view.blocked || !enabled ? (
           <Notice message="Checkout indisponível. Confira o caixa, a comanda e os pagamentos antes de receber novamente." />
         ) : (
-          <Pay due={cents} payment={view} charge={view.charge} pix publicKey={view.publicKey}
-            url={url} split={false} help="chame o responsável pelo caixa" />
+          <>
+            {initial === 'conferir' && !attempt && !view.ended && <Notice message="O pedido já foi registrado. Confira o pagamento antes de tentar novamente." />}
+            {initial === 'cartao' && !view.publicKey && <Notice message="Cartão online indisponível nesta conta. Use Pix ou chame o responsável." />}
+            <Pay startWithCard={initial === 'cartao'} due={cents} payment={view} charge={view.charge} pix publicKey={view.publicKey}
+              url={url} split={false} help="chame o responsável pelo caixa" />
+          </>
         )}
       </section>
       {paid && <Paper kind="receipt" establishment={establishment} sold={{

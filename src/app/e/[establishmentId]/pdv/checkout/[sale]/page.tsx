@@ -8,8 +8,9 @@ import { checkout } from '@/features/pdv/checkout'
 import { pageContext } from '../../../page-context'
 import { CounterCheckout } from './counter-checkout'
 
-export default async function CheckoutPage({ params }: { params: Promise<{ establishmentId: string; sale: string }> }) {
+export default async function CheckoutPage({ params, searchParams }: { searchParams: Promise<{ meio?: string }>; params: Promise<{ establishmentId: string; sale: string }> }) {
   const { user, place } = await pageContext(params, 'pdv.use')
+  const { meio } = await searchParams
   const { sale } = await params
   const view = await checkout(user.id, place.id, sale)
   if (!view) notFound()
@@ -17,7 +18,7 @@ export default async function CheckoutPage({ params }: { params: Promise<{ estab
   const base = `/e/${place.id}/pdv`
   return (
     <PanelPage title="Checkout" subtitle={`PDV · Pedido ${view.number} · ${view.place}`} narrow>
-      <CounterCheckout view={view} enabled={onlineEnabled()} establishment={place.name} url={`${base}/checkout/${sale}/pagar`} />
+      <CounterCheckout method={meio} view={view} enabled={onlineEnabled()} establishment={place.name} url={`${base}/checkout/${sale}/pagar`} />
       <div className="print:hidden">
         <LinkButton variant="secondary" href={base}>Voltar ao PDV</LinkButton>
         {!view.paid && <p className="mt-2 text-center text-muted">Voltar mantém o pedido. Retome em Meus checkouts em aberto.</p>}

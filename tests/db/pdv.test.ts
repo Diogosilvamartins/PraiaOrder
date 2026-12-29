@@ -243,6 +243,22 @@ describe('checkout online do PDV', () => {
     expect(await root`select id from public.online_charges where establishment_id = ${s.id}`).toHaveLength(0)
   })
 
+  it('avisa sobre venda semelhante em duas abas e permite confirmar outra venda', async () => {
+    const s = await shop()
+    await s.open()
+    await connect(s)
+    const sales = [randomUUID(), randomUUID()].map((key) => ({ key, method: 'online' }))
+    const answers = await Promise.all(sales.map((sale) => s.sale(sale)))
+    const index = answers.findIndex((answer) => 'similar' in answer)
+    expect(index).toBeGreaterThanOrEqual(0)
+    const separateFrom = sales[1 - index].key
+    expect(answers[index]).toMatchObject({ similar: { key: separateFrom, number: 1, cents: 2000 } })
+    expect(await s.sale()).toMatchObject({ similar: { key: separateFrom } })
+    expect(await root`select id from public.orders where establishment_id = ${s.id}`).toHaveLength(1)
+    expect(await s.sale({ ...sales[index], separateFrom })).toMatchObject({ number: 2 })
+    expect(await s.sale(sales[1 - index])).toMatchObject({ number: 1 })
+  })
+
   it.each(['pix', 'card'])('reserva e recebe uma vez com %s mesmo com envios simultâneos', async (kind) => {
     const mp = await fakeMercadoPago()
     try {
