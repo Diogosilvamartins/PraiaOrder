@@ -1,3 +1,5 @@
+import { refundPanel } from '@/features/online-payment/refunds'
+import { Refunds } from './refunds'
 import { PanelPage } from '@/components/panel'
 import { formatPrice } from '@/features/money'
 import { LEGACY_GROUPS, type LegacyLine } from '@/features/online-payment/legacy-groups'
@@ -53,10 +55,12 @@ export default async function Payments({ params }: { params: Promise<{ establish
   const { debts, excess } = await listRecords(user.id, place.id)
   const inventory = await listInventory(user.id, place.id)
   const { metrics, over: overReserved } = await listMetrics(user.id, place.id)
+  const refunds = await refundPanel(user.id, place.id)
   const feed = await staffFeed(user.id, place.id)
   return (
     <PanelPage title="Pagamentos" subtitle="Cobranças online sem resultado, pendências e valores pagos a mais." narrow>
       <Alerts keys={feed?.alerts ?? []} />
+      {refunds && <Refunds panel={refunds} est={place.id} owner={place.role === 'owner'} />}
       <Cases establishmentId={place.id} cases={cases.map(({ createdAt, history, ...item }) => ({ ...item, created: when.format(createdAt), history: history.map(step) }))} decided={decided} />
       <Debts establishmentId={place.id} debts={debts} />
       <ExcessList establishmentId={place.id} excess={excess} over={over} owner={place.role === 'owner'} />

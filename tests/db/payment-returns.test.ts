@@ -1,3 +1,4 @@
+import { refundPanel, requestRefund, reviewRefund } from '@/features/online-payment/refunds'
 /**
  * Estorno, contestação e saldo por estorno (T44 e T45, RF-15, RF-24, RF-27, RF-31, RF-32, RF-35, RNF-05 e
  * RNF-11 da SPEC pagamentos-duplicados-mercado-pago).
@@ -553,5 +554,55 @@ describe('conciliação: contestação sem pagamento', () => {
     await check(p)
     expect(await payments(p)).toEqual([4000])
     expect((await chargeRow(charge)).state).toBe('partially_refunded')
+  })
+})
+
+describe('devolução voluntária pelo Mercado Pago', () => {
+  it('isola estabelecimentos, exige dono e uma única autorização, e concilia uma vez', async () => {
+    const p = await place()
+    const other = await place()
+    const charge = await paid(p, 2000)
+    const ask = (cents: number, previous = 0) => requestRefund(p.manager, p.id, charge, cents, previous, REASON)
+    expect(await refundPanel(other.owner, p.id)).toBeNull()
+    expect(await requestRefund(other.owner, other.id, charge, 100, 0, REASON)).toBe('forbidden')
+    expect(await ask(2001)).toBe('stale')
+    expect((await Promise.all([ask(100), ask(100)])).sort()).toEqual(['ok', 'stale'])
+    const request = (await refundPanel(p.owner, p.id))!.history[0]
+    const approve = async (user: string) => (await asUser(user,
+      sql`select public.review_order_refund(${p.id},${request.id},'approve',${REASON}) as r`))[0].r as { result: string }
+    expect((await approve(p.manager)).result).toBe('forbidden')
+    expect((await Promise.all([approve(p.owner), approve(p.owner)])).map(x => x.result).sort()).toEqual(['approve', 'stale'])
+    expect(await ask(100)).toBe('stale')
+    await refunded(charge, 100)
+    await refunded(charge, 100)
+    expect((await refundPanel(p.owner, p.id))!.history[0].state).toBe('confirmed')
+    expect(await returns(p)).toEqual([['mercado_pago', 100]])
+    expect(await ask(100)).toBe('stale')
+    expect(await ask(1900, 100)).toBe('ok')
+    const pending = (await refundPanel(p.owner, p.id))!.history[0]
+    expect(await reviewRefund(p.owner, p.id, pending.id, 'reject', REASON)).toBe('ok')
+    expect((await refundPanel(p.owner, p.id))!.history[0].state).toBe('rejected')
+  })
+  it('após perder a resposta, consultar só faz GET e a confirmação encerra a solicitação', async () => {
+    const p = await place()
+    const charge = await paid(p, 2000)
+    const order = mp.orders.find(o => o.external_reference === charge)!
+    Object.assign(order, { transactions: { payments: [{ id: 'PAY', amount: '20.00', status: 'processed' }] } })
+    expect(await requestRefund(p.owner, p.id, charge, 2000, 0, REASON)).toBe('ok')
+    const request = (await refundPanel(p.owner, p.id))!.history[0]
+    const real = globalThis.fetch
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/refund')) return Promise.reject(new Error('sem resposta'))
+      return real(url, init)
+    })
+    try {
+      expect(await reviewRefund(p.owner, p.id, request.id, 'approve', REASON)).toBe('waiting')
+      mp.refund(order)
+      expect(await reviewRefund(p.owner, p.id, request.id, 'check', '')).toBe('ok')
+      expect(spy.mock.calls.filter(([url]) => String(url).endsWith('/refund'))).toHaveLength(1)
+      expect(await returns(p)).toEqual([['mercado_pago', 2000]])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

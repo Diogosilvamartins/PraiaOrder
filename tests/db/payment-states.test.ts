@@ -507,6 +507,8 @@ describe('linhas gravadas antes da migração', () => {
     const ids: Record<string, string> = {}
     await root.begin(async (tx) => {
       await tx`set local role praia_owner`
+      // A visão de estornos depende de state e mp_user_id. O rollback restaura a visão junto com as colunas.
+      await tx`drop view private.refundable_orders`
       await tx.unsafe(`drop table public.charge_events;
         drop function private.move_charge(uuid, text, text, text, text, text), private.charge_state(uuid), private.charge_events_frozen();
         alter table public.online_charges drop column state, drop column state_at, drop column confirmed_state, drop column review_reason, drop column mp_user_id`)

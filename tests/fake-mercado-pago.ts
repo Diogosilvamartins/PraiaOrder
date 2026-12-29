@@ -128,6 +128,14 @@ export async function fakeMercadoPago() {
       else if (barrier) { barrier.held = true; wait = barrier.opened }
       outcome = create(JSON.parse(text), authorization, String(key))
     } else if (cancelled && request.method === 'POST') outcome = cancel(cancelled[1], key)
+    else if (pathname.endsWith('/refund') && request.method === 'POST') {
+      const order = orders.find(o => pathname === '/v1/orders/' + o.id + '/refund')
+      if (!order || !key || order.status !== 'processed' || text !== '{}') outcome = error(400, 'invalid_refund')
+      else {
+        Object.assign(order, { status: 'refunded', status_detail: 'refunded' })
+        outcome = [201, order]
+      }
+    }
     else if (pathname === '/v1/orders' && request.method === 'GET') outcome = search(searchParams)
     else {
       const order = orders.find((o) => pathname === `/v1/orders/${o.id}`)

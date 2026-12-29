@@ -157,7 +157,7 @@ Em `db/migrations/20261227000006_charge_resolution.sql`; só dono ou gerente, pe
 
 #### Acessos fora do app
 
-O app não emite estorno. Estorno voluntário é feito no painel do Mercado Pago, que não aplica estes limites. Antes de operar, o dono deve revisar quem entra na conta e tirar o acesso de quem não pode estornar; se o painel não permitir os mesmos limites, só o dono estorna. Estorno ou contestação já confirmados continuam conciliáveis e não dependem de aprovação.
+Em Pagamentos, gerente e dono podem solicitar estorno da ordem. Só o dono aprova ou recusa. A decisão exige motivo e a aprovação autoriza um único envio. A consulta posterior nunca reenvia. A confirmação contábil segue a conciliação. O painel externo do Mercado Pago não aplica esses limites. Antes de operar, o dono deve revisar quem entra na conta e tirar o acesso de quem não pode estornar; se o painel não permitir os mesmos limites, só o dono estorna. Estorno ou contestação já confirmados continuam conciliáveis e não dependem de aprovação.
 
 ### Comandas e taxa de serviço
 
