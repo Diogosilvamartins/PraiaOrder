@@ -739,3 +739,39 @@ test('o dono vê o dinheiro do período em linhas separadas, e o garçom não v�
   await expect(waiter.getByRole('region', { name: 'Dinheiro do período' })).toHaveCount(0)
   await expect(waiter.getByText('Recebido bruto')).toHaveCount(0)
 })
+
+test('gerente solicita estorno Pix, dono confirma o valor e a tela mostra a conciliação', async ({ browser }) => {
+  const mp = await fakeMercadoPago()
+  try {
+    const { place, screen } = await withPix(browser)
+    const order = mp.orders[0]
+    mp.pay(order)
+    Object.assign(order, { transactions: { payments: [{ id: 'PAY', status: 'processed', amount: '20.00' }] } })
+    await root`select private.move_charge(${order.external_reference}, 'approved', 'screen')`
+    const url = `/e/${place.id}/pagamentos`
+    const manager = await screen('manager')
+    await manager.goto(url)
+    await manager.getByText('Solicitar estorno', { exact: true }).click()
+    await manager.getByRole('button', { name: 'Selecionar cobrança' }).click()
+    await expect(manager.getByLabel('Valor total ou parcial')).toHaveValue('20,00')
+    await manager.getByLabel('Motivo do estorno').fill(REASON)
+    await manager.getByRole('button', { name: 'Enviar solicitação' }).click()
+    await expect(manager.getByText('Aguardando o dono', { exact: true })).toBeVisible()
+    await expect(manager.getByRole('button', { name: /Aprovar e devolver/ })).toHaveCount(0)
+    const owner = await screen('owner')
+    await owner.goto(url)
+    await owner.getByLabel('Motivo da decisão').fill('Devolução integral autorizada')
+    const approve = owner.getByRole('button', { name: /Aprovar e devolver.*20,00/ })
+    owner.once('dialog', d => d.dismiss())
+    await approve.click()
+    expect(mp.requests.filter(r => r.url.endsWith('/refund'))).toHaveLength(0)
+    owner.once('dialog', d => d.accept())
+    await approve.click()
+    await expect(owner.getByText('Estorno conciliado.', { exact: true })).toBeVisible()
+    await owner.getByText('Histórico de estornos', { exact: true }).click()
+    await expect(owner.getByText('Estorno conciliado', { exact: true })).toBeVisible()
+    expect(mp.requests.filter(r => r.url.endsWith('/refund'))).toHaveLength(1)
+  } finally {
+    await mp.close()
+  }
+})
