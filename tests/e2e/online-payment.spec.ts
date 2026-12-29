@@ -67,6 +67,10 @@ test('o dono conecta o Mercado Pago e o cliente paga metade no Pix e metade no c
     mp.state.refuseOrders = false
     await bill.getByRole('button', { name: 'Pix', exact: true }).click()
     await expect(bill.getByAltText('QR Code do Pix')).toBeVisible()
+    const timer = bill.getByRole('timer')
+    await expect(timer).toHaveText(/Pix expira em\s*\d{2}:\d{2}/)
+    const before = await timer.innerText()
+    await expect(timer).not.toHaveText(before)
     // Cada tentativa leva uma chave, e depois da recusa ela é outra (RF-08).
     expect(keys).toHaveLength(2)
     expect(new Set(keys).size).toBe(2)

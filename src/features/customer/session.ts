@@ -46,6 +46,7 @@ export async function openSession(qr: string, token: string): Promise<'new' | 'k
  * `ended`: como terminou a última tentativa, enquanto não houver outra depois dela.
  */
 export type PaymentView = {
+  pixExpiresAt?: number | null
   attempt: { kind: ChargeKind; cents: number; state: 'creating' | 'waiting_pix' | 'in_review' | 'uncertain'; manual: boolean } | null
   available: number; otherPayment: boolean
   ended: { id: string; kind: ChargeKind; cents: number; state: 'refused' | 'cancelled' | 'expired' } | null

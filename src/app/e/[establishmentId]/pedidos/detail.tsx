@@ -64,7 +64,17 @@ export function OrderDetail({ order, role, deliveries, establishmentId, close }:
           ))}
           {!!order.delivery?.feeCents && <p className="flex justify-between text-muted"><span>Taxa de entrega</span><span>{formatPrice(order.delivery.feeCents)}</span></p>}
           <p className="flex justify-between text-2xl font-bold"><span>Total</span><span>{formatPrice(order.totalCents)}</span></p>
-          {cancel && (
+          {order.requestState === 'waiting' && <p role="status">Cancelamento solicitado à gestão.</p>}
+          {order.requestState === 'keep' && <p>A gestão decidiu manter a venda.</p>}
+          {order.requestState === 'review' && <p>Análise concluída pela gestão.</p>}
+          {order.requestState === 'available' && !order.cancel && (
+            <ReasonButton establishmentId={establishmentId} question={`Solicitar cancelamento da venda ${order.number}?`}
+              warning="A gestão vai analisar. A solicitação não cancela a venda nem estorna o pagamento."
+              body={{ kind: 'request-sale-cancel', est: establishmentId, id: order.id, byKey: false }}>
+              Solicitar cancelamento
+            </ReasonButton>
+          )}
+          {cancel && order.requestState !== 'waiting' && (
             <ReasonButton
               establishmentId={establishmentId} body={{ kind: 'cancel', id: order.id }} question={`Cancelar o pedido ${order.number}?`}
               warning={cancelWarning(order)}
@@ -72,7 +82,7 @@ export function OrderDetail({ order, role, deliveries, establishmentId, close }:
               Cancelar pedido
             </ReasonButton>
           )}
-          {call && <p className="text-muted">Para cancelar o pedido, chame o dono ou gerente.</p>}
+          {call && !order.requestState && <p className="text-muted">Para cancelar o pedido, chame o dono ou gerente.</p>}
         </div>
       </div>
     </dialog>

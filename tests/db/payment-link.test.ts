@@ -107,6 +107,7 @@ describe.each(['online', 'completa'] as const)('vínculo no nível %s', (level) 
     expect(await present(other, code)).toBe('ok')
 
     const seen = await view(other)
+    expect(seen).toMatchObject({ pixExpiresAt: expect.any(Number) })
     expect(seen).toMatchObject({ attempt: { cents: 2000 }, charge: { code: 'codigo-pix' }, otherPayment: false, link: null })
     // Os itens e a parte continuam sendo os do próprio aparelho.
     expect(seen.items).toHaveLength(1)

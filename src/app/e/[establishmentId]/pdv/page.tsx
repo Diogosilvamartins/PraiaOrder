@@ -37,7 +37,7 @@ export default async function Pdv({ params }: { params: Promise<{ establishmentI
       {/* No celular, com o caixa aberto, os produtos vêm primeiro: vender é o que se faz o dia todo. */}
       <div className="flex flex-col gap-6">
         <div className={`print:hidden ${cash.open ? 'order-last lg:order-none' : ''}`}><Cash establishmentId={place.id} cash={cash} /></div>
-        <Sale establishmentId={place.id} establishment={place.name} view={view} cashOpen={cash.open !== null} manager={manager} />
+        <Sale canRequest={place.request_cancel} establishmentId={place.id} establishment={place.name} view={view} cashOpen={cash.open !== null} manager={manager} />
       </div>
     </PanelPage>
   )

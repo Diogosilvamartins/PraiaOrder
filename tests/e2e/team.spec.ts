@@ -35,6 +35,7 @@ test('o gerente abre Usuários, muda quem está abaixo e não mexe no dono; em C
   await expect(page.getByTestId(`member-${place.user.username}`).getByRole('button')).toHaveCount(0)
   await expect(page.getByTestId(`member-${manager.username}`).getByRole('button')).toHaveCount(0)
   await page.getByTestId(`member-${waiter.username}`).getByText('Gerenciar').click()
+  await expect(page.getByText('Solicitar cancelamento de venda')).toHaveCount(0)
   await expect(page.getByLabel('Função').getByRole('option')).toHaveText(['Caixa', 'Garçom', 'Cozinha', 'Bar', 'Entregador'])
   await page.getByLabel('Função').selectOption('cashier')
   await page.getByRole('button', { name: 'Trocar função' }).click()

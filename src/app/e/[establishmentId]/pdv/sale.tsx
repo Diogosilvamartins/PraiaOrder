@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useRef, useState } from 'react'
 import { CategoryName } from '@/components/category-name'
+import { ReasonButton } from '@/components/reason-button'
 import { Icon } from '@/components/icons'
 import { useRemembered } from '@/components/remembered'
 import { Toggle } from '@/components/toggle'
@@ -38,8 +39,8 @@ const PLACES: Record<string, string> = { balcao: 'Balcão', viagem: 'Viagem' }
 const plain = (text: string) => text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase()
 
 /** Com `table`, é o pedido lançado direto na mesa: sem escolher o lugar e sem receber. */
-export function Sale({ establishmentId, establishment, view, cashOpen, table, manager = false }: {
-  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean; table?: string; /** Dono ou gerente. */ manager?: boolean
+export function Sale({ establishmentId, establishment, view, cashOpen, table, canRequest = false, manager = false }: {
+  establishmentId: string; establishment: string; view: PdvView; cashOpen: boolean; canRequest?: boolean; table?: string; /** Dono ou gerente. */ manager?: boolean
 }) {
   const empty = table ? { ...EMPTY, to: table } : EMPTY
   const router = useRouter()
@@ -51,7 +52,8 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ma
   const [sending, setSending] = useState(false)
   const paying = cashOpen && !table
   const [error, setError] = useState('')
-  const [sold, setSold] = useState<Sold | null>(null)
+  const [sold, setSold] = useState<(Sold & { key: string }) | null>(null)
+  const [request, setRequest] = useState<{ key: string; sent: boolean } | null>(null)
   const [paper, setPaper] = useState<{ kind: 'receipt' | 'ticket' } | null>(null)
   const busy = useRef(false)
 
@@ -107,7 +109,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ma
       } else {
         setPaper(null)
         setSold({
-          number: answer.number, place, note: draft.note, subtotal, service, total,
+          key: sent.key, number: answer.number, place, note: draft.note, subtotal, service, total,
           time: new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Bahia' }).format(new Date()),
           method: METHODS.find(([m]) => m === sent.method)?.[1] ?? null, received: sent.method === 'cash' ? given : null,
           lines: draft.lines.map((l) => ({ name: products.get(l.productId)?.name ?? '', details: details(l), quantity: l.quantity, cents: unit(l) * l.quantity })),
@@ -178,6 +180,16 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ma
           {sold && (
             <div className="space-y-3">
               <Notice good message={sold.method ? `Venda ${sold.number} registrada: ${formatPrice(sold.total)} em ${sold.method.toLowerCase()}.` : `Pedido ${sold.number} lançado na comanda de ${sold.place}.`} />
+              {canRequest && (request?.key === sold.key ? (
+                <p role="status">{request.sent ? 'Cancelamento solicitado à gestão.' : 'Solicitação indisponível. Confira a situação em Pedidos.'}</p>
+              ) : (
+                <ReasonButton establishmentId={establishmentId} question={`Solicitar cancelamento da venda ${sold.number}?`}
+                  body={{ kind: 'request-sale-cancel', est: establishmentId, id: sold.key, byKey: true }}
+                  warning="A gestão vai analisar. A solicitação não cancela a venda nem estorna o pagamento."
+                  onResult={(result) => { if (result === 'ok' || result === 'stale') setRequest({ key: sold.key, sent: result === 'ok' }) }}>
+                  Solicitar cancelamento
+                </ReasonButton>
+              ))}
               {sold.received !== null && sold.received > sold.total && <p className="rounded-control bg-warn-soft p-4 text-2xl font-bold text-warn">Troco: {formatPrice(sold.received - sold.total)}</p>}
               {table ? <Link href={`/e/${establishmentId}/mesas`} className={buttonClass()}>Voltar às mesas</Link> : (
                 <div className="grid grid-cols-2 gap-2">

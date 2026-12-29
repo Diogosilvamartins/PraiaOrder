@@ -1,6 +1,6 @@
 'use client'
 import { useRouter } from 'next/navigation'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '@/components/icons'
 import { Button, Notice } from '@/components/ui'
 import type { CustomerTab, PaymentView } from '@/features/customer/session'
@@ -22,6 +22,49 @@ const ENDED = {
   refused: 'O último pagamento foi recusado. Você pode tentar de novo, com Pix ou outro cartão.',
   expired: 'O último pagamento venceu sem ser pago. Você pode tentar de novo.',
   cancelled: 'O último pagamento foi cancelado. Você pode tentar de novo.',
+}
+
+function PixCountdown({ expiresAt, children }: { expiresAt?: number | null; children: ReactNode }) {
+  const [seconds, setSeconds] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!expiresAt) return
+    let timer: ReturnType<typeof setTimeout>
+    const tick = () => {
+      const remaining = Math.max(0, expiresAt - Date.now())
+      setSeconds(Math.ceil(remaining / 1000))
+      if (remaining > 0) timer = setTimeout(tick, remaining % 1000 || 1000)
+    }
+    function resume() {
+      clearTimeout(timer)
+      tick()
+    }
+    tick()
+    document.addEventListener('visibilitychange', resume)
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', resume)
+    }
+  }, [expiresAt])
+
+  if (seconds === 0) {
+    return <p role="status">O prazo deste Pix terminou. Se você já pagou, aguarde a confirmação. Não pague de novo.</p>
+  }
+
+  return (
+    <>
+      {seconds !== null && (
+        <p role="timer" className="flex items-center justify-center gap-2 font-semibold text-brand">
+          <Icon name="clock" className="size-5" />
+          Pix expira em
+          <span className="text-xl font-bold tabular-nums">
+            {String(Math.floor(seconds / 60)).padStart(2, '0')}:{String(seconds % 60).padStart(2, '0')}
+          </span>
+        </p>
+      )}
+      {children}
+    </>
+  )
 }
 
 /** Volta um passo. Fica no canto de cima, à esquerda, do cartão da conta. */
@@ -178,13 +221,13 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
       <div className="space-y-3 rounded-control bg-brand-soft p-4">
         <p className="font-bold">Pix de {formatPrice(charge.cents)}</p>
         {charge.code ? (
-          <>
+          <PixCountdown key={payment.pixExpiresAt} expiresAt={payment.pixExpiresAt}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={charge.qr} alt="QR Code do Pix" className="mx-auto aspect-square w-full max-w-64 rounded-control bg-white" />
             <Button type="button" onClick={() => void copy(charge.code!)}>{copied ? 'Código copiado' : 'Copiar código Pix'}</Button>
             <p className="max-h-24 overflow-y-auto break-all select-all text-base" data-testid="pix-code">{charge.code}</p>
-            <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Vale por 30 minutos, e esta tela avisa quando o pagamento cair.</p>
-          </>
+            <p>Neste celular, copie o código e cole no aplicativo do seu banco, em Pix copia e cola. De outro celular, leia o QR Code. Esta tela avisa quando o pagamento cair.</p>
+          </PixCountdown>
         ) : (
           <p role="status">O Pix foi gerado, mas o código não chegou até aqui. Se você já pagou, esta tela avisa. Se não, {help}.</p>
         )}
