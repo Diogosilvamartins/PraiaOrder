@@ -206,6 +206,14 @@ Antes de voltar o app, é preciso descer o nível ao que a versão de destino su
 
 As migrações ficam: nenhum dado é apagado.
 
+## Checkout online no PDV
+
+Com caixa aberto e Mercado Pago conectado, escolha os produtos e o destino, marque **Checkout online · Mercado Pago** e toque em **Abrir checkout**. O pedido já segue para preparo, sem baixa manual nem entrega automática. A cobrança é do total dessa venda, incluindo o serviço da mesa quando aplicável. O cliente escolhe Pix ou, com chave pública disponível, cartão pelo formulário do Mercado Pago. Entregue após a confirmação. O recibo fica disponível na tela paga.
+
+O operador que abriu a venda pode voltar ao PDV e retomar um dos seus 30 checkouts em aberto mais recentes. Sair da tela não cancela o pedido nem a cobrança. Se o cliente desistir, confira a cobrança em Pagamentos e siga o fluxo de cancelamento do pedido. O checkout não permite trocar de meio enquanto aguarda confirmação. As opções manuais do PDV continuam disponíveis para outras vendas.
+
+Aplique a migração `20261229000002_pdv_checkout.sql` antes de publicar. Sem ela, o PDV anterior continua com os meios manuais.
+
 ## Avisos do Mercado Pago (webhook)
 
 `POST /mercado-pago/avisos`, pública: o Mercado Pago não tem sessão. O aviso só dispara uma consulta; o que o corpo diz sobre situação ou valor nunca é usado. Se as notificações chegam para contas conectadas por OAuth **ainda não foi confirmado** (NC-08, no [portão de produção](#portão-de-produção)).

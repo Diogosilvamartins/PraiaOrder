@@ -2,10 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { sql } from 'drizzle-orm'
 import { describe, expect, it } from 'vitest'
 import { getDb } from '@/db/client'
+import { saveAccount } from '@/features/online-payment/account'
+import { startPdvPayment, reconcile } from '@/features/online-payment/charges'
+import { checkout } from '@/features/pdv/checkout'
+import { fakeMercadoPago } from '../fake-mercado-pago'
 import { pdv, pdvAct } from '@/features/pdv/pdv'
 import type { CashResult, SaleResult } from '@/features/pdv/types'
 import { listTabs } from '@/features/service/staff'
-import { asUser, errorCode, member, newEstablishment, root } from './helpers'
+import { asUser, errorCode, member, newEstablishment, protectPayments, root } from './helpers'
 
 async function shop(percent = 10) {
   const id = await newEstablishment()
@@ -209,5 +213,71 @@ describe('solicitação de cancelamento da equipe', () => {
     expect((await queue(s.owner))[0].q).toEqual([])
     expect((await root`select status from public.orders where id = ${o.id}`)[0].status).toBe('delivered')
     expect((await s.cash()).open?.cash).toBe(2000)
+  })
+})
+
+describe('checkout online do PDV', () => {
+  const connect = async (s: Awaited<ReturnType<typeof shop>>) => {
+    expect(await saveAccount(s.owner, s.id, {
+      access_token: 'APP_USR-dono', refresh_token: 'TG-dono', user_id: '9', expires_in: 15552000, public_key: 'APP_USR-publica',
+    })).toBe('ok')
+  }
+
+  it('exige caixa, conta, operador e preço corretos e não registra uma venda manual com a mesma chave', async () => {
+    const s = await shop()
+    const key = randomUUID()
+    const online = { method: 'online', key }
+    expect(await s.sale(online)).toEqual({ error: 'cash_closed' })
+    await s.open()
+    expect(await s.sale(online)).toEqual({ error: 'offline' })
+    await connect(s)
+    expect(await s.sale(online, s.waiter)).toEqual({ error: 'forbidden' })
+    expect(await s.sale({ ...online, handed: true })).toEqual({ error: 'invalid' })
+    expect(await s.sale({ ...online, cents: 1 })).toEqual({ error: 'price' })
+    expect(await s.sale(online)).toMatchObject({ closed: false })
+    expect(await s.sale({ key })).toEqual({ error: 'invalid' })
+    expect(await checkout(s.waiter, s.id, key)).toBeNull()
+    expect(await checkout(s.owner, s.id, key)).toBeNull()
+    expect(await checkout(s.cashier, (await shop()).id, key)).toBeNull()
+    expect(await startPdvPayment(s.cashier, s.id, key, { kind: 'pix', cents: 1, key: randomUUID() })).toEqual({ result: 'invalid' })
+    expect(await root`select id from public.online_charges where establishment_id = ${s.id}`).toHaveLength(0)
+  })
+
+  it.each(['pix', 'card'])('reserva e recebe uma vez com %s mesmo com envios simultâneos', async (kind) => {
+    const mp = await fakeMercadoPago()
+    try {
+      const s = await shop()
+      await connect(s)
+      await s.open()
+      await protectPayments(s.id, 'completa')
+      const key = randomUUID()
+      const cents = kind === 'card' ? 2200 : 2000
+      const sale = { method: 'online', key, cents, spotId: kind === 'card' ? s.spot : null }
+      const first = await s.sale(sale)
+      expect(first).toMatchObject({ number: 1, closed: false })
+      expect(await s.sale(sale)).toEqual(first)
+      expect((await pdv(s.cashier, s.id)).view.checkouts).toMatchObject([{ key, cents }])
+      expect(await checkout(s.cashier, s.id, key)).toMatchObject({ cents, paid: null, blocked: false })
+      const body = { kind, cents, key: randomUUID(), token: 'tok_teste_123', method: 'master', type: 'credit_card' }
+      const start = () => startPdvPayment(s.cashier, s.id, key, body)
+      const answers = await Promise.all([start(), start()])
+      expect(answers).toContainEqual({ result: 'ok' })
+      expect(mp.orders).toHaveLength(1)
+      if (kind === 'pix') {
+        expect(await checkout(s.cashier, s.id, key)).toMatchObject({ paid: null, charge: { kind, qr: expect.stringMatching(/^data:image/) } })
+        expect((await s.cash()).open?.pix).toBe(0)
+        expect(await startPdvPayment(s.cashier, s.id, key, { ...body, key: randomUUID() })).toEqual({ result: 'waiting' })
+        mp.pay(mp.orders[0])
+        await root`update public.online_charges set checked_at = null where establishment_id = ${s.id}`
+        await reconcile({ establishmentId: s.id })
+      }
+      expect(await checkout(s.cashier, s.id, key)).toMatchObject({ paid: kind, cents })
+      expect(await start()).toEqual({ result: 'ok' })
+      expect(mp.orders).toHaveLength(1)
+      expect((await s.cash()).open?.[kind as 'pix' | 'card']).toBe(cents)
+      expect(await root`select id from public.payments where establishment_id = ${s.id}`).toHaveLength(1)
+    } finally {
+      await mp.close()
+    }
   })
 })

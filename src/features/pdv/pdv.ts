@@ -2,6 +2,7 @@ import 'server-only'
 import { sql, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { withUser } from '@/db/with-user'
+import { onlineEnabled } from '@/features/online-payment/mercado-pago'
 import { DONENESS } from '@/features/orders/doneness'
 import type { CashResult, CashState, PdvView, SaleResult } from './types'
 
@@ -9,6 +10,7 @@ import type { CashResult, CashState, PdvView, SaleResult } from './types'
 export async function pdv(userId: string, establishmentId: string): Promise<{ view: PdvView; cash: CashState }> {
   const [row] = await withUser(userId, (tx) => tx.execute(sql`
     select public.pdv_view(${establishmentId}) as view, public.cash_state(${establishmentId}) as cash`))
+  if (row.view && !onlineEnabled()) (row.view as PdvView).online = false
   return row as { view: PdvView; cash: CashState }
 }
 
@@ -24,7 +26,7 @@ const input = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('close'), id: z.uuid(), counted: cash, note: z.string().trim().max(200) }),
   z.object({
     kind: z.literal('sale'), key: z.uuid(), note: z.string().max(200), spotId: z.uuid().nullable(), place: z.string().max(40),
-    method: z.enum(['cash', 'pix', 'credit', 'debit']).nullable(), cents: z.number().int().min(0).max(1_000_000_000), handed: z.boolean(),
+    method: z.enum(['cash', 'pix', 'credit', 'debit', 'online']).nullable(), cents: z.number().int().min(0).max(1_000_000_000), handed: z.boolean(),
     items: z.array(z.object({
       productId: z.uuid(), quantity: z.number().int().min(1).max(20), optionIds: z.array(z.uuid()).max(20), doneness: z.enum(DONENESS).nullish(),
     })).min(1).max(30),
@@ -45,6 +47,7 @@ const statement = (est: string, a: z.infer<typeof input>): SQL => {
 export async function pdvAct(userId: string, establishmentId: string, body: unknown): Promise<SaleResult | CashResult> {
   const parsed = input.safeParse(body)
   if (!parsed.success || !z.uuid().safeParse(establishmentId).success) return { error: 'invalid' }
+  if (parsed.data.kind === 'sale' && parsed.data.method === 'online' && !onlineEnabled()) return { error: 'offline' }
   const [row] = await withUser(userId, (tx) => tx.execute(statement(establishmentId, parsed.data)))
   return parsed.data.kind === 'sale' ? (row.r as SaleResult) : { result: row.r as CashResult['result'] }
 }

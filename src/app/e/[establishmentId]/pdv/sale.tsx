@@ -19,6 +19,7 @@ import { RefundBalance, Verifying } from '../comandas/pay'
 const METHODS: [PayMethod, string][] = [['cash', 'Dinheiro'], ['pix', 'Pix'], ['credit', 'Crédito'], ['debit', 'Débito']]
 const STATUS: Record<PdvSpot['status'], string> = { open: 'comanda aberta', free: 'livre', occupied: 'ocupada', reserved: 'reservada', paid: 'paga' }
 const ERRORS = {
+  offline: 'Conecte o Mercado Pago para usar o checkout online.',
   forbidden: 'Você não pode vender por aqui.',
   invalid: 'Confira a venda e tente de novo.',
   cash_closed: 'O caixa está fechado. Abra o caixa para receber.',
@@ -96,6 +97,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
     if (method === 'cash' && given !== null && given < total) return setError(`O valor recebido é menor que ${formatPrice(total)}.`)
     busy.current = true
     const sent = draft.sent ?? { key: crypto.randomUUID(), method }
+    if (method === 'online') setDraft({ ...draft, sent })
     setSending(true)
     setError('')
     try {
@@ -106,6 +108,12 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
       if ('error' in answer) {
         setDraft({ ...draft, sent: null })
         setError(ERRORS[answer.error])
+      } else if (sent.method === 'online') {
+        setDraft(empty)
+        // A navegação completa aplica a CSP do formulário de cartão só no checkout.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign(`/e/${establishmentId}/pdv/checkout/${sent.key}`)
+        return
       } else {
         setPaper(null)
         setSold({
@@ -139,6 +147,17 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
 
   return (
     <>
+      {!table && !!view.checkouts?.length && (
+        <details className="card print:hidden">
+          <summary className="font-bold">Meus checkouts em aberto ({view.checkouts.length})</summary>
+          {view.checkouts.map((sale) => (
+            <a key={sale.key} className="flex min-h-12 items-center justify-between gap-2 border-t border-line text-brand"
+              href={`/e/${establishmentId}/pdv/checkout/${sale.key}`}>
+              <span>Pedido {sale.number} · {sale.place}</span><strong>{formatPrice(sale.cents)} →</strong>
+            </a>
+          ))}
+        </details>
+      )}
       <div className="grid items-start gap-5 lg:grid-cols-[1fr_24rem] print:hidden">
         <section aria-label="Produtos" className="space-y-4">
           <label className="flex items-center gap-3 rounded-control border border-field bg-white px-4 focus-within:outline-3 focus-within:outline-brand-deep">
@@ -246,7 +265,7 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
                 )}
                 {draft.to === 'outro' && <Field label="Identificação" placeholder="Ex.: Ana, de chapéu" maxLength={40} value={draft.other} onChange={(e) => change({ other: e.target.value })} />}
                 <Field label="Observação (opcional)" maxLength={200} value={draft.note} onChange={(e) => change({ note: e.target.value })} />
-                {!table && <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />}
+                {!table && draft.method !== 'online' && <Toggle label="Entregue na hora" on={draft.handed} onChange={(handed) => change({ handed })} />}
                 <p className="text-base text-muted">{draft.handed ? 'Não vai para a cozinha nem para o bar.' : 'Vai direto para o preparo, sem esperar confirmação.'}</p>
 
                 <div className="space-y-1 border-t border-line pt-3">
@@ -259,10 +278,19 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
 
                 {paying && (
                   <div role="group" aria-label="Forma de pagamento" className="grid grid-cols-2 gap-2">
+                    {view.online && (
+                      <Button type="button" className="col-span-2" variant={draft.method === 'online' ? 'primary' : 'secondary'}
+                        aria-pressed={draft.method === 'online'} onClick={() => change({ method: 'online', handed: false })}>
+                        Checkout online · Mercado Pago
+                      </Button>
+                    )}
                     {METHODS.map(([method, name]) => (
                       <Button key={method} type="button" className="px-2!" variant={draft.method === method ? 'primary' : 'secondary'} aria-pressed={draft.method === method} onClick={() => change({ method })}>{name}</Button>
                     ))}
                   </div>
+                )}
+                {paying && draft.method === 'online' && (
+                  <p className="text-base text-muted">Ao abrir o checkout, o pedido segue para preparo. Aguarde a confirmação do Pix ou cartão antes de entregar.</p>
                 )}
                 {paying && draft.method === 'cash' && (
                   <div className="space-y-2">
@@ -301,8 +329,8 @@ export function Sale({ establishmentId, establishment, view, cashOpen, table, ca
               ) : (
                 <div className="space-y-2 bg-white lg:sticky lg:-bottom-5 lg:-mx-5 lg:-mb-5 lg:border-t lg:border-line lg:px-5 lg:py-4">
                   {paying ? (
-                    <Button type="button" variant="good" disabled={sending || missing || !draft.method} onClick={() => void finish(draft.method)}>
-                      {sending ? 'Registrando…' : draft.method ? `Finalizar ${formatPrice(total)}` : 'Escolha a forma de pagamento'}
+                    <Button type="button" variant="good" disabled={sending || missing || !draft.method || (draft.method === 'online' && (!view.online || total <= 0))} onClick={() => void finish(draft.method)}>
+                      {sending ? 'Registrando…' : draft.method === 'online' ? `Abrir checkout ${formatPrice(total)}` : draft.method ? `Finalizar ${formatPrice(total)}` : 'Escolha a forma de pagamento'}
                     </Button>
                   ) : !table && <p className="font-semibold text-warn">Caixa fechado: abra o caixa para receber.</p>}
                   {spot && (
