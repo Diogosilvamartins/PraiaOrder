@@ -156,3 +156,58 @@ describe('PDV', () => {
     expect(JSON.stringify((await pdv(s.cashier, s.id)).view)).not.toMatch(/cost|cmv/i)
   })
 })
+
+describe('solicitação de cancelamento da equipe', () => {
+  it('só o dono libera por vínculo, sem conceder o poder de cancelar', async () => {
+    const s = await shop()
+    await s.open()
+    const key = randomUUID()
+    await s.sale({ key })
+    const [o] = await root`select id from public.orders where idempotency_key = ${key}`
+    const manager = await member(s.id, 'manager')
+    const stranger = await member(await newEstablishment(), 'owner')
+    const permit = async (actor: string, allowed: boolean) => (await asUser(actor, sql`
+      select public.allow_cancel_request(${s.id}, ${s.cashier}, ${allowed}) as r`))[0].r
+    const request = async (user: string) => (await asUser(user, sql`
+      select public.request_sale_cancel(${s.id}, ${o.id}, false, 'Item lançado em duplicidade') as r`))[0].r
+    const resolve = async (user: string) => (await asUser(user, sql`
+      select public.resolve_sale_cancel(${o.id}, 'cancel', 'Conferi a duplicidade') as r`))[0].r
+    expect(await permit(manager, true)).toBe('forbidden')
+    expect(await permit(stranger, true)).toBe('forbidden')
+    expect(await request(s.cashier)).toBe('forbidden')
+    expect(await permit(s.owner, true)).toBe('ok')
+    expect(await request(s.waiter)).toBe('forbidden')
+    expect(await permit(s.owner, false)).toBe('ok')
+    expect(await request(s.cashier)).toBe('forbidden')
+    expect(await permit(s.owner, true)).toBe('ok')
+    expect((await Promise.all([request(s.cashier), request(s.cashier)])).sort()).toEqual(['ok', 'stale'])
+    expect(await resolve(s.cashier)).toBe('forbidden')
+    expect(await resolve(stranger)).toBe('forbidden')
+    expect((await root`select status from public.orders where id = ${o.id}`)[0].status).toBe('preparing')
+    expect(await resolve(s.owner)).toBe('ok')
+    expect(await resolve(manager)).toBe('stale')
+    expect((await root`select status from public.orders where id = ${o.id}`)[0].status).toBe('cancelled')
+  })
+
+  it('a gestão registra a análise da venda entregue sem cancelar nem mexer no caixa', async () => {
+    const s = await shop()
+    await s.open()
+    const key = randomUUID()
+    await s.sale({ handed: true, key })
+    await asUser(s.owner, sql`select public.allow_cancel_request(${s.id}, ${s.cashier}, true)`)
+    const ask = (why: string) => asUser(s.cashier, sql`select public.request_sale_cancel(${s.id}, ${key}, true, ${why}) as r`)
+    expect((await ask('curto'))[0].r).toBe('bad')
+    expect((await ask('Cliente pediu a revisão'))[0].r).toBe('ok')
+    const queue = (actor: string) => asUser(actor, sql`select public.sale_requests(${s.id}, '{}'::uuid[])->'queue' as q`)
+    expect((await queue(s.cashier))[0].q).toEqual([])
+    expect((await queue(s.owner))[0].q).toMatchObject([{ delivered: true, number: 1 }])
+    const [o] = await root`select id from public.orders where idempotency_key = ${key}`
+    const decide = (choice: string) => asUser(s.owner, sql`
+      select public.resolve_sale_cancel(${o.id}, ${choice}, 'Venda conferida no balcão') as r`)
+    expect((await decide('cancel'))[0].r).toBe('stale')
+    expect((await decide('review'))[0].r).toBe('ok')
+    expect((await queue(s.owner))[0].q).toEqual([])
+    expect((await root`select status from public.orders where id = ${o.id}`)[0].status).toBe('delivered')
+    expect((await s.cash()).open?.cash).toBe(2000)
+  })
+})

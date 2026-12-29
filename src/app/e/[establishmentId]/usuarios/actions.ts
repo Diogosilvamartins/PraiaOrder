@@ -1,4 +1,7 @@
 'use server'
+import { sql } from 'drizzle-orm'
+import { withUser } from '@/db/with-user'
+import { formAction } from '../page-context'
 import { redirect } from 'next/navigation'
 import { z } from 'zod'
 import { requireUser } from '@/auth/session'
@@ -39,4 +42,15 @@ export async function remove(form: FormData) {
   const user = await requireUser()
   const establishmentId = text(form, 'establishmentId')
   back(establishmentId, await removeStaff({ actorId: user.id, establishmentId, userId: text(form, 'userId') }))
+}
+
+export async function setCancelPermission(form: FormData) {
+  await formAction(form, 'usuarios', async (userId, input) => {
+    const parsed = z.object({ establishmentId: z.uuid(), userId: z.uuid(), allow: z.enum(['yes', 'no']) }).safeParse(input)
+    if (!parsed.success) return 'forbidden'
+    const data = parsed.data
+    const [row] = await withUser(userId, (tx) => tx.execute(sql`
+      select public.allow_cancel_request(${data.establishmentId}, ${data.userId}, ${data.allow === 'yes'}) as result`))
+    return String(row.result)
+  })
 }

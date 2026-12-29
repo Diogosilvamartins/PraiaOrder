@@ -6,7 +6,7 @@ import { Badge, Button, Field, Notice, Select } from '@/components/ui'
 import { MESSAGES } from '@/features/messages'
 import { team } from '@/features/team/queries'
 import { pageContext } from '../page-context'
-import { changeRole, create, remove, resetPassword } from './actions'
+import { changeRole, create, remove, resetPassword, setCancelPermission } from './actions'
 
 export default async function Users({ params, searchParams }: {
   params: Promise<{ establishmentId: string }>; searchParams: Promise<{ m?: string }>
@@ -41,23 +41,37 @@ export default async function Users({ params, searchParams }: {
               <p className="min-w-0 truncate font-bold">{person.username}{person.user_id === user.id && ' (você)'}</p>
             </div>
             <p><Badge>{ROLE_LABELS[person.role]}</Badge></p>
-            {person.manageable && (
+            {(person.manageable || (place.role === 'owner' && !['owner', 'courier'].includes(person.role))) && (
               <div className="mt-auto">
                 <Sheet trigger="Gerenciar" title={person.username ?? 'Usuário'} full>
-                  <form action={changeRole} className="card space-y-3">
-                    {hidden}<input type="hidden" name="userId" value={person.user_id} />
-                    <Select label="Função" name="role" defaultValue={person.role}>{roles}</Select>
-                    <Button variant="secondary">Trocar função</Button>
-                  </form>
-                  <form action={resetPassword} className="card space-y-3">
-                    {hidden}<input type="hidden" name="userId" value={person.user_id} />
-                    <Field label="Nova senha" name="password" type="password" autoComplete="new-password" minLength={10} required />
-                    <Button variant="secondary">Trocar senha</Button>
-                  </form>
-                  <form action={remove}>
-                    {hidden}<input type="hidden" name="userId" value={person.user_id} />
-                    <ConfirmButton variant="danger" confirm={`Remover ${person.username} da equipe?`}>Remover da equipe</ConfirmButton>
-                  </form>
+                  {place.role === 'owner' && person.role !== 'courier' && (
+                    <form action={setCancelPermission} className="card space-y-3">
+                      {hidden}<input type="hidden" name="userId" value={person.user_id} />
+                      <input type="hidden" name="allow" value={person.request_cancel ? 'no' : 'yes'} />
+                      <h3 className="font-bold">Solicitar cancelamento de venda</h3>
+                      <Badge tone={person.request_cancel ? 'good' : 'warn'}>{person.request_cancel ? 'Permitido' : 'Desativado'}</Badge>
+                      <p>Enviar para análise da gestão. Essa permissão não autoriza cancelar ou estornar.</p>
+                      <Button variant="secondary">{person.request_cancel ? 'Revogar permissão' : 'Permitir solicitação'}</Button>
+                    </form>
+                  )}
+                  {person.manageable && (
+                    <>
+                      <form action={changeRole} className="card space-y-3">
+                        {hidden}<input type="hidden" name="userId" value={person.user_id} />
+                        <Select label="Função" name="role" defaultValue={person.role}>{roles}</Select>
+                        <Button variant="secondary">Trocar função</Button>
+                      </form>
+                      <form action={resetPassword} className="card space-y-3">
+                        {hidden}<input type="hidden" name="userId" value={person.user_id} />
+                        <Field label="Nova senha" name="password" type="password" autoComplete="new-password" minLength={10} required />
+                        <Button variant="secondary">Trocar senha</Button>
+                      </form>
+                      <form action={remove}>
+                        {hidden}<input type="hidden" name="userId" value={person.user_id} />
+                        <ConfirmButton variant="danger" confirm={`Remover ${person.username} da equipe?`}>Remover da equipe</ConfirmButton>
+                      </form>
+                    </>
+                  )}
                 </Sheet>
               </div>
             )}

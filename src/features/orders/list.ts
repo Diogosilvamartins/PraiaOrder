@@ -8,3 +8,12 @@ export async function orderBoard(userId: string, establishmentId: string): Promi
   return withUser(userId, async (tx) =>
     (await tx.execute(sql`select public.order_board(${establishmentId}) as r`))[0].r as BoardOrder[])
 }
+
+export async function saleRequests(userId: string, est: string, orders: BoardOrder[]) {
+  const ids = `{${orders.map((o) => o.id).join(',')}}`
+  const [row] = await withUser(userId, (tx) => tx.execute(sql`select public.sale_requests(${est}, ${ids}::uuid[]) as r`))
+  return row.r as {
+    states: Record<string, BoardOrder['requestState']>
+    queue: { id: string; number: number; spot: string; cents: number; delivered: boolean; name: string | null; reason: string }[]
+  } | null
+}

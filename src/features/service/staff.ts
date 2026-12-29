@@ -12,7 +12,8 @@ const one = async <T>(userId: string, query: SQL) =>
 /** Também aplica a aprovação por prazo. null para quem não é da equipe. */
 export async function staffFeed(userId: string, establishmentId: string): Promise<Feed | null> {
   if (!z.uuid().safeParse(establishmentId).success) return null
-  return one<Feed | null>(userId, sql`select public.staff_feed(${establishmentId}) as r`)
+  return one<Feed | null>(userId, sql`select f || jsonb_build_object('rev', (f->>'rev') || coalesce(public.sale_request_rev(${establishmentId}), '')) as r
+    from public.staff_feed(${establishmentId}) as feed(f)`)
 }
 
 /** Para o garçom, só os chamados que tocam para ele. */
@@ -24,6 +25,8 @@ export async function openCalls(userId: string, establishmentId: string): Promis
 const reason = z.string().max(600).optional()
 
 const input = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('request-sale-cancel'), est: z.uuid(), id: z.uuid(), byKey: z.boolean(), reason }),
+  z.object({ kind: z.literal('resolve-sale-cancel'), id: z.uuid(), choice: z.enum(['cancel', 'keep', 'review']), reason }),
   z.object({ kind: z.literal('resolve'), id: z.uuid() }),
   z.object({ kind: z.enum(['reject', 'cancel', 'void']), id: z.uuid(), reason }),
   z.object({ kind: z.literal('decide-cancel'), id: z.uuid(), approve: z.boolean(), reason }),
@@ -53,6 +56,8 @@ export async function act(userId: string, body: unknown): Promise<ActResult> {
 
 function call(a: z.infer<typeof input>): SQL {
   switch (a.kind) {
+    case 'request-sale-cancel': return sql`select public.request_sale_cancel(${a.est}, ${a.id}, ${a.byKey}, ${a.reason ?? null}) as r`
+    case 'resolve-sale-cancel': return sql`select public.resolve_sale_cancel(${a.id}, ${a.choice}, ${a.reason ?? null}) as r`
     case 'step': return sql`select public.step_order(${a.id}, ${a.station}, ${a.from}, ${a.forward}) as r`
     case 'reject': return sql`select public.reject_order(${a.id}, ${a.reason ?? null}) as r`
     case 'cancel': return sql`select public.cancel_order(${a.id}, ${a.reason ?? null}) as r`

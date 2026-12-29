@@ -114,6 +114,7 @@ describe('pedido de delivery', () => {
     const c = await charge(hashToken(o.token), o.id)
     expect(c.cents).toBe(4500)
     await getDb().execute(sql`select private.charge_created(${c.id}, ${randomUUID()}, 'codigo', null)`)
+    expect((await o.track())!.pixExpiresAt).toBeGreaterThan(Date.now())
     expect((await o.track())!.charge).toMatchObject({ kind: 'pix', cents: 4500 })
     expect((await stranger.track())!.charge).toBeNull()
     await getDb().execute(sql`select private.charge_paid(${c.id})`)

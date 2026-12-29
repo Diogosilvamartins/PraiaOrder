@@ -9,7 +9,9 @@ export type BoardItem = {
   options: string[]; doneness: string | null
   readyAt: string | null; readyBy: string | null; deliveredAt: string | null; deliveredBy: string | null
 }
+export type RequestState = 'available' | 'waiting' | 'keep' | 'review' | 'cancel'
 export type BoardOrder = {
+  requestState?: RequestState
   id: string; number: number; spot: string; status: string; note: string; totalCents: number; time: string
   /** O cliente pediu para cancelar, e a equipe ainda não respondeu. */ cancel: CancelReason | null
   /** Só para dono e gerente: a comanda já recebeu ou tem cobrança não resolvida. */ moneyAtRisk: boolean
