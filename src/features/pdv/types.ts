@@ -8,7 +8,7 @@ export type PdvSpot = OnlineNotice & { id: string; name: string; sector: string;
   refundDue: number }
 export type PdvView = {
   online?: boolean
-  checkouts?: { key: string; number: number; place: string; cents: number }[]
+  checkouts?: SimilarCheckout[]
   servicePercent: number; level: ProtectionLevel; menu: CustomerView['menu']; spots: PdvSpot[] }
 
 export type CashOpen = {
@@ -20,6 +20,8 @@ export type CashOpen = {
 export type CashClosed = { id: string; opened: string; closed: string; by: string | null; expected: number; counted: number; note: string }
 export type CashState = { open: CashOpen | null; closed: CashClosed[] }
 
-export type SaleResult = { number: number; cents: number; closed: boolean }
+export type SimilarCheckout = { key: string; number: number; cents: number; place: string }
+export type SaleResult = { similar: SimilarCheckout }
+  | { number: number; cents: number; closed: boolean }
   | { error: 'offline' | 'forbidden' | 'invalid' | 'cash_closed' | 'gone' | 'unavailable_item' | 'doneness' | 'price' | 'reserved' }
 export type CashResult = { result: 'ok' | 'stale' | 'forbidden' | 'bad' }

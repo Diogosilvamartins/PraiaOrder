@@ -80,7 +80,9 @@ export function BackArrow({ onClick }: { onClick: () => void }) {
  * Quanto pagar e como: Pix por QR Code ou copia e cola, cartão digitado aqui mesmo e, na mesa, maquininha e dinheiro.
  * A confirmação chega sozinha pela consulta periódica da página.
  */
-export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
+export function Pay({ cardType, startWithCard = false, due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
+  cardType?: TypedCard['type']
+  startWithCard?: boolean
   due: number
   /** Com a proteção ligada, o que já está em confirmação limita o que se paga. */ payment: PaymentView
   /** A parte desta pessoa, quando há mais gente na conta. */ mine?: number
@@ -101,7 +103,7 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
   const [people, setPeople] = useState(1)
   const [again, setAgain] = useState(false)
   const [sending, setSending] = useState(false)
-  const [typing, setTyping] = useState(false)
+  const [typing, setTyping] = useState(startWithCard && !!publicKey && !payment.attempt)
   const [copied, setCopied] = useState(false)
   const [error, setError] = useState('')
   const { attempt, otherPayment, ended } = payment
@@ -241,8 +243,8 @@ export function Pay({ due, mine = 0, payment, charge, pix, publicKey, onMachine,
     return (
       <div className="space-y-3">
         <BackArrow onClick={() => { setTyping(false); setError('') }} />
-        <p className="font-semibold">Pagar {formatPrice(cents)} no cartão</p>
-        <CardForm key={cents} publicKey={publicKey} cents={cents} onPay={(card) => start({ kind: 'card', ...card })} />
+        <p className="font-semibold">Pagar {formatPrice(cents)} no cartão{cardType === 'debit_card' ? ' de débito' : cardType === 'credit_card' ? ' de crédito' : ''}</p>
+        <CardForm cardType={cardType} key={cents} publicKey={publicKey} cents={cents} onPay={(card) => start({ kind: 'card', ...card })} />
         {error && <Notice message={error} />}
       </div>
     )
