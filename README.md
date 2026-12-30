@@ -208,9 +208,9 @@ As migrações ficam: nenhum dado é apagado.
 
 ## Checkout online no PDV
 
-Com caixa aberto e Mercado Pago conectado, escolha os produtos e o destino, selecione **Pix → Gerar Pix** ou **Cartão online → Abrir cartão**. O Pix manual aparece apenas sem a integração ativa. O pedido já segue para preparo, sem baixa manual nem entrega automática. A cobrança é do total dessa venda, incluindo o serviço da mesa quando aplicável. O cliente escolhe Pix ou, com chave pública disponível, cartão pelo formulário do Mercado Pago. Entregue após a confirmação. O recibo fica disponível na tela paga.
+Com caixa aberto e Mercado Pago conectado, escolha os produtos e o destino, toque diretamente em **Pix** para gerar o QR Code ou em **Crédito** ou **Débito** para abrir o formulário do Mercado Pago na modalidade escolhida. O pedido já segue para preparo, sem baixa manual nem entrega automática. A cobrança é do total dessa venda, incluindo o serviço da mesa quando aplicável. O cliente escolhe Pix ou, com chave pública disponível, cartão pelo formulário do Mercado Pago. Entregue após a confirmação. O recibo fica disponível na tela paga.
 
-O operador que abriu a venda pode voltar ao PDV e retomar um dos seus 30 checkouts em aberto mais recentes. Sair da tela não cancela o pedido nem a cobrança. Se o cliente desistir, confira a cobrança em Pagamentos e siga o fluxo de cancelamento do pedido. O checkout não permite trocar de meio enquanto aguarda confirmação. Se houver um checkout seu em aberto entre os 30 mais recentes com o mesmo destino e total, o PDV oferece retomar o pedido ou confirmar uma venda distinta. Dinheiro e maquininha continuam manuais.
+O operador que abriu a venda pode voltar ao PDV e retomar um dos seus 30 checkouts em aberto mais recentes. Sair da tela não cancela o pedido nem a cobrança. Se o cliente desistir, confira a cobrança em Pagamentos e siga o fluxo de cancelamento do pedido. O checkout não permite trocar de meio enquanto aguarda confirmação. Se houver um checkout seu em aberto entre os 30 mais recentes com o mesmo destino e total, o PDV oferece retomar o pedido ou confirmar uma venda distinta. Dinheiro continua manual. Sem integração ativa, Pix, crédito e débito continuam manuais.
 
 Aplique a migração `20261229000002_pdv_checkout.sql` antes de publicar. Sem ela, o PDV anterior continua com os meios manuais.
 

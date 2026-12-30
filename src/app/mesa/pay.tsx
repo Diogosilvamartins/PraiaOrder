@@ -80,7 +80,8 @@ export function BackArrow({ onClick }: { onClick: () => void }) {
  * Quanto pagar e como: Pix por QR Code ou copia e cola, cartão digitado aqui mesmo e, na mesa, maquininha e dinheiro.
  * A confirmação chega sozinha pela consulta periódica da página.
  */
-export function Pay({ startWithCard = false, due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
+export function Pay({ cardType, startWithCard = false, due, mine = 0, payment, charge, pix, publicKey, onMachine, onCash, url: endpoint = '/mesa/pagar', split = true, linkable = false, help = 'chame o garçom', manager = 'chame o dono ou gerente' }: {
+  cardType?: TypedCard['type']
   startWithCard?: boolean
   due: number
   /** Com a proteção ligada, o que já está em confirmação limita o que se paga. */ payment: PaymentView
@@ -242,8 +243,8 @@ export function Pay({ startWithCard = false, due, mine = 0, payment, charge, pix
     return (
       <div className="space-y-3">
         <BackArrow onClick={() => { setTyping(false); setError('') }} />
-        <p className="font-semibold">Pagar {formatPrice(cents)} no cartão</p>
-        <CardForm key={cents} publicKey={publicKey} cents={cents} onPay={(card) => start({ kind: 'card', ...card })} />
+        <p className="font-semibold">Pagar {formatPrice(cents)} no cartão{cardType === 'debit_card' ? ' de débito' : cardType === 'credit_card' ? ' de crédito' : ''}</p>
+        <CardForm cardType={cardType} key={cents} publicKey={publicKey} cents={cents} onPay={(card) => start({ kind: 'card', ...card })} />
         {error && <Notice message={error} />}
       </div>
     )

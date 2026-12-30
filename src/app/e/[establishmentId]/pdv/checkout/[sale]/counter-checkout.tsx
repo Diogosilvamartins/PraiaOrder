@@ -23,6 +23,8 @@ export function CounterCheckout({ method: initial, view, enabled, establishment,
     }
   }, [router, attempt, paid])
 
+  const cardType = initial === 'debito' ? 'debit_card' : initial === 'credito' ? 'credit_card' : undefined
+  const openCard = !!cardType || initial === 'cartao'
   const method = paid === 'pix' ? 'Pix' : 'Cartão'
   return (
     <>
@@ -47,8 +49,9 @@ export function CounterCheckout({ method: initial, view, enabled, establishment,
         ) : (
           <>
             {initial === 'conferir' && !attempt && !view.ended && <Notice message="O pedido já foi registrado. Confira o pagamento antes de tentar novamente." />}
-            {initial === 'cartao' && !view.publicKey && <Notice message="Cartão online indisponível nesta conta. Use Pix ou chame o responsável." />}
-            <Pay startWithCard={initial === 'cartao'} due={cents} payment={view} charge={view.charge} pix publicKey={view.publicKey}
+            {openCard && !view.publicKey && <Notice message="Cartão online indisponível nesta conta. Use Pix ou chame o responsável." />}
+            <p className="text-base text-muted">Pague aqui sem precisar de conta no Mercado Pago.</p>
+            <Pay startWithCard={openCard} cardType={cardType} due={cents} payment={view} charge={view.charge} pix publicKey={view.publicKey}
               url={url} split={false} help="chame o responsável pelo caixa" />
           </>
         )}

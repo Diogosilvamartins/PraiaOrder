@@ -6,7 +6,7 @@ const FAKE_SDK = `window.MercadoPago = class {
   bricks() { return { create: async (name, id, settings) => {
     const button = document.createElement('button')
     button.type = 'button'; button.textContent = 'Pagar no formulário de teste'
-    button.onclick = () => settings.callbacks.onSubmit({ token: 'tok_teste_123', payment_method_id: 'master', payer: { identification: { type: 'CPF', number: '123.456.789-09' } } }, { paymentTypeId: 'credit_card' }).catch(() => {})
+    button.onclick = () => settings.callbacks.onSubmit({ token: 'tok_teste_123', payment_method_id: 'master', payer: { identification: { type: 'CPF', number: '123.456.789-09' } } }, { paymentTypeId: settings.customization.paymentMethods.types?.excluded.includes('credit_card') ? 'debit_card' : 'credit_card' }).catch(() => {})
     document.getElementById(id).append(button)
     settings.callbacks.onReady()
     return { unmount: () => button.remove() }
@@ -110,12 +110,11 @@ test('checkout do PDV retoma o Pix e recebe cartão pelo formulário do Mercado 
     await page.goto(`/e/${place.id}/pdv`)
     await page.getByLabel('Troco inicial').fill('100')
     await page.getByRole('button', { name: 'Abrir Caixa' }).click()
-    const sell = async (card = false) => {
+    const sell = async (method = 'Pix') => {
       await page.getByRole('button', { name: 'Vender Coco' }).click()
       const group = page.getByRole('group', { name: 'Forma de pagamento' })
-      await expect(group.getByRole('button', { name: /Pix/ })).toHaveCount(1)
-      await group.getByRole('button', { name: card ? 'Cartão online' : 'Pix', exact: true }).click()
-      await page.getByRole('button', { name: card ? /Abrir cartão/ : /Gerar Pix/ }).click()
+      await expect(group.getByRole('button')).toHaveText(['Dinheiro', 'Pix', 'Crédito', 'Débito'])
+      await group.getByRole('button', { name: method, exact: true }).click()
     }
     await sell()
     await expect(page.getByRole('timer')).toBeVisible()
@@ -130,11 +129,18 @@ test('checkout do PDV retoma o Pix e recebe cartão pelo formulário do Mercado 
     await expect(page.getByText(/Pagamento confirmado · Pix/)).toBeVisible({ timeout: 40_000 })
     await page.getByRole('link', { name: 'Voltar ao PDV' }).click()
     await page.route('https://sdk.mercadopago.com/js/v2', (route) => route.fulfill({ contentType: 'text/javascript', body: FAKE_SDK }))
-    await sell(true)
-    await page.getByRole('button', { name: 'Pagar no formulário de teste' }).click()
-    await expect(page.getByText(/Pagamento confirmado · Cartão/)).toBeVisible()
-    await expect(page.getByText('Imprimir recibo')).toBeVisible()
-    expect(mp.orders).toHaveLength(2)
+    for (const [label, type] of [['Crédito', 'credit_card'], ['Débito', 'debit_card']] as const) {
+      await sell(label)
+      await expect(page.getByText(/sem precisar de conta no Mercado Pago/)).toBeVisible()
+      await expect(page.getByText(new RegExp('no cartão de ' + label, 'i'))).toBeVisible()
+      await expect(page.getByText('Imprimir recibo')).toHaveCount(0)
+      await page.getByRole('button', { name: 'Pagar no formulário de teste' }).click()
+      await expect(page.getByText(/Pagamento confirmado · Cartão/)).toBeVisible()
+      await expect(page.getByText('Imprimir recibo')).toBeVisible()
+      expect(mp.orders.at(-1)?.method).toMatchObject({ type })
+      await page.getByRole('link', { name: 'Voltar ao PDV' }).click()
+    }
+    expect(mp.orders).toHaveLength(3)
   } finally {
     await mp.close()
   }
